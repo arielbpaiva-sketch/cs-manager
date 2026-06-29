@@ -16,36 +16,18 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
   const next = findNextStop()
   const demands = u.roster.filter((p: any) => p.demandPending || p.wantsOut)
   const feature = G.news.find((n: any) => n.detail) || G.news[0]
-  const rest = G.news.filter((n: any) => n !== feature).slice(0, 10)
-
-  const kpis = [
-    { lbl: 'Caixa', val: fmtMoney(u.budget), cls: u.budget < 0 ? 'text-red2' : 'text-grn' },
-    { lbl: 'Valve Rank', val: `#${u.rank}` },
-    { lbl: 'Moral', val: u.morale },
-    { lbl: 'Química', val: computeChemistry(u) },
-    { lbl: 'Força', val: Math.round(teamStrength(u)) },
-  ]
+  const rest = G.news.filter((n: any) => n !== feature).slice(0, 12)
 
   const top = G.world.slice(0, 8)
   const fixtures = G.calendar
     .filter((t: any) => t.date >= stripTime(G.date))
     .sort((a: any, b: any) => a.date - b.date)
-    .slice(0, 5)
+    .slice(1, 6) // skip the next event (already shown in "Próximo evento")
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
       {/* ===== Main column ===== */}
       <div className="min-w-0 space-y-4">
-        {/* KPI strip */}
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-          {kpis.map(k => (
-            <div key={k.lbl} className="rounded-xl border border-border bg-card/70 p-3 shadow-sm">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{k.lbl}</div>
-              <div className={cn('mt-0.5 font-mono-num text-2xl font-extrabold leading-none', (k as any).cls)}>{k.val}</div>
-            </div>
-          ))}
-        </div>
-
         {/* Featured news */}
         {feature && (
           <div

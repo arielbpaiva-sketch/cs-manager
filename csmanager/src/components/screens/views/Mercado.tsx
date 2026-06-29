@@ -48,7 +48,6 @@ const DEFAULTS = { role: 'all', ageMin: '', ageMax: '', ovMin: '', ovMax: '' }
 
 export default function Mercado() {
   const G = E.getState()
-  const u = E.userTeam()
   const [tab, setTab] = useState<'fa' | 'clubs' | 'sell'>('fa')
   const [f, setF] = useState({ ...DEFAULTS })
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }[]>([])
@@ -96,8 +95,7 @@ export default function Mercado() {
   return (
     <>
       <PageHeader icon="💱" title="Mercado de transferências"
-        subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'}
-        right={<div className="rounded-lg border border-border bg-card/70 px-3 py-1.5 text-right"><div className="text-[10px] uppercase text-muted-foreground">Caixa</div><div className={cn('font-mono-num font-bold', u.budget < 0 ? 'text-red2' : 'text-grn')}>{fmtMoney(u.budget)}</div></div>} />
+        subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'} />
 
       <Negotiations />
 

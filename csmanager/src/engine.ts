@@ -1016,10 +1016,13 @@ export function seriesDone() { const s = M.series; onSeriesComplete(s.usMaps > s
 
 /* ---------------- MATCH MODE ---------------- */
 function openMatchSetup(opp, t, ctx) {
+  // pre-fill from the team's tactical philosophy (Táticas screen), still editable in setup
+  const tac = userTeam().tactics || {};
   M = { opp, t, ctx, phase: 'setup',
     score: { us: 0, them: 0 }, round: 0, side: Math.random() < .5 ? 'CT' : 'T',
     momentum: 0, history: [], speed: 600,
-    tactic: 'default', aggression: 50, vetoByIGL: true, map: null, timeoutsLeft: 4, finished: false,
+    tactic: tac.style || 'default', aggression: tac.aggression != null ? tac.aggression : 50,
+    vetoByIGL: tac.vetoByIGL != null ? tac.vetoByIGL : true, map: null, timeoutsLeft: 4, finished: false,
     series: { bo: (ctx && ctx.bo) || 1, usMaps: 0, themMaps: 0, maps: [], label: (ctx && ctx.stage) || '' } };
   _notify();
 }

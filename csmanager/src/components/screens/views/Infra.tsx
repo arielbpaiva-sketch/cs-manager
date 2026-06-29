@@ -10,8 +10,7 @@ export default function Infra() {
   const u = E.userTeam()
   return (
     <>
-      <PageHeader icon="🏢" title="Infraestrutura & Staff" subtitle="Cada melhoria dá bônus passivos permanentes"
-        right={<div className="rounded-lg border border-border bg-card/70 px-3 py-1.5 text-right"><div className="text-[10px] uppercase text-muted-foreground">Caixa</div><div className={cn('font-mono-num font-bold', u.budget < 0 ? 'text-red2' : 'text-grn')}>{fmtMoney(u.budget)}</div></div>} />
+      <PageHeader icon="🏢" title="Infraestrutura & Staff" subtitle="Cada melhoria dá bônus passivos permanentes" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {INFRA.map((item: any) => {
           const lvl = u.infra[item.k]

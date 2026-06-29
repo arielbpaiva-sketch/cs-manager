@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { E } from '@/store'
-import { fmtMoney, flag, ROLES, isWindowOpen, ownerTeamOf, ovDisplay, potentialLabel } from '@/engine'
+import { fmtMoney, flag, ROLES, isWindowOpen, ownerTeamOf, ovDisplay, potentialLabel, scaleColor } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
-import { SectionTitle, OvBadge, RoleTag } from '@/components/game/primitives'
+import { PageHeader, OvBadge, RoleTag } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -17,20 +17,24 @@ function Negotiations() {
   const negs = (G.negotiations || []).filter((n: any) => !['failed', 'done'].includes(n.stage))
   if (!negs.length) return null
   return (
-    <Panel>
-      <SectionTitle icon="🤝">Negociações em andamento</SectionTitle>
-      <div className="space-y-2">
+    <Panel className="!p-0 overflow-hidden">
+      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🤝 Negociações em andamento</div>
+      <div>
         {negs.map((n: any) => {
           const due = Math.max(0, Math.ceil((n.replyDate - G.date.getTime()) / 86400000))
+          const accent = n.stage === 'clubAccepted' ? 'border-l-[hsl(var(--grn))]' : n.stage.includes('Countered') ? 'border-l-[hsl(var(--primary))]' : 'border-l-pur'
           return (
-            <div key={n.id} className={cn('rounded-r-lg border-l-[3px] bg-background/40 p-2.5', n.stage === 'clubAccepted' ? 'border-l-[hsl(var(--grn))]' : 'border-l-pur')}>
-              <div className="mb-1 text-[11px] text-muted-foreground">{flag(n.playerNat)} {n.playerName} · {n.fromTeamName} · {NEG_LABELS[n.stage] || n.stage}</div>
-              <div className="flex flex-wrap items-center gap-2">
-                {(n.stage === 'clubPending' || n.stage === 'playerPending') && <span className="text-xs text-muted-foreground">resposta em ~{due}d</span>}
+            <div key={n.id} className={cn('flex flex-wrap items-center gap-3 border-b border-border border-l-[3px] px-4 py-2.5', accent)}>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold">{flag(n.playerNat)} {n.playerName}</div>
+                <div className="text-[11px] text-muted-foreground">{n.fromTeamName} · {NEG_LABELS[n.stage] || n.stage}</div>
+              </div>
+              <div className="flex items-center gap-2">
+                {(n.stage === 'clubPending' || n.stage === 'playerPending') && <span className="text-xs text-muted-foreground">~{due}d</span>}
                 {n.stage === 'clubAccepted' && <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>}
                 {n.stage === 'clubCountered' && <Button size="sm" onClick={() => E.acceptClubCounter(n.id)}>Aceitar {fmtMoney(n.counterFee)}</Button>}
                 {n.stage === 'playerCountered' && <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {fmtMoney(n.wantSalary)}/mês</Button>}
-                <Button size="sm" variant="destructive" onClick={() => E.withdrawNegotiation(n.id)}>Desistir</Button>
+                <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.withdrawNegotiation(n.id)}>Desistir</Button>
               </div>
             </div>
           )
@@ -91,76 +95,80 @@ export default function Mercado() {
 
   return (
     <>
+      <PageHeader icon="💱" title="Mercado de transferências"
+        subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'}
+        right={<div className="rounded-lg border border-border bg-card/70 px-3 py-1.5 text-right"><div className="text-[10px] uppercase text-muted-foreground">Caixa</div><div className={cn('font-mono-num font-bold', u.budget < 0 ? 'text-red2' : 'text-grn')}>{fmtMoney(u.budget)}</div></div>} />
+
       <Negotiations />
-      <Panel>
-        <SectionTitle icon="💱">Mercado de transferências</SectionTitle>
-        <Notice tone={open ? 'ok' : 'bad'}>
-          {open ? <span className="text-grn font-semibold">🟢 Janela ABERTA</span> : <span className="text-red2 font-semibold">🔴 Janela fechada</span>}
-          {' '}— Janelas: <b>Janeiro</b> e <b>Junho–Julho</b>. Caixa: <b>{fmtMoney(u.budget)}</b>.
-        </Notice>
 
-        <div className="my-3 flex gap-2">
-          {([['fa', 'Agentes livres'], ['clubs', 'Comprar de clubes'], ['sell', 'Vender / dispensar']] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} className={cn('rounded-lg border px-3 py-1.5 text-xs font-semibold', tab === k ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:border-primary/50')}>{l}</button>
-          ))}
-        </div>
+      {/* tabs */}
+      <div className="mb-3 flex gap-2">
+        {([['fa', 'Agentes livres'], ['clubs', 'Comprar de clubes'], ['sell', 'Vender / dispensar']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={cn('rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors', tab === k ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted-foreground hover:border-primary/50')}>{l}</button>
+        ))}
+      </div>
 
-        {tab === 'sell' ? (
-          <SellPanel />
-        ) : (
-          <>
-            <div className="mb-3 flex flex-wrap items-end gap-3 rounded-lg border border-border bg-background/40 p-3">
-              <div>
-                <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Função</label>
-                <select value={f.role} onChange={e => setF({ ...f, role: e.target.value })} className="rounded-md border border-input bg-background px-2 py-1.5 text-sm">
-                  <option value="all">Todas</option>
-                  {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-              </div>
-              <FilterRange label="Idade" a={f.ageMin} b={f.ageMax} onA={v => setF({ ...f, ageMin: v })} onB={v => setF({ ...f, ageMax: v })} />
-              <FilterRange label="Overall" a={f.ovMin} b={f.ovMax} onA={v => setF({ ...f, ovMin: v })} onB={v => setF({ ...f, ovMax: v })} />
-              <div>
-                <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Ordenar</label>
-                <div className="flex gap-1">{sortBtn('age', 'Idade')}{sortBtn('ov', 'OV')}{sortBtn('price', 'Preço')}</div>
-              </div>
+      {!open && tab !== 'sell' && <Notice tone="bad">🔴 Janela fechada — compras entre clubes só em <b>jan/jun/jul</b>. Agentes livres podem entrar a qualquer momento.</Notice>}
+
+      {tab === 'sell' ? (
+        <SellPanel />
+      ) : (
+        <>
+          {/* filters */}
+          <div className="my-3 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card/50 p-3">
+            <div>
+              <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Função</label>
+              <select value={f.role} onChange={e => setF({ ...f, role: e.target.value })} className="h-8 rounded-md border border-input bg-background px-2 text-sm">
+                <option value="all">Todas</option>
+                {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+              </select>
             </div>
-            <p className="mb-2 text-xs text-muted-foreground">{rows.length} jogador(es) · clique no nome para a ficha completa.</p>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-[13px]">
-                <thead>
-                  <tr className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <th className="px-2 py-2 text-left">Jogador</th>
-                    {!isFA && <th className="hidden px-2 py-2 text-left sm:table-cell">Time</th>}
-                    <th className="px-2 py-2 text-left">Idade</th><th className="px-2 py-2 text-left">Func</th>
-                    <th className="px-2 py-2 text-left">OV</th><th className="hidden px-2 py-2 text-left sm:table-cell">Pot.</th>
-                    <th className="px-2 py-2 text-left">{isFA ? 'Signing' : 'Preço'}</th><th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((p: any) => {
-                    const team = isFA ? null : ownerTeamOf(p.id)
-                    return (
-                      <tr key={p.id} className="border-b border-border hover:bg-secondary/40">
-                        <td className="px-2 py-2"><button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: p.id, tab: 'geral' })}>{flag(p.nat)} {p.n}</button></td>
-                        {!isFA && <td className="hidden px-2 py-2 text-muted-foreground sm:table-cell">{team?.name || '—'}</td>}
-                        <td className="px-2 py-2">{p.age}</td>
-                        <td className="px-2 py-2"><div className="flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div></td>
-                        <td className="px-2 py-2"><OvBadge value={ovDisplay(p)} size="sm" /></td>
-                        <td className="hidden px-2 py-2 text-muted-foreground sm:table-cell">{potentialLabel(p)}</td>
-                        <td className="px-2 py-2 font-mono-num">{fmtMoney(rowPrice(p))}</td>
-                        <td className="px-2 py-2">
-                          <Button size="sm" variant={isFA ? 'default' : 'secondary'} disabled={!isFA && !open} onClick={() => E.startTransfer(p, isFA ? null : team)}>Negociar</Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                  {rows.length === 0 && <tr><td colSpan={8} className="px-2 py-4 text-center text-muted-foreground">Nenhum jogador com esses filtros.</td></tr>}
-                </tbody>
-              </table>
+            <FilterRange label="Idade" a={f.ageMin} b={f.ageMax} onA={(v: string) => setF({ ...f, ageMin: v })} onB={(v: string) => setF({ ...f, ageMax: v })} />
+            <FilterRange label="Overall" a={f.ovMin} b={f.ovMax} onA={(v: string) => setF({ ...f, ovMin: v })} onB={(v: string) => setF({ ...f, ovMax: v })} />
+            <div>
+              <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Ordenar</label>
+              <div className="flex gap-1">{sortBtn('age', 'Idade')}{sortBtn('ov', 'OV')}{sortBtn('price', 'Preço')}</div>
             </div>
-          </>
-        )}
-      </Panel>
+          </div>
+
+          {/* list — Ranking-style rows */}
+          <Panel className="!p-0 overflow-hidden">
+            <div className={cn('grid items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground',
+              isFA ? 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_48px_minmax(0,1.3fr)_56px_72px_90px_96px]'
+                   : 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_minmax(0,1fr)_48px_minmax(0,1.3fr)_56px_72px_90px_96px]')}>
+              <div>Jogador</div>
+              {!isFA && <div className="hidden sm:block">Time</div>}
+              <div>Id</div>
+              <div className="hidden sm:block">Funções</div>
+              <div className="hidden sm:block">OV</div>
+              <div className="hidden sm:block">Pot.</div>
+              <div className="text-right sm:text-left">{isFA ? 'Signing' : 'Preço'}</div>
+              <div></div>
+            </div>
+            {rows.map((p: any) => {
+              const team = isFA ? null : ownerTeamOf(p.id)
+              return (
+                <div key={p.id} className={cn('grid items-center gap-2 border-b border-border px-3 py-2 text-[13px] transition-colors hover:bg-secondary/40',
+                  isFA ? 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_48px_minmax(0,1.3fr)_56px_72px_90px_96px]'
+                       : 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_minmax(0,1fr)_48px_minmax(0,1.3fr)_56px_72px_90px_96px]')}>
+                  <button className="truncate text-left font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: p.id, tab: 'geral' })}>{flag(p.nat)} {p.n}</button>
+                  {!isFA && <div className="hidden truncate text-muted-foreground sm:block">{team?.name || '—'}</div>}
+                  <div className="text-muted-foreground">{p.age}</div>
+                  <div className="hidden sm:block"><div className="flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div></div>
+                  <div className="hidden sm:block"><OvBadge value={ovDisplay(p)} size="sm" /></div>
+                  <div className="hidden font-mono-num sm:block" style={{ color: scaleColor(p.potential) }}>{potentialLabel(p)}</div>
+                  <div className="text-right font-mono-num sm:text-left">{fmtMoney(rowPrice(p))}</div>
+                  <div className="text-right">
+                    <Button size="sm" variant={isFA ? 'default' : 'secondary'} disabled={!isFA && !open} onClick={() => E.startTransfer(p, isFA ? null : team)}>Negociar</Button>
+                  </div>
+                </div>
+              )
+            })}
+            {rows.length === 0 && <div className="px-3 py-6 text-center text-sm text-muted-foreground">Nenhum jogador com esses filtros.</div>}
+          </Panel>
+          <p className="px-1 text-xs text-muted-foreground">{rows.length} jogador(es) · clique no nome para a ficha completa.</p>
+        </>
+      )}
     </>
   )
 }
@@ -182,26 +190,21 @@ function SellPanel() {
   const u = E.userTeam()
   const open = isWindowOpen()
   return (
-    <>
-      <table className="w-full border-collapse text-[13px]">
-        <tbody>
-          {u.roster.map((p: any) => (
-            <tr key={p.id} className="border-b border-border">
-              <td className="px-2 py-2 font-semibold">{flag(p.nat)} {p.n}</td>
-              <td className="px-2 py-2">{p.age}</td>
-              <td className="px-2 py-2"><OvBadge value={p.ov} size="sm" /></td>
-              <td className="px-2 py-2 font-mono-num text-muted-foreground">Valor {fmtMoney(p.value)}</td>
-              <td className="px-2 py-2">
-                <div className="flex gap-2">
-                  <Button size="sm" variant="secondary" disabled={!open} onClick={() => E.openModal({ type: 'sell', playerId: p.id })}>Vender</Button>
-                  <Button size="sm" variant="destructive" onClick={() => E.openModal({ type: 'release', playerId: p.id })}>Dispensar</Button>
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-2 text-xs text-muted-foreground">Vender exige janela aberta. Dispensar pode a qualquer momento, mas paga rescisão.</p>
-    </>
+    <Panel className="!p-0 overflow-hidden">
+      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Seu elenco</div>
+      {u.roster.map((p: any) => (
+        <div key={p.id} className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2.5 text-[13px]">
+          <span className="font-semibold">{flag(p.nat)} {p.n}</span>
+          <span className="text-muted-foreground">{p.age}a</span>
+          <OvBadge value={p.ov} size="sm" />
+          <span className="font-mono-num text-muted-foreground">Valor {fmtMoney(p.value)}</span>
+          <div className="ml-auto flex gap-2">
+            <Button size="sm" variant="secondary" disabled={!open} onClick={() => E.openModal({ type: 'sell', playerId: p.id })}>Vender</Button>
+            <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.openModal({ type: 'release', playerId: p.id })}>Dispensar</Button>
+          </div>
+        </div>
+      ))}
+      <p className="px-3 py-2 text-xs text-muted-foreground">Vender exige janela aberta. Dispensar pode a qualquer momento (paga rescisão).</p>
+    </Panel>
   )
 }

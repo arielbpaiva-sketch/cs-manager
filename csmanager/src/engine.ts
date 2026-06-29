@@ -746,7 +746,7 @@ function pairState(team, a, b, create) {
 function pairValue(a, b, st) {
   let c = structuralChem(a, b);
   if (st) { c += tenureBonus(st.td); c += st.mood; }
-  return clamp(c, 5, 99);
+  return Math.round(clamp(c, 5, 99)); // sempre inteiro de 2 algarismos (mood interno segue float)
 }
 function computeChemistry(team) {
   const r = team.roster.filter(p => !p.benched);

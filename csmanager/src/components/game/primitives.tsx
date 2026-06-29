@@ -63,6 +63,31 @@ export function SectionTitle({ icon, children, right }: { icon?: string; childre
   )
 }
 
+export function Crest({ country, name, size = 40 }: { country: string; name: string; size?: number }) {
+  const initials = name.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+  return (
+    <div
+      className="crest-ring relative flex shrink-0 items-center justify-center rounded-full"
+      style={{ width: size, height: size, background: 'radial-gradient(circle at 30% 25%, hsl(214 22% 22%), hsl(214 30% 12%))' }}
+    >
+      <span className="font-extrabold tracking-tight text-foreground/90" style={{ fontSize: size * 0.34 }}>{initials}</span>
+      <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[10px] leading-none">{flagEmoji(country)}</span>
+    </div>
+  )
+}
+
+export function RatingPill({ value }: { value: number }) {
+  // 0-100 → green/yellow/red pill like FM avg rating
+  const c = value >= 75 ? 'bg-[hsl(var(--grn))]/20 text-grn' : value >= 50 ? 'bg-primary/20 text-primary' : 'bg-[hsl(var(--red))]/20 text-red2'
+  return <span className={cn('inline-flex min-w-[34px] items-center justify-center rounded px-1.5 py-0.5 font-mono-num text-xs font-bold', c)}>{value}</span>
+}
+
+export function Trend({ dir }: { dir: 'up' | 'down' | 'flat' }) {
+  if (dir === 'up') return <span className="text-grn">▲</span>
+  if (dir === 'down') return <span className="text-red2">▼</span>
+  return <span className="text-muted-foreground">–</span>
+}
+
 export function PageHeader({ icon, title, subtitle, right }: { icon: string; title: string; subtitle?: string; right?: React.ReactNode }) {
   return (
     <div className="mb-4 flex items-end gap-3 animate-in-fade">

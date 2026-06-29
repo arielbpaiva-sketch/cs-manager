@@ -3,7 +3,6 @@ import { flag, teamMapPool, startingFive } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
-import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 
 const STYLES: [string, string][] = [['default', 'Padrão'], ['aggressive', 'Agressivo'], ['contact', 'Contato'], ['tactical', 'Tático'], ['anti', 'Anti-strat'], ['eco-heavy', 'Econômico']]
@@ -27,10 +26,6 @@ export default function Tatica() {
                 className={cn('rounded-lg border px-3 py-2.5 text-[13px] font-semibold', t.style === k ? 'border-primary bg-primary/15 text-primary' : 'border-border bg-card hover:border-primary/60')}>{l}</button>
             ))}
           </div>
-        </div>
-        <div className="mb-4">
-          <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-muted-foreground">Agressividade padrão: <b className="text-primary">{t.aggression}</b></label>
-          <Slider value={[t.aggression]} min={0} max={100} step={1} onValueChange={v => { t.aggression = v[0]; commit() }} />
         </div>
         <div>
           <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-muted-foreground">Veto de mapas</label>

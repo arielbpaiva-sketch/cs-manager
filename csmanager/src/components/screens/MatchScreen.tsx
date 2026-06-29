@@ -137,13 +137,19 @@ function Live() {
       <div className="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[1fr_320px]">
         {/* Left */}
         <div className="lg:order-1 order-2">
-          <div className="h-[40vh] overflow-auto rounded-xl border border-border bg-card/70 p-3">
-            {M.history.length ? M.history.map((h: any, i: number) => (
-              <div key={i} className={cn('flex items-start gap-2 border-b border-border py-1.5 text-[13px]', h.cls === 'win' && 'bg-[hsl(var(--grn))]/10', h.cls === 'lose' && 'bg-[hsl(var(--red))]/10')}>
-                <span className="min-w-[44px] font-mono-num font-bold text-muted-foreground">{typeof h.r === 'number' ? 'R' + h.r : h.r}</span>
-                <span><b className="font-mono-num">{h.score}</b> · {h.note}</span>
-              </div>
-            )) : <div className="text-[13px] text-muted-foreground">Aguardando primeiro round...</div>}
+          <div className="overflow-hidden rounded-xl border border-border bg-card/70">
+            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📡 Transmissão round a round</div>
+            <div className="h-[36vh] overflow-auto">
+              {M.history.length ? M.history.map((h: any, i: number) => (
+                <div key={i} className={cn('flex items-start gap-2.5 border-b border-border px-3 py-2 text-[13px]',
+                  h.cls === 'win' && 'border-l-[3px] border-l-[hsl(var(--grn))] bg-[hsl(var(--grn))]/10',
+                  h.cls === 'lose' && 'border-l-[3px] border-l-[hsl(var(--red))] bg-[hsl(var(--red))]/10')}>
+                  <span className="min-w-[34px] font-mono-num text-xs font-bold text-muted-foreground">{typeof h.r === 'number' ? 'R' + h.r : h.r}</span>
+                  <span className={cn('shrink-0 rounded px-1.5 font-mono-num text-xs font-bold', h.cls === 'win' ? 'bg-[hsl(var(--grn))]/20 text-grn' : h.cls === 'lose' ? 'bg-[hsl(var(--red))]/20 text-red2' : 'bg-secondary text-muted-foreground')}>{h.score}</span>
+                  <span className="min-w-0">{h.note}</span>
+                </div>
+              )) : <div className="px-3 py-3 text-[13px] text-muted-foreground">Aguardando primeiro round...</div>}
+            </div>
           </div>
           <KdaTable title={`${u.name} — placar individual`} arr={M.usP} mine />
           <KdaTable title={`${opp.name} — placar individual`} arr={M.themP} />
@@ -238,25 +244,30 @@ function Live() {
 }
 
 function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: boolean }) {
+  const topK = Math.max(...arr.map((x: any) => x.k))
   return (
-    <Panel className="mt-3">
-      <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">📊 {title}</h3>
+    <Panel className="mt-3 !p-0 overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 {title}</div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
-            <tr className="text-[11px] uppercase text-muted-foreground">
-              <th className="px-2 py-1 text-left">Jogador</th><th className="px-2 py-1">K</th><th className="px-2 py-1">D</th><th className="px-2 py-1">A</th>
-              {mine && <><th className="px-2 py-1">Téc</th><th className="px-2 py-1">Men</th></>}<th className="px-2 py-1">Estado</th>
+            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th className="px-3 py-1.5 text-left">Jogador</th><th className="px-2 py-1.5">K</th><th className="px-2 py-1.5">D</th><th className="px-2 py-1.5">A</th>
+              {mine && <><th className="px-2 py-1.5">Téc</th><th className="px-2 py-1.5">Men</th></>}<th className="px-3 py-1.5 text-right">Estado</th>
             </tr>
           </thead>
           <tbody>
-            {arr.map((x: any) => { const pl = perfLabel(x)
+            {arr.map((x: any) => { const pl = perfLabel(x); const isTop = x.k === topK && topK > 0
               return (
-                <tr key={x.p.id} className="border-b border-border">
-                  <td className="px-2 py-1"><button className="text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: x.p.id, tab: 'geral' })}>{flag(x.p.nat)} {x.p.n}</button> <span className="text-muted-foreground">{x.p.roles[0]}</span></td>
-                  <td className="px-2 py-1 text-center font-mono-num font-bold">{x.k}</td><td className="px-2 py-1 text-center font-mono-num">{x.d}</td><td className="px-2 py-1 text-center font-mono-num">{x.a}</td>
-                  {mine && <><td className="px-2 py-1 text-center font-mono-num" style={{ color: x.tech >= 8 ? 'hsl(var(--grn))' : x.tech <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.tech >= 0 ? '+' : ''}{x.tech}</td><td className="px-2 py-1 text-center font-mono-num" style={{ color: x.mental >= 8 ? 'hsl(var(--grn))' : x.mental <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.mental >= 0 ? '+' : ''}{x.mental}</td></>}
-                  <td className="px-2 py-1 text-center font-semibold" style={{ color: pl[1] }}>{pl[0]}</td>
+                <tr key={x.p.id} className="border-b border-border transition-colors hover:bg-secondary/40">
+                  <td className="px-3 py-1.5">
+                    {isTop && <span className="mr-1" title="destaque em abates">⭐</span>}
+                    <button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: x.p.id, tab: 'geral' })}>{flag(x.p.nat)} {x.p.n}</button>
+                    <span className="ml-1 text-muted-foreground">{x.p.roles[0]}</span>
+                  </td>
+                  <td className="px-2 py-1.5 text-center font-mono-num font-bold">{x.k}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.d}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.a}</td>
+                  {mine && <><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.tech >= 8 ? 'hsl(var(--grn))' : x.tech <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.tech >= 0 ? '+' : ''}{x.tech}</td><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.mental >= 8 ? 'hsl(var(--grn))' : x.mental <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.mental >= 0 ? '+' : ''}{x.mental}</td></>}
+                  <td className="px-3 py-1.5 text-right font-semibold" style={{ color: pl[1] }}>{pl[0]}</td>
                 </tr>
               )
             })}

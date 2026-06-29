@@ -76,6 +76,17 @@ export function Crest({ country, name, size = 40 }: { country: string; name: str
   )
 }
 
+export function StarRating({ value, className }: { value: number; className?: string }) {
+  // value 0..5 (supports halves via width overlay)
+  const pct = Math.max(0, Math.min(100, (value / 5) * 100))
+  return (
+    <span className={cn('relative inline-block whitespace-nowrap leading-none', className)}>
+      <span className="text-border">★★★★★</span>
+      <span className="absolute left-0 top-0 overflow-hidden text-primary" style={{ width: `${pct}%` }}>★★★★★</span>
+    </span>
+  )
+}
+
 export function RatingPill({ value }: { value: number }) {
   // 0-100 → green/yellow/red pill like FM avg rating
   const c = value >= 75 ? 'bg-[hsl(var(--grn))]/20 text-grn' : value >= 50 ? 'bg-primary/20 text-primary' : 'bg-[hsl(var(--red))]/20 text-red2'

@@ -1,0 +1,69 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Dark esports / Football-Manager palette (HSL channels for shadcn) */
+    --background: 213 27% 8%;
+    --foreground: 210 25% 92%;
+    --card: 214 24% 11%;
+    --card-foreground: 210 25% 92%;
+    --popover: 214 26% 10%;
+    --popover-foreground: 210 25% 92%;
+    --primary: 36 91% 55%;
+    --primary-foreground: 28 80% 8%;
+    --secondary: 214 18% 18%;
+    --secondary-foreground: 210 25% 92%;
+    --muted: 214 16% 16%;
+    --muted-foreground: 213 12% 60%;
+    --accent: 24 100% 50%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 2 78% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 213 16% 20%;
+    --input: 213 16% 20%;
+    --ring: 36 91% 55%;
+    --radius: 0.6rem;
+
+    /* semantic game colors */
+    --grn: 142 64% 49%;
+    --red: 2 90% 63%;
+    --blu: 211 100% 67%;
+    --pur: 265 100% 77%;
+  }
+}
+
+@layer base {
+  * { @apply border-border; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-background text-foreground;
+    font-family: 'IBM Plex Sans', -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(1100px 520px at 100% -8%, hsl(36 80% 18% / 0.18), transparent 60%),
+      radial-gradient(900px 480px at -6% 0%, hsl(211 70% 22% / 0.16), transparent 55%);
+    background-attachment: fixed;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(213 16% 24%); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  ::-webkit-scrollbar-thumb:hover { background: hsl(213 16% 32%); background-clip: content-box; }
+}
+
+@layer utilities {
+  .font-mono-num { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+  .glass { background: hsl(214 24% 11% / 0.7); backdrop-filter: blur(8px); }
+  .text-grn { color: hsl(var(--grn)); }
+  .text-red2 { color: hsl(var(--red)); }
+  .text-blu { color: hsl(var(--blu)); }
+  .text-pur { color: hsl(var(--pur)); }
+  .animate-in-fade { animation: fadeIn .25s ease both; }
+  .animate-pop { animation: pop .22s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
+}

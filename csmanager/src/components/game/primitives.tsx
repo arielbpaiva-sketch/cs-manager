@@ -1,0 +1,64 @@
+import { cn } from '@/lib/utils'
+import { scaleColor } from '@/engine'
+
+export function OvBadge({ value, size = 'md' }: { value: number | string; size?: 'sm' | 'md' | 'lg' }) {
+  const n = typeof value === 'number' ? value : parseInt(String(value)) || 0
+  const c = scaleColor(n)
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center justify-center rounded-md font-bold font-mono-num text-[#0c1116] leading-none',
+        size === 'sm' && 'min-w-[26px] px-1.5 py-0.5 text-xs',
+        size === 'md' && 'min-w-[34px] px-2 py-1 text-sm',
+        size === 'lg' && 'min-w-[48px] px-2.5 py-1.5 text-lg',
+      )}
+      style={{ background: c }}
+    >
+      {value}
+    </span>
+  )
+}
+
+const ROLE_STYLE: Record<string, string> = {
+  AWP: 'bg-[#2a1a3a] border-[#5a3a7a] text-pur',
+  IGL: 'bg-[#3a2a10] border-[#7a5a1d] text-[hsl(var(--primary))]',
+}
+export function RoleTag({ role }: { role: string }) {
+  const cls = ROLE_STYLE[role] ?? 'bg-[#10243a] border-[#1d4b7a] text-blu'
+  return <span className={cn('inline-block rounded border px-1.5 py-px text-[11px] font-semibold', cls)}>{role}</span>
+}
+
+export function Tag({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <span title={title} className="inline-block rounded border border-border bg-secondary/60 px-1.5 py-px text-[11px] font-semibold text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
+export function StatBar({ value, max = 100 }: { value: number; max?: number }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100))
+  return (
+    <div className="h-[7px] w-full overflow-hidden rounded-full bg-black/40">
+      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: scaleColor(pct) }} />
+    </div>
+  )
+}
+
+export function Flag({ code }: { code: string }) {
+  // re-export emoji flag from engine map via a tiny local fallback
+  return <span className="text-[13px]">{flagEmoji(code)}</span>
+}
+
+const FLAGS: Record<string, string> = { fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳' }
+export function flagEmoji(c: string) { return FLAGS[c] || '🏳️' }
+
+export function SectionTitle({ icon, children, right }: { icon?: string; children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      {icon && <span className="text-base">{icon}</span>}
+      <h2 className="text-[15px] font-bold tracking-tight">{children}</h2>
+      {right && <div className="ml-auto">{right}</div>}
+    </div>
+  )
+}

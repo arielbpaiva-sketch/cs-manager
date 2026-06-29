@@ -26,7 +26,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; }; }
 const fmtMoney = v => { const a = Math.abs(v); let s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0); return (v < 0 ? '-' : '') + '$' + s; };
-const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳' })[c] || '🏳️';
+const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
 export { fmtMoney, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
@@ -165,9 +165,9 @@ export const DB = {
    ] },
    { name: 'G2', country: 'de', rep: 87, budget: 6500000, players: [
      { n: 'huNter-', nat: 'ba', age: 29, sk: 83, roles: ['Rifler', 'Lurker', 'Support'], tr: ['veterano', 'cons'] },
-     { n: 'malbsMd', nat: 'gt', age: 22, sk: 85, roles: ['Rifler', 'AWP', 'Entry'], tr: ['prodigio', 'hardcarry'] },
+     { n: 'malbsMd', nat: 'gt', age: 22, sk: 85, roles: ['AWP', 'Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'], ov_awp: 85 },
      { n: 'hyped', nat: 'us', age: 21, sk: 80, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'SunPayus', nat: 'es', age: 25, sk: 82, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 84 },
+     { n: 'rallen', nat: 'se', age: 24, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
      { n: 'Snax', nat: 'pl', age: 31, sk: 75, roles: ['IGL', 'Support'], tr: ['igl', 'veterano'] },
    ] },
    { name: 'FURIA', country: 'br', rep: 86, budget: 4500000, players: [
@@ -199,11 +199,11 @@ export const DB = {
      { n: 'siuhy', nat: 'pl', age: 22, sk: 78, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
    ] },
    { name: 'Heroic', country: 'dk', rep: 78, budget: 3500000, players: [
-     { n: 'sjuush', nat: 'dk', age: 25, sk: 78, roles: ['Support', 'Rifler'], tr: ['workhorse'] },
-     { n: 'tn', nat: 'fi', age: 21, sk: 80, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'yeahProo', nat: 'fi', age: 22, sk: 80, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 82 },
-     { n: 'kyxsan', nat: 'dk', age: 23, sk: 76, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'xfl0ud', nat: 'tr', age: 20, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
+     { n: 'LNZ', nat: 'se', age: 22, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
+     { n: 'SunPayus', nat: 'es', age: 26, sk: 85, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 86 },
+     { n: 'xfl0ud', nat: 'tr', age: 22, sk: 82, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
+     { n: 'yxngstxr', nat: 'se', age: 21, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
+     { n: 'tN1R', nat: 'by', age: 24, sk: 80, roles: ['Rifler', 'Support'], tr: ['cons'] },
    ] },
    { name: 'Aurora', country: 'tr', rep: 81, budget: 3800000, players: [
      { n: 'XANTARES', nat: 'tr', age: 30, sk: 84, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'aimGod'] },
@@ -213,11 +213,11 @@ export const DB = {
      { n: 'Wicadia', nat: 'tr', age: 22, sk: 83, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'] },
    ] },
    { name: 'BetBoom', country: 'ru', rep: 79, budget: 3600000, players: [
-     { n: 'nafany', nat: 'ru', age: 24, sk: 77, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'd3ffo', nat: 'ru', age: 22, sk: 83, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 85 },
-     { n: 'KENSI', nat: 'ru', age: 24, sk: 80, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'zorte', nat: 'ru', age: 25, sk: 80, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'Magnojez', nat: 'ru', age: 21, sk: 80, roles: ['Rifler', 'Support'], tr: ['prodigio'] },
+     { n: 'Boombl4', nat: 'ru', age: 26, sk: 80, roles: ['IGL', 'Entry'], tr: ['igl', 'liderNato'] },
+     { n: 'Ax1Le', nat: 'ru', age: 26, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'aimGod'] },
+     { n: 'zorte', nat: 'ru', age: 27, sk: 80, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 81 },
+     { n: 's1ren', nat: 'ru', age: 23, sk: 81, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
+     { n: 'Magnojez', nat: 'ru', age: 20, sk: 79, roles: ['Support', 'Rifler'], tr: ['prodigio'] },
    ] },
    { name: 'Virtus.pro', country: 'ru', rep: 80, budget: 4000000, players: [
      { n: 'electroNic', nat: 'ru', age: 27, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'veterano', 'cons'] },
@@ -226,12 +226,13 @@ export const DB = {
      { n: 'mir', nat: 'ru', age: 25, sk: 80, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 83 },
      { n: 'Perfecto', nat: 'ru', age: 25, sk: 79, roles: ['Support', 'Clutcher'], tr: ['maestro', 'clutchMinister'] },
    ] },
-   { name: 'Cloud9', country: 'ru', rep: 78, budget: 3700000, players: [
-     { n: 'Ax1Le', nat: 'ru', age: 24, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'aimGod'] },
-     { n: 'HObbit', nat: 'kz', age: 30, sk: 78, roles: ['Support', 'IGL'], tr: ['veterano', 'liderNato'] },
-     { n: 'interz', nat: 'ru', age: 26, sk: 76, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'r3salt', nat: 'ru', age: 23, sk: 80, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 82 },
-     { n: 'fenJ', nat: 'ru', age: 21, sk: 79, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
+   /* Cloud9 saiu do CS2 em fev/2025 — sem line real; squad de remanescentes/CIS livres. */
+   { name: 'Cloud9', country: 'ru', rep: 74, budget: 3700000, players: [
+     { n: 'interz', nat: 'ru', age: 26, sk: 77, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
+     { n: 'HeavyGod', nat: 'il', age: 22, sk: 80, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 80 },
+     { n: 'ICY', nat: 'kz', age: 19, sk: 81, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
+     { n: 'sdy', nat: 'ua', age: 24, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
+     { n: 'swiftik', nat: 'ru', age: 22, sk: 77, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
    ] },
    { name: 'GamerLegion', country: 'se', rep: 76, budget: 3000000, players: [
      { n: 'REZ', nat: 'se', age: 25, sk: 81, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
@@ -439,7 +440,7 @@ export const DB = {
 };
 
 export const FA_NAMES = {
- '2025': ['nicoodoz', 'rallen', 'Maden', 'LNZ', 'Krad', 'swisher', 'floppy', 'JT', 'dav1deuS', 'Lucky', 'swiftik', 'headtr1ck', 'nin9', 'demho', 'bodyy', 'redux', 'sdy', 'Buzz', 'ICY', 'degster'],
+ '2025': ['nicoodoz', 'Maden', 'Krad', 'swisher', 'floppy', 'JT', 'dav1deuS', 'Lucky', 'headtr1ck', 'nin9', 'demho', 'bodyy', 'redux', 'Buzz', 'degster', 'nilo', 'nawwk', 'Jackinho'],
  '2019': ['suNny', 'hampus', 'Plopski', 'REZ', 'draken', 'dennis', 'Lekr0', 'f0rest', 'GeT_RiGhT', 'Xizt', 'mertz', 'tabseN', 'kioShiMa', 'ScreaM', 'RUSH', 'autimatic', 'shox', 'kennyS', 'ALEX', 'smooya']
 };
 
@@ -537,11 +538,11 @@ const LINEUPS = {
     'The MongolZ':   { since: 2023, stab: 'high',   recent: { Senzu: 1.5 } },
     'Astralis':      { since: 2023, stab: 'medium', recent: { device: 0.5 } },
     'Liquid':        { since: 2024, stab: 'low',    recent: { NertZ: 0.4, siuhy: 0.3, ultimate: 1 } },
-    'Heroic':        { since: 2025, stab: 'low',    recent: {} },
+    'Heroic':        { since: 2024, stab: 'medium', recent: { SunPayus: 0.05, tN1R: 0.05 } }, // trio ex-Sangal desde 2024
     'Aurora':        { since: 2023, stab: 'high',   recent: {} },
-    'BetBoom':       { since: 2024, stab: 'low',    recent: { Magnojez: 1 } },
+    'BetBoom':       { since: 2023, stab: 'medium', recent: { Boombl4: 0.05, Ax1Le: 0.05, Magnojez: 0.8 } }, // zorte+s1ren core 2023
     'Virtus.pro':    { since: 2022, stab: 'medium', recent: { electroNic: 1, mir: 0.2, Perfecto: 0.1 } },
-    'Cloud9':        { since: 2022, stab: 'low',    recent: { r3salt: 0.5, fenJ: 0.5 } },
+    'Cloud9':        { since: 2024, stab: 'low',    recent: { HeavyGod: 0.5, ICY: 0.4, sdy: 0.2, swiftik: 0.2 } }, // remontagem CIS
   },
   '2019': {
     'Astralis':      { since: 2016, stab: 'high',   recent: { Magisk: 1.5 } },
@@ -662,7 +663,7 @@ function makeFreeAgents(eraKey, n) {
    - TEMPO_JUNTO: curva de familiaridade com retorno decrescente; cresce no save.
    - HUMOR: deriva semanal por traits/idioma + choques de resultado (vitória/derrota).
    O estado evolutivo por dupla fica em team.chemState[key] = { td: diasJuntos, mood }.    */
-const LANG_FAM = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', bg: 'sl', kz: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', ee: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', br: 'pt', pt: 'pt', fr: 'fr', es: 'es', ar: 'es' };
+const LANG_FAM = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', bg: 'sl', kz: 'sl', by: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', ee: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', br: 'pt', pt: 'pt', fr: 'fr', es: 'es', ar: 'es' };
 
 /* Duplas reais — sinergia documentada (very strong=+16, strong=+9, fraca=-6).
    Chave por apelido, ordem-independente. Vale tanto pra 2025 quanto 2019;
@@ -680,10 +681,11 @@ const DUOS = {
   '910|bLitz': 16, 'mzinho|Senzu': 9,
   'stavn|jabbi': 16, 'device|HooXi': 9,
   'NAF|Twistzz': 16, 'siuhy|ultimate': 9,
-  'tn|kyxsan': -6,
+  'LNZ|yxngstxr': 16, 'SunPayus|xfl0ud': 9,
+  'zorte|s1ren': 16, 'Boombl4|Ax1Le': 9, 'Magnojez|zorte': 9,
   'XANTARES|woxic': 16, 'XANTARES|MAJ3R': 9,
   'FL1T|fame': 16, 'electroNic|FL1T': 9,
-  'Ax1Le|interz': 16, 'Ax1Le|HObbit': 9,
+  'Ax1Le|interz': 16,
   // ---- 2019 ----
   'dupreeh|Xyp9x': 16, 'gla1ve|device': 16, 'device|Magisk': 9, 'gla1ve|Xyp9x': 9,
   's1mple|electronic': 16, 'Boombl4|s1mple': 9, 's1mple|flamie': -6,
@@ -810,7 +812,7 @@ function teamStrength(team, opts: any = {}) {
   let s = five.reduce((a, p) => a + effectiveOv(p), 0) / five.length;
   s += (computeChemistry(team) - 50) * 0.18;
   s += (team.morale - 60) * 0.12;
-  s += (team.infra.treino * 1.5 + team.infra.analista * 1.2 + team.infra.psico * 1 + team.coach.tactic * 0.06);
+  s += (team.infra.treino * 0.4 + team.infra.analista * 0.3 + team.infra.psico * 0.25 + team.coach.tactic * 0.06); // infra pesa menos que química (swing ~2-3 pts)
   if (team.isUser && G && G.activeTournament) s += clamp((G.activeTournament.userMom || 0) * 0.4, -3, 3);
   if (opts.tacticBonus) s += opts.tacticBonus;
   return s;

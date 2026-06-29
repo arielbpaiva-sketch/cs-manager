@@ -11,6 +11,12 @@ export default function Quimica() {
   const best = pairs.slice().sort((a, b) => b[1] - a[1])[0]
   const worst = pairs.slice().sort((a, b) => a[1] - b[1])[0]
 
+  // tempo médio de entrosamento do quinteto (dias -> meses), a partir do estado vivo
+  const st = (u.chemState || {}) as Record<string, { td: number; mood: number }>
+  const tds = Object.values(st).map((s) => s.td)
+  const avgMonths = tds.length ? Math.round((tds.reduce((a, b) => a + b, 0) / tds.length) / 30) : 0
+  const tenureLabel = avgMonths >= 12 ? `${(avgMonths / 12).toFixed(1)} anos` : `${avgMonths} meses`
+
   const cell = (a: any, b: any) => {
     if (a === b) return 50
     return u.chemPairs[a.n + '|' + b.n] ?? u.chemPairs[b.n + '|' + a.n] ?? 50
@@ -19,7 +25,7 @@ export default function Quimica() {
   return (
     <>
       <PageHeader icon="🔗" title="Química do time"
-        subtitle="Idioma, nacionalidade, sinergia de função e ego definem o entrosamento de cada dupla"
+        subtitle={`Duplas reais, idioma, nacionalidade, função e ego — e cresce com o tempo de casa (entrosamento médio: ${tenureLabel})`}
         right={<Ring value={u.chemistry} label="geral" size={64} />} />
 
       <Panel>

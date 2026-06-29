@@ -1,0 +1,291 @@
+import { useGame, E } from '@/store'
+import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData } from '@/engine'
+import { Panel, Notice } from '@/components/game/Panel'
+import { OvBadge } from '@/components/game/primitives'
+import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
+import { cn } from '@/lib/utils'
+
+const TACTICS: [string, string, string][] = [
+  ['default', 'Padrão', 'Equilíbrio entre agressão e controle'],
+  ['aggressive', 'Agressiva', 'Pressão, entries rápidas (alto risco/retorno)'],
+  ['contact', 'Contato', 'Duelos de aim, ritmo alto'],
+  ['tactical', 'Tática', 'Execuções lentas, uso de utility'],
+  ['anti', 'Anti-strat', 'Counterar tendências do rival'],
+  ['eco-heavy', 'Econômica', 'Força buy, guarda dinheiro'],
+]
+
+export default function MatchScreen() {
+  const { M } = useGame()
+  if (!M) return null
+  return M.phase === 'setup' ? <Setup /> : <Live />
+}
+
+/* ----------------- SETUP ----------------- */
+function Setup() {
+  const M = E.getMatch()
+  const u = E.userTeam()
+  const opp = M.opp
+  const sd = scoutData(opp)
+  const mapNo = M.series.usMaps + M.series.themMaps + 1
+
+  return (
+    <div className="min-h-screen">
+      <MatchHead left={<><div className="text-lg font-bold">{flag(u.country)} {u.name}</div><small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · MD{M.series.bo} (série {M.series.usMaps}-{M.series.themMaps})</small></>}
+        mid={<div className="text-[13px] text-muted-foreground">PREPARAÇÃO · MAPA {mapNo}</div>}
+        right={<><div className="text-lg font-bold">{flag(opp.country)} {opp.name}</div><small className="text-muted-foreground">Rank #{opp.rank || '?'}</small></>} />
+
+      <div className="mx-auto w-full max-w-[760px] px-5 py-5">
+        <Panel>
+          <h2 className="mb-3 text-[15px] font-bold">🔍 Scouting do adversário</h2>
+          <div className="text-[13px] leading-relaxed">
+            Força estimada: <b>{sd.strength}</b><br />
+            {sd.awp && <>• AWPer: <b>{sd.awp.n}</b> (OV {sd.awp.ov})<br /></>}
+            {sd.igl && <>• IGL: <b>{sd.igl.n}</b>. Estilo: <b>{sd.depth ? sd.playStyle : 'incerto'}</b><br /></>}
+            • Astro: <b>{sd.star.n}</b> (OV {sd.star.ov}) {sd.star.hard && '(hard carry)'}<br />
+            {sd.depth && <>• Química ~{sd.chem} · Moral ~{sd.morale}</>}
+          </div>
+          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">📈 Eficácia estimada da estratégia (probabilidades)</h4>
+          {sd.fits.map((f: any) => (
+            <div key={f.k} className="flex items-center justify-between border-b border-border py-1 text-[13px]">
+              <span>{f.l}{M.tactic === f.k && <span className="text-muted-foreground"> (atual)</span>}</span>
+              <b style={{ color: f.pct >= 60 ? 'hsl(var(--grn))' : f.pct >= 45 ? 'hsl(var(--primary))' : 'hsl(var(--red))' }}>~{f.pct}%</b>
+            </div>
+          ))}
+          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">🗺️ Mapas do rival</h4>
+          <div className="text-[13px]">{sd.depth ? <>Provável forte: <b className="text-grn">{sd.mapBest.join(', ')}</b> · fraco: <b className="text-red2">{sd.mapWorst.join(', ')}</b></> : <span className="text-muted-foreground">Sem analista, o mapa-pool do rival é difícil de ler.</span>}</div>
+        </Panel>
+
+        <Panel>
+          <h2 className="mb-3 text-[15px] font-bold">🗺️ Veto de mapas</h2>
+          <div className="mb-2 flex gap-2">
+            <Button size="sm" variant={M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: true, map: null })}>Deixar o IGL decidir</Button>
+            <Button size="sm" variant={!M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: false })}>Eu escolho</Button>
+          </div>
+          {M.vetoByIGL ? (
+            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes do seu time.</small>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {MAPS.map(mp => { const v = teamMapStrength(u, mp)
+                return (
+                  <button key={mp} onClick={() => E.setMatchSetup({ map: mp })}
+                    className={cn('rounded-lg border px-2 py-2 text-[13px] font-semibold', M.map === mp ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:border-primary/50')}>
+                    {mp} <b style={{ color: v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))' }}>{v >= 0 ? '+' : ''}{v.toFixed(1)}</b>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </Panel>
+
+        <Panel>
+          <h2 className="mb-3 text-[15px] font-bold">♟️ Estratégia da partida</h2>
+          <label className="mb-1.5 block text-[11px] uppercase text-muted-foreground">Postura tática</label>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {TACTICS.map(([k, l, d]) => (
+              <button key={k} title={d} onClick={() => E.setMatchSetup({ tactic: k })}
+                className={cn('rounded-lg border px-2 py-2 text-[13px] font-semibold', M.tactic === k ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:border-primary/50')}>{l}</button>
+            ))}
+          </div>
+          <label className="mb-1.5 mt-3 block text-[11px] uppercase text-muted-foreground">Agressividade: <b className="text-primary">{M.aggression}</b></label>
+          <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setMatchSetup({ aggression: v[0] })} />
+          <small className="mt-2 block text-muted-foreground">Durante a partida você pode pedir pause, timeout e ajustar tudo. Se não mexer, coach + IGL conduzem.</small>
+        </Panel>
+
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => E.leaveMatchSetup()}>← Voltar à chave</Button>
+          <Button className="flex-1 font-bold" onClick={() => E.startMatchMap()}>Iniciar mapa {mapNo} ▶</Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/* ----------------- LIVE ----------------- */
+function Live() {
+  const M = E.getMatch()
+  const u = E.userTeam()
+  const opp = M.opp
+  const momPct = 50 + M.momentum / 2
+  const avgT = Math.round(M.usP.reduce((s: number, x: any) => s + x.tech, 0) / M.usP.length)
+  const avgM = Math.round(M.usP.reduce((s: number, x: any) => s + x.mental, 0) / M.usP.length)
+  const moodLbl = (v: number) => v >= 8 ? ['Acima do esperado', 'hsl(var(--grn))'] : v <= -8 ? ['Abaixo do esperado', 'hsl(var(--red))'] : ['Na média', '#c9d1d9']
+  const tL = moodLbl(avgT), mL = moodLbl(avgM)
+  const ended = M.finished
+  const need = E.seriesNeed()
+  const seriesDone = M.series.usMaps >= need || M.series.themMaps >= need
+
+  return (
+    <div className="min-h-screen">
+      <MatchHead
+        left={<><div className="text-base font-bold">{flag(u.country)} {u.name}</div><small className="text-muted-foreground">{M.side} · Eco {fmtMoney(M.usEco)}</small></>}
+        score={<div className="flex items-center gap-5"><span className="font-mono-num text-4xl font-extrabold">{M.score.us}</span></div>}
+        mid={
+          <div>
+            <div className="font-bold">{M.map}</div>
+            <small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · Round {M.round}</small>
+            <div className="relative my-1.5 h-3.5 rounded-full" style={{ background: 'linear-gradient(90deg,hsl(var(--red)),#444 50%,hsl(var(--grn)))' }}>
+              <i className="absolute -top-1 h-[22px] w-1.5 -translate-x-1/2 rounded bg-white transition-all" style={{ left: `${momPct}%` }} />
+            </div>
+            <small className="text-muted-foreground">Momentum</small>
+          </div>
+        }
+        scoreR={<span className="font-mono-num text-4xl font-extrabold">{M.score.them}</span>}
+        right={<><div className="text-base font-bold">{opp.name} {flag(opp.country)}</div><small className="text-muted-foreground">Eco {fmtMoney(M.themEco)}</small></>}
+      />
+
+      <div className="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[1fr_320px]">
+        {/* Left */}
+        <div className="lg:order-1 order-2">
+          <div className="overflow-hidden rounded-xl border border-border bg-card/70">
+            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📡 Transmissão round a round</div>
+            <div className="h-[36vh] overflow-auto">
+              {M.history.length ? M.history.map((h: any, i: number) => (
+                <div key={i} className={cn('flex items-start gap-2.5 border-b border-border px-3 py-2 text-[13px]',
+                  h.cls === 'win' && 'border-l-[3px] border-l-[hsl(var(--grn))] bg-[hsl(var(--grn))]/10',
+                  h.cls === 'lose' && 'border-l-[3px] border-l-[hsl(var(--red))] bg-[hsl(var(--red))]/10')}>
+                  <span className="min-w-[34px] font-mono-num text-xs font-bold text-muted-foreground">{typeof h.r === 'number' ? 'R' + h.r : h.r}</span>
+                  <span className={cn('shrink-0 rounded px-1.5 font-mono-num text-xs font-bold', h.cls === 'win' ? 'bg-[hsl(var(--grn))]/20 text-grn' : h.cls === 'lose' ? 'bg-[hsl(var(--red))]/20 text-red2' : 'bg-secondary text-muted-foreground')}>{h.score}</span>
+                  <span className="min-w-0">{h.note}</span>
+                </div>
+              )) : <div className="px-3 py-3 text-[13px] text-muted-foreground">Aguardando primeiro round...</div>}
+            </div>
+          </div>
+          <KdaTable title={`${u.name} — placar individual`} arr={M.usP} mine />
+          <KdaTable title={`${opp.name} — placar individual`} arr={M.themP} />
+        </div>
+
+        {/* Side */}
+        <div className="lg:order-2 order-1 space-y-3">
+          {ended ? (
+            <Panel className="text-center">
+              {!seriesDone ? (
+                <>
+                  <h2 className="text-[15px] font-bold">{M.score.us > M.score.them ? '✅ Mapa vencido' : '❌ Mapa perdido'} ({M.score.us}-{M.score.them})</h2>
+                  <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · MD{M.series.bo} — série <b>{M.series.usMaps}-{M.series.themMaps}</b></p>
+                  <Button className="w-full" onClick={() => E.startNextMap()}>Próximo mapa ▶</Button>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-[15px] font-bold">{M.series.usMaps > M.series.themMaps ? '🏆 Série vencida!' : '❌ Série perdida'}</h2>
+                  <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · {M.series.usMaps}-{M.series.themMaps} em mapas</p>
+                  <Button className="w-full" onClick={() => E.seriesDone()}>Continuar →</Button>
+                </>
+              )}
+            </Panel>
+          ) : (
+            <>
+              <Panel className="mb-0">
+                <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Velocidade</h3>
+                <div className="flex gap-1.5">
+                  {[['0.5x', 1200], ['1x', 600], ['2x', 250], ['4x', 60]].map(([l, v]: any) => (
+                    <Button key={l} size="sm" variant={M.speed === v ? 'default' : 'secondary'} className="flex-1" onClick={() => E.setSpeed(v)}>{l}</Button>
+                  ))}
+                </div>
+              </Panel>
+              <Panel className="mb-0">
+                <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Intervenções</h3>
+                <Button className="mb-1.5 w-full" variant="secondary" onClick={() => E.togglePause()}>{M.paused ? '▶ Retomar' : '⏸ Pause tático'}</Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" className="flex-1" disabled={M.timeoutsLeft <= 0} onClick={() => E.callTimeout()}>Timeout ({M.timeoutsLeft})</Button>
+                  <Button size="sm" variant="secondary" className="flex-1" onClick={() => E.pepTalk()}>Pep talk</Button>
+                </div>
+                {M.paused && (
+                  <div className="mt-3 space-y-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] uppercase text-muted-foreground">Postura</label>
+                      <select value={M.tactic} onChange={e => E.setLiveTactic(e.target.value)} className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm">
+                        {['default', 'aggressive', 'contact', 'tactical', 'anti', 'eco-heavy'].map(x => <option key={x}>{x}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] uppercase text-muted-foreground">Agressividade <b>{M.aggression}</b></label>
+                      <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setLiveAgg(v[0])} />
+                    </div>
+                  </div>
+                )}
+              </Panel>
+              {M.paused && (
+                <Panel className="mb-0">
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">🗣️ Conversar ({M.talksLeft})</h3>
+                  {M.halfTalk && <Notice tone="warn"><span className="text-xs">Intervalo / troca de lado — bom momento para corrigir.</span></Notice>}
+                  {M.lastTalk && <div className="mb-2 mt-2 rounded border border-border bg-background/50 px-2 py-1.5 text-[12px]">{M.lastTalk}</div>}
+                  {M.usP.map((x: any) => (
+                    <div key={x.p.id} className="flex items-center justify-between border-b border-border py-1 text-[12px]">
+                      <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{perfLabel(x)[0]}</span></span>
+                      <span className="flex gap-1">
+                        <Button size="sm" variant="secondary" disabled={M.talksLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'tech')}>🎯</Button>
+                        <Button size="sm" variant="secondary" disabled={M.talksLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'mental')}>🧠</Button>
+                      </span>
+                    </div>
+                  ))}
+                </Panel>
+              )}
+            </>
+          )}
+          <Panel className="mb-0">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Estado do time</h3>
+            <div className="flex items-center justify-between py-1 text-[13px]"><span>Técnico <span className="text-muted-foreground">mira/leitura</span></span><b style={{ color: tL[1] }}>{tL[0]}</b></div>
+            <div className="flex items-center justify-between py-1 text-[13px]"><span>Mental <span className="text-muted-foreground">confiança</span></span><b style={{ color: mL[1] }}>{mL[0]}</b></div>
+          </Panel>
+          <Panel className="mb-0">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Seu lineup</h3>
+            {M.usP.map((x: any) => (
+              <div key={x.p.id} className="flex items-center justify-between py-1 text-[13px]">
+                <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{x.p.roles[0]}</span></span>
+                <b style={{ color: scaleColor(Math.round(effectiveOv(x.p))) }}>{Math.round(effectiveOv(x.p))}</b>
+              </div>
+            ))}
+          </Panel>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: boolean }) {
+  const topK = Math.max(...arr.map((x: any) => x.k))
+  return (
+    <Panel className="mt-3 !p-0 overflow-hidden">
+      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 {title}</div>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              <th className="px-3 py-1.5 text-left">Jogador</th><th className="px-2 py-1.5">K</th><th className="px-2 py-1.5">D</th><th className="px-2 py-1.5">A</th>
+              {mine && <><th className="px-2 py-1.5">Téc</th><th className="px-2 py-1.5">Men</th></>}<th className="px-3 py-1.5 text-right">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {arr.map((x: any) => { const pl = perfLabel(x); const isTop = x.k === topK && topK > 0
+              return (
+                <tr key={x.p.id} className="border-b border-border transition-colors hover:bg-secondary/40">
+                  <td className="px-3 py-1.5">
+                    {isTop && <span className="mr-1" title="destaque em abates">⭐</span>}
+                    <button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: x.p.id, tab: 'geral' })}>{flag(x.p.nat)} {x.p.n}</button>
+                    <span className="ml-1 text-muted-foreground">{x.p.roles[0]}</span>
+                  </td>
+                  <td className="px-2 py-1.5 text-center font-mono-num font-bold">{x.k}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.d}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.a}</td>
+                  {mine && <><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.tech >= 8 ? 'hsl(var(--grn))' : x.tech <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.tech >= 0 ? '+' : ''}{x.tech}</td><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.mental >= 8 ? 'hsl(var(--grn))' : x.mental <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.mental >= 0 ? '+' : ''}{x.mental}</td></>}
+                  <td className="px-3 py-1.5 text-right font-semibold" style={{ color: pl[1] }}>{pl[0]}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  )
+}
+
+function MatchHead({ left, mid, right, score, scoreR }: any) {
+  return (
+    <div className="flex flex-wrap items-center gap-4 border-b border-border bg-card/70 px-5 py-3.5 backdrop-blur">
+      <div className="min-w-[120px]">{left}</div>
+      {score}
+      <div className="flex-1 text-center">{mid}</div>
+      {scoreR}
+      <div className="min-w-[120px] text-right">{right}</div>
+    </div>
+  )
+}

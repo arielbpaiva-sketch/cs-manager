@@ -1,0 +1,280 @@
+import { useState } from 'react'
+import { useGame, E } from '@/store'
+import {
+  fmtMoney, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
+} from '@/engine'
+import PlayerCard from '@/components/game/PlayerCard'
+import { OvBadge, RoleTag } from '@/components/game/primitives'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+
+function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
+  return (
+    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/70 p-4 animate-in-fade" onClick={onClose}>
+      <div className={wide ? 'w-full max-w-[1180px] animate-pop' : 'w-full max-w-[520px] animate-pop'} onClick={e => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Box({ children }: { children: React.ReactNode }) {
+  return <div className="max-h-[90vh] overflow-auto rounded-xl border border-border bg-card shadow-2xl">{children}</div>
+}
+
+/** Shared player identity header for transfer/renew/sell modals. */
+function PlayerHeader({ p, sub }: { p: any; sub?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-border bg-background/40 px-5 py-3.5">
+      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-lg font-extrabold text-primary">
+        {p.n.slice(0, 2).toUpperCase()}
+      </div>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="text-lg font-extrabold leading-none">{flag(p.nat)} {p.n}</span>
+          <span className="text-xs text-muted-foreground">{p.age}a</span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div>
+      </div>
+      <div className="ml-auto flex flex-col items-end gap-0.5">
+        <OvBadge value={ovDisplay(p)} />
+        {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
+      </div>
+    </div>
+  )
+}
+
+function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</label>
+      {children}
+      {hint && <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>}
+    </div>
+  )
+}
+
+function Foot({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-wrap gap-2 border-t border-border px-5 py-3.5">{children}</div>
+}
+
+export default function ModalHost() {
+  const { modal, G } = useGame()
+  if (G?.pendingEvent) return <EventModal />
+  if (!modal) return null
+
+  switch (modal.type) {
+    case 'player': { const p = findPlayerById(modal.id); if (!p) return null
+      return <Overlay wide onClose={() => E.closeModal()}><PlayerCard player={p} initialTab={modal.tab} /></Overlay> }
+    case 'news': return <NewsModal id={modal.id} />
+    case 'renew': return <RenewModal playerId={modal.playerId} />
+    case 'clubOffer': return <ClubOfferModal playerId={modal.playerId} teamId={modal.teamId} />
+    case 'contract': return <ContractModal playerId={modal.playerId} fromTeamId={modal.fromTeamId} negId={modal.negId} />
+    case 'sell': return <SellModal playerId={modal.playerId} />
+    case 'release': return <ReleaseModal playerId={modal.playerId} />
+    default: return null
+  }
+}
+
+function EventModal() {
+  const ev = E.getState().pendingEvent
+  return (
+    <Overlay onClose={() => {}}>
+      <Box>
+        <div className="p-5">
+          <h2 className="mb-2 text-xl font-extrabold">{ev.title}</h2>
+          <p className="text-[14px] text-muted-foreground">{ev.text}</p>
+        </div>
+        <Foot>
+          {ev.choices.map((c: any, i: number) => (
+            <Button key={i} variant={i === 0 ? 'default' : 'secondary'} className={i === 0 ? 'flex-1' : ''} onClick={() => E.resolveEvent(i)}>{c.t}</Button>
+          ))}
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function NewsModal({ id }: { id: number }) {
+  const n = E.getState().news.find((x: any) => x.id === id)
+  if (!n) return null
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <div className="p-5">
+          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">{n.who} · {n.date}</div>
+          <h2 className="mb-3 text-lg font-bold">{n.txt}</h2>
+          <div className="whitespace-pre-line text-[13px] leading-relaxed">{n.detail || 'Sem mais detalhes.'}</div>
+        </div>
+        <Foot><Button variant="secondary" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button></Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function Summary({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <div className="rounded-lg border border-primary/30 bg-primary/[0.07] px-3 py-2.5 text-[13px]">
+      {rows.map(([k, v], i) => (
+        <div key={i} className="flex justify-between py-0.5">
+          <span className="text-muted-foreground">{k}</span><b className="font-mono-num">{v}</b>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function RenewModal({ playerId }: { playerId: number }) {
+  const p = E.userTeam().roster.find((x: any) => x.id == playerId)
+  if (!p) return null
+  const ask = renewAsk(p)
+  const [years, setYears] = useState(3)
+  const [y1, setY1] = useState(Math.max(p.salary, ask))
+  const [step, setStep] = useState(Math.round(ask * 0.12 / 1000) * 1000)
+  const [buyout, setBuyout] = useState(p.buyout || p.value * 3)
+  const sched = Array.from({ length: years }, (_, i) => y1 + step * i)
+  const total = sched.reduce((a, b) => a + b * 12, 0)
+  const avg = sched.reduce((a, b) => a + b, 0) / sched.length
+  const ok = avg >= ask * 0.88
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <PlayerHeader p={p} sub={`espera ~${fmtMoney(ask)}/mês`} />
+        <div className="space-y-3 p-5">
+          <p className="text-[13px] text-muted-foreground">Contrato atual: <b>{fmtMoney(p.salary)}/mês</b> · {p.contract} ano(s) restantes{p.ego > 70 && ' · ego elevado'}{p.recentForm > 0.3 && ' · vindo de bons campeonatos'}.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={years} onChange={e => setYears(+e.target.value)} /></Field>
+            <Field label="Salário ano 1 ($/mês)"><Input type="number" value={y1} onChange={e => setY1(+e.target.value)} /></Field>
+            <Field label="Progressão/ano (+$/mês)"><Input type="number" value={step} onChange={e => setStep(+e.target.value)} /></Field>
+            <Field label="Cláusula (buyout)"><Input type="number" value={buyout} onChange={e => setBuyout(+e.target.value)} /></Field>
+          </div>
+          <Summary rows={[
+            ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(' · ')],
+            ['Custo total estimado', fmtMoney(total)],
+            ['Aceite provável', ok ? '✅ sim' : '⚠️ média abaixo do pedido'],
+          ]} />
+        </div>
+        <Foot>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
+          <Button className="flex-1" onClick={() => E.submitRenew(p.id, years, y1, step, buyout)}>Oferecer renovação</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function ClubOfferModal({ playerId, teamId }: { playerId: number; teamId: number }) {
+  const player = findPlayerById(playerId)
+  const team = findTeamById(teamId)
+  const u = E.userTeam()
+  const ask = clubAsking(team, player)
+  const [fee, setFee] = useState(ask.star ? player.buyout : ask.price)
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <PlayerHeader p={player} sub={`cláusula ${fmtMoney(player.buyout)}`} />
+        <div className="space-y-3 p-5">
+          <p className="text-[13px] text-muted-foreground">
+            Vendedor: <b>{team.name}</b> (caixa {fmtMoney(team.budget)}).{' '}
+            {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtMoney(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
+          </p>
+          <Field label="Valor da sua proposta ($)" hint="A resposta do clube leva 1–2 dias."><Input type="number" value={fee} onChange={e => setFee(+e.target.value)} /></Field>
+          <Summary rows={[['Seu caixa', fmtMoney(u.budget)], ['Cláusula (liberação imediata)', fmtMoney(player.buyout)]]} />
+        </div>
+        <Foot>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
+          <Button variant="secondary" disabled={u.budget < player.buyout} onClick={() => E.submitClubOffer(player, team, player.buyout, true)}>Pagar cláusula</Button>
+          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.setToast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false) }}>Enviar proposta</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; fromTeamId: number | null; negId: number | null }) {
+  const player = findPlayerById(playerId)
+  if (!player) return null
+  const u = E.userTeam()
+  const expected = Math.round(player.value * 0.013 / 1000) * 1000
+  const isFA = fromTeamId == null
+  const signing = isFA ? Math.round(player.value * 0.25) : 0
+  const [salary, setSalary] = useState(Math.max(player.salary, expected))
+  const [yearsN, setYearsN] = useState(2)
+  const [multa, setMulta] = useState(player.value * 2)
+  const [buyout, setBuyout] = useState(player.value * 3)
+  const [prize, setPrize] = useState(player.prizeShare)
+  const [profit, setProfit] = useState(player.profitShare)
+  const ok = salary >= expected * 0.85
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <PlayerHeader p={player} sub={`espera ~${fmtMoney(expected)}/mês`} />
+        <div className="space-y-3 p-5">
+          <p className="text-[13px] text-muted-foreground">
+            {isFA ? <>Agente livre · luvas de assinatura <b>{fmtMoney(signing)}</b>.</> : <><b>{findTeamById(fromTeamId)!.name}</b> já aceitou a transferência — agora convença o jogador.</>}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Salário mensal ($)"><Input type="number" value={salary} onChange={e => setSalary(+e.target.value)} /></Field>
+            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={yearsN} onChange={e => setYearsN(+e.target.value)} /></Field>
+            <Field label="Multa rescisória ($)"><Input type="number" value={multa} onChange={e => setMulta(+e.target.value)} /></Field>
+            <Field label="Buyout ($)"><Input type="number" value={buyout} onChange={e => setBuyout(+e.target.value)} /></Field>
+            <Field label="% Premiação"><Input type="number" value={prize} onChange={e => setPrize(+e.target.value)} /></Field>
+            <Field label="% Lucro da org"><Input type="number" value={profit} onChange={e => setProfit(+e.target.value)} /></Field>
+          </div>
+          <Summary rows={[
+            ['Custo do contrato', `${fmtMoney(salary * 12 * yearsN + signing)}`],
+            ['Seu caixa', fmtMoney(u.budget)],
+            ['Reação esperada', ok ? '✅ salário competitivo' : '⚠️ abaixo do esperado — risco de recusa'],
+          ]} />
+        </div>
+        <Foot>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
+          <Button className="flex-1" onClick={() => E.submitContract(playerId, fromTeamId, negId, { salary, years: yearsN, multa, buyout, prize, profit, signing })}>Enviar proposta de contrato</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function SellModal({ playerId }: { playerId: number }) {
+  const player = E.userTeam().roster.find((p: any) => p.id == playerId)
+  if (!player) return null
+  const [q] = useState(() => sellQuote(player))
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <PlayerHeader p={player} sub={`valor ${fmtMoney(player.value)}`} />
+        <div className="p-5">
+          <Summary rows={[
+            [q.buyer ? `Oferta de ${q.buyerName}` : 'Sem comprador forte · rescisão', <span className="text-grn">{fmtMoney(q.offer)}</span>],
+            ['Valor de mercado', fmtMoney(player.value)],
+          ]} />
+        </div>
+        <Foot>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
+          <Button variant="destructive" className="flex-1" onClick={() => E.doSell(player.id, q.offer, q.buyer ? q.buyer.id : null)}>Vender por {fmtMoney(q.offer)}</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}
+
+function ReleaseModal({ playerId }: { playerId: number }) {
+  const player = E.userTeam().roster.find((p: any) => p.id == playerId)
+  if (!player) return null
+  const fee = releaseFee(player)
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <PlayerHeader p={player} />
+        <div className="p-5">
+          <p className="text-[13px] text-muted-foreground">Dispensar agora custa <b className="text-red2">{fmtMoney(fee)}</b> de rescisão. O jogador vai para o mercado de agentes livres.</p>
+        </div>
+        <Foot>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
+          <Button variant="destructive" className="flex-1" onClick={() => E.doRelease(player.id)}>Dispensar ({fmtMoney(fee)})</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
+}

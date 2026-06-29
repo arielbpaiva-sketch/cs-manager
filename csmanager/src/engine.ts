@@ -1547,5 +1547,4 @@ export function prosCons(p) {
   return { pros: [...new Set(pros)].slice(0, 7), cons: [...new Set(cons)].slice(0, 6) };
 }
 export function projectedOvOf(p) { return projectedOv(p); }
-export function valueDisplay(p) { return isOwned(p) ? fmtMoney(p.value) : moneyBand(p.value, 0.4); }
 

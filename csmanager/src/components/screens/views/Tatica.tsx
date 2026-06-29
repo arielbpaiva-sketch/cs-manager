@@ -1,7 +1,7 @@
 import { E } from '@/store'
 import { flag, teamMapPool, startingFive } from '@/engine'
 import { Panel } from '@/components/game/Panel'
-import { SectionTitle } from '@/components/game/primitives'
+import { PageHeader, SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -15,9 +15,10 @@ export default function Tatica() {
 
   return (
     <>
+      <PageHeader icon="♟️" title="Táticas & Mapas" subtitle="Filosofia padrão das partidas, treino de mapas e funções" />
       <Panel>
         <SectionTitle icon="♟️">Filosofia tática (padrão das partidas)</SectionTitle>
-        <p className="mb-3 text-xs text-muted-foreground">Define como coach + IGL conduzem por padrão. Você ajusta tudo de novo antes e durante cada partida.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Define como coach + IGL conduzem por padrão — agora pré-configura cada partida (ainda editável antes e durante o jogo).</p>
         <div className="mb-4">
           <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-muted-foreground">Estilo base</label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

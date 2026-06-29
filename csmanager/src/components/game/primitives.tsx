@@ -61,11 +61,6 @@ export function StatBar({ value, max = 100 }: { value: number; max?: number }) {
   )
 }
 
-export function Flag({ code }: { code: string }) {
-  // re-export emoji flag from engine map via a tiny local fallback
-  return <span className="text-[13px]">{flagEmoji(code)}</span>
-}
-
 const FLAGS: Record<string, string> = { fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳' }
 export function flagEmoji(c: string) { return FLAGS[c] || '🏳️' }
 
@@ -103,11 +98,6 @@ export function StarRating({ value, className }: { value: number; className?: st
   )
 }
 
-export function RatingPill({ value }: { value: number }) {
-  // 0-100 → green/yellow/red pill like FM avg rating
-  const c = value >= 75 ? 'bg-[hsl(var(--grn))]/20 text-grn' : value >= 50 ? 'bg-primary/20 text-primary' : 'bg-[hsl(var(--red))]/20 text-red2'
-  return <span className={cn('inline-flex min-w-[34px] items-center justify-center rounded px-1.5 py-0.5 font-mono-num text-xs font-bold', c)}>{value}</span>
-}
 
 export function Trend({ dir }: { dir: 'up' | 'down' | 'flat' }) {
   if (dir === 'up') return <span className="text-grn">▲</span>

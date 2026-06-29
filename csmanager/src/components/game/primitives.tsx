@@ -62,3 +62,35 @@ export function SectionTitle({ icon, children, right }: { icon?: string; childre
     </div>
   )
 }
+
+export function PageHeader({ icon, title, subtitle, right }: { icon: string; title: string; subtitle?: string; right?: React.ReactNode }) {
+  return (
+    <div className="mb-4 flex items-end gap-3 animate-in-fade">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card/70 text-xl shadow-sm">{icon}</div>
+      <div className="min-w-0 flex-1">
+        <h1 className="text-xl font-extrabold tracking-tight">{title}</h1>
+        {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+      </div>
+      {right}
+    </div>
+  )
+}
+
+export function Ring({ value, label, size = 64 }: { value: number; label?: string; size?: number }) {
+  const r = (size - 8) / 2
+  const c = 2 * Math.PI * r
+  const pct = Math.max(0, Math.min(100, value))
+  const col = scaleColor(pct)
+  return (
+    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(213 16% 20%)" strokeWidth={5} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (c * pct) / 100} />
+      </svg>
+      <div className="absolute flex flex-col items-center leading-none">
+        <span className="font-mono-num text-base font-extrabold" style={{ color: col }}>{value}</span>
+        {label && <span className="text-[9px] uppercase text-muted-foreground">{label}</span>}
+      </div>
+    </div>
+  )
+}

@@ -1,7 +1,7 @@
 import { E } from '@/store'
 import { flag, computeChemistry, scaleColor } from '@/engine'
 import { Panel } from '@/components/game/Panel'
-import { SectionTitle } from '@/components/game/primitives'
+import { PageHeader, Ring } from '@/components/game/primitives'
 
 export default function Quimica() {
   const u = E.userTeam()
@@ -11,36 +11,63 @@ export default function Quimica() {
   const best = pairs.slice().sort((a, b) => b[1] - a[1])[0]
   const worst = pairs.slice().sort((a, b) => a[1] - b[1])[0]
 
+  const cell = (a: any, b: any) => {
+    if (a === b) return 50
+    return u.chemPairs[a.n + '|' + b.n] ?? u.chemPairs[b.n + '|' + a.n] ?? 50
+  }
+
   return (
-    <Panel>
-      <SectionTitle icon="🔗">Química do time: <span className="text-primary">{u.chemistry}</span></SectionTitle>
-      <p className="mb-3 text-xs text-muted-foreground">
-        O quão bem cada dupla joga junta (idioma, nacionalidade, sinergia de função, ego). A média gera a química geral, que afeta a força em quadra.
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[13px]">
-          <thead>
-            <tr>
-              <th className="px-2 py-2"></th>
-              {players.map((p: any) => <th key={p.id} className="px-2 py-2 text-[11px] font-semibold text-muted-foreground">{p.n}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {players.map((a: any) => (
-              <tr key={a.id} className="border-b border-border">
-                <th className="whitespace-nowrap px-2 py-2 text-left text-[11px] font-semibold text-muted-foreground">{flag(a.nat)} {a.n}</th>
-                {players.map((b: any) => {
-                  if (a === b) return <td key={b.id} className="px-2 py-2 text-center text-muted-foreground">—</td>
-                  const key = u.chemPairs[a.n + '|' + b.n] ?? u.chemPairs[b.n + '|' + a.n] ?? 50
-                  return <td key={b.id} className="px-2 py-2 text-center font-mono-num font-bold" style={{ color: scaleColor(key) }}>{key}</td>
-                })}
+    <>
+      <PageHeader icon="🔗" title="Química do time"
+        subtitle="Idioma, nacionalidade, sinergia de função e ego definem o entrosamento de cada dupla"
+        right={<Ring value={u.chemistry} label="geral" size={64} />} />
+
+      <Panel>
+        <div className="overflow-x-auto">
+          <table className="w-full border-separate border-spacing-1 text-[13px]">
+            <thead>
+              <tr>
+                <th></th>
+                {players.map((p: any) => (
+                  <th key={p.id} className="px-1 pb-1 text-center text-[10px] font-semibold text-muted-foreground">
+                    <div>{flag(p.nat)}</div>
+                    <div className="max-w-[64px] truncate">{p.n}</div>
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {players.map((a: any) => (
+                <tr key={a.id}>
+                  <th className="whitespace-nowrap pr-2 text-right text-[11px] font-semibold text-muted-foreground">{flag(a.nat)} {a.n}</th>
+                  {players.map((b: any) => {
+                    const v = cell(a, b)
+                    if (a === b) return <td key={b.id} className="rounded-md bg-background/30 text-center text-muted-foreground">·</td>
+                    return (
+                      <td key={b.id} className="rounded-md text-center font-mono-num font-bold" style={{ background: scaleColor(v) + '22', color: scaleColor(v), minWidth: 44, height: 38 }}>{v}</td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {best && (
+          <Panel className="mb-0 border-l-[3px] border-l-[hsl(var(--grn))]">
+            <div className="text-[11px] uppercase text-muted-foreground">💚 Melhor dupla</div>
+            <div className="mt-1 flex items-center justify-between"><b>{best[0].replace('|', ' + ')}</b><span className="font-mono-num text-lg font-extrabold text-grn">{best[1]}</span></div>
+          </Panel>
+        )}
+        {worst && (
+          <Panel className="mb-0 border-l-[3px] border-l-[hsl(var(--red))]">
+            <div className="text-[11px] uppercase text-muted-foreground">💔 Dupla a melhorar</div>
+            <div className="mt-1 flex items-center justify-between"><b>{worst[0].replace('|', ' + ')}</b><span className="font-mono-num text-lg font-extrabold text-red2">{worst[1]}</span></div>
+          </Panel>
+        )}
       </div>
-      {best && <p className="mt-3 text-sm">💚 Melhor dupla: <b>{best[0].replace('|', ' + ')}</b> ({best[1]})</p>}
-      {worst && <p className="text-sm">💔 Dupla a melhorar: <b>{worst[0].replace('|', ' + ')}</b> ({worst[1]})</p>}
-    </Panel>
+    </>
   )
 }

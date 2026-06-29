@@ -467,6 +467,98 @@ export const MAPS = ['Mirage', 'Inferno', 'Nuke', 'Ancient', 'Anubis', 'Dust2', 
 export const VERSION = '1.7.0';
 let G_scratchCountry = 'br';
 
+/* ---------- INFRA SEED (do mundo real) ----------
+   Cada org nasce com infraestrutura própria (pesquisa HLTV/imprensa/sites das orgs),
+   em vez de todas iguais. hq/treino 0-5; analista/psico/nutri/fisio/midia 0-3.
+   Astralis (pioneira em sports science), Liquid (Alienware facility), Vitality
+   (Stade de France), Falcons (orçamento saudita) e FURIA (salas de fisio/psico)
+   nascem fortes; orgs regionais menores nascem enxutas. */
+const INFRA_DEFAULT = { hq: 1, treino: 1, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 };
+const INFRA_SEED = {
+  // Elite
+  'Vitality':      { hq: 5, treino: 5, analista: 3, psico: 3, nutri: 3, fisio: 3, midia: 3 },
+  'Liquid':        { hq: 5, treino: 5, analista: 3, psico: 3, nutri: 3, fisio: 3, midia: 3 },
+  'Team Liquid':   { hq: 5, treino: 5, analista: 3, psico: 3, nutri: 3, fisio: 3, midia: 3 },
+  'Astralis':      { hq: 4, treino: 5, analista: 3, psico: 3, nutri: 3, fisio: 3, midia: 2 },
+  'Falcons':       { hq: 5, treino: 4, analista: 3, psico: 3, nutri: 3, fisio: 3, midia: 3 },
+  // Strong
+  'Natus Vincere': { hq: 5, treino: 4, analista: 3, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'FaZe':          { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'G2':            { hq: 4, treino: 3, analista: 3, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'MOUZ':          { hq: 4, treino: 4, analista: 3, psico: 2, nutri: 2, fisio: 2, midia: 2 },
+  'mousesports':   { hq: 4, treino: 4, analista: 3, psico: 2, nutri: 2, fisio: 2, midia: 2 },
+  'FURIA':         { hq: 4, treino: 4, analista: 3, psico: 3, nutri: 2, fisio: 3, midia: 3 },
+  'Spirit':        { hq: 4, treino: 4, analista: 3, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'The MongolZ':   { hq: 3, treino: 3, analista: 2, psico: 2, nutri: 1, fisio: 1, midia: 3 },
+  // Mid
+  'Aurora':        { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'BetBoom':       { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'Virtus.pro':    { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'Cloud9':        { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'Fnatic':        { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'fnatic':        { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 3 },
+  'Heroic':        { hq: 3, treino: 3, analista: 3, psico: 2, nutri: 1, fisio: 1, midia: 2 },
+  'ENCE':          { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'Complexity':    { hq: 4, treino: 3, analista: 2, psico: 2, nutri: 2, fisio: 2, midia: 2 },
+  'Eternal Fire':  { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'paiN':          { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 3 },
+  'GamerLegion':   { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  // Lean
+  'MIBR':          { hq: 3, treino: 2, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 3 },
+  'Imperial':      { hq: 2, treino: 2, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 3 },
+  '9z':            { hq: 2, treino: 2, analista: 1, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'EG':            { hq: 3, treino: 2, analista: 1, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'NRG/100T':      { hq: 3, treino: 2, analista: 1, psico: 1, nutri: 1, fisio: 1, midia: 2 },
+  'TYLOO':         { hq: 2, treino: 2, analista: 1, psico: 1, nutri: 0, fisio: 0, midia: 2 },
+  'Rare Atom':     { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
+  'Lynn Vision':   { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
+  'Monte':         { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
+  'B8':            { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 2 },
+  'Wildcard':      { hq: 2, treino: 2, analista: 1, psico: 1, nutri: 0, fisio: 0, midia: 1 },
+  'M80':           { hq: 2, treino: 2, analista: 1, psico: 1, nutri: 0, fisio: 0, midia: 2 },
+  'SAW':           { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
+  'Renegades':     { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
+};
+function seedInfra(name) { const s = INFRA_SEED[name]; return s ? { ...s } : { ...INFRA_DEFAULT }; }
+
+/* ---------- LINEUPS (tempo-de-casa real p/ semear química) ----------
+   since = ano de formação do core; recent = reforços (anos de casa); stab = estabilidade.
+   Usado só na criação do jogo p/ dar tempo-junto inicial realista a cada dupla. */
+const LINEUPS = {
+  '2025': {
+    'Vitality':      { since: 2021, stab: 'high',   recent: { ropz: 0.4, mezii: 1.7, flameZ: 1.9 } },
+    'Spirit':        { since: 2022, stab: 'high',   recent: { sh1ro: 1.5, donk: 1.5, zont1x: 1.5 } },
+    'Falcons':       { since: 2025, stab: 'medium', recent: { m0NESY: 0.2, kyousuke: 0.05 } },
+    'MOUZ':          { since: 2022, stab: 'high',   recent: { Spinx: 0.4, Brollan: 1.4 } },
+    'Natus Vincere': { since: 2023, stab: 'high',   recent: { w0nderful: 1.5 } },
+    'FaZe':          { since: 2021, stab: 'medium', recent: { EliGE: 0.4, frozen: 1.5 } },
+    'G2':            { since: 2025, stab: 'low',    recent: {} },
+    'FURIA':         { since: 2022, stab: 'medium', recent: { molodoy: 1, YEKINDAR: 1, FalleN: 1 } },
+    'The MongolZ':   { since: 2023, stab: 'high',   recent: { Senzu: 1.5 } },
+    'Astralis':      { since: 2023, stab: 'medium', recent: { device: 0.5 } },
+    'Liquid':        { since: 2024, stab: 'low',    recent: { NertZ: 0.4, siuhy: 0.3, ultimate: 1 } },
+    'Heroic':        { since: 2025, stab: 'low',    recent: {} },
+    'Aurora':        { since: 2023, stab: 'high',   recent: {} },
+    'BetBoom':       { since: 2024, stab: 'low',    recent: { Magnojez: 1 } },
+    'Virtus.pro':    { since: 2022, stab: 'medium', recent: { electroNic: 1, mir: 0.2, Perfecto: 0.1 } },
+    'Cloud9':        { since: 2022, stab: 'low',    recent: { r3salt: 0.5, fenJ: 0.5 } },
+  },
+  '2019': {
+    'Astralis':      { since: 2016, stab: 'high',   recent: { Magisk: 1.5 } },
+    'Natus Vincere': { since: 2017, stab: 'medium', recent: { Boombl4: 0.6 } },
+    'Team Liquid':   { since: 2016, stab: 'high',   recent: { NAF: 1, Stewie2K: 0.5 } },
+    'Vitality':      { since: 2018, stab: 'medium', recent: { ALEX: 0.5 } },
+    'MIBR':          { since: 2015, stab: 'low',    recent: { kng: 0.4 } },
+    'FaZe':          { since: 2017, stab: 'low',    recent: { AdreN: 0.2 } },
+    'mousesports':   { since: 2017, stab: 'low',    recent: { karrigan: 0.3, woxic: 0.3, frozen: 0.3 } },
+    'ENCE':          { since: 2018, stab: 'medium', recent: {} },
+    'EG':            { since: 2017, stab: 'high',   recent: { tarik: 0.6, stanislaw: 0.1 } },
+    'fnatic':        { since: 2017, stab: 'low',    recent: { Golden: 0.3, flusha: 0.3 } },
+    'NRG/100T':      { since: 2018, stab: 'medium', recent: {} },
+    'Renegades':     { since: 2015, stab: 'medium', recent: { jkaem: 1, Liazz: 0.3, Gratisfaction: 0.3 } },
+  },
+};
+
 export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   const era = DB[eraKey];
   const startY = era.startYear;
@@ -474,7 +566,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   const world = era.teams.map((t, i) => {
     const players = t.players.map(p => buildPlayer(p));
     return { id: i, name: t.name, country: t.country, rep: t.rep, budget: Math.round(t.budget * BUDGET_SCALE), roster: players, coach: makeCoach(t.name),
-      infra: { hq: 1, treino: 1, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 },
+      infra: seedInfra(t.name),
       morale: 65, points: Math.round(t.rep * 10 + rnd(-30, 30)), isUser: false, history: [] };
   });
   let userTeamObj;
@@ -499,7 +591,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
     season: 1, nextTournamentDone: new Set(),
     transferLog: [], seenEasterEggs: [], negotiations: []
   };
-  computeChemistry(userTeamObj);
+  world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();
@@ -562,12 +654,60 @@ function makeFreeAgents(eraKey, n) {
   return out;
 }
 
-/* ---------------- CHEMISTRY ---------------- */
-function pairChem(a, b) {
+/* ---------------- CHEMISTRY ----------------
+   Química agora é VIVA e ancorada no mundo real. Cada dupla tem:
+     valor = BASE(estrutural) + DUO_REAL + BÔNUS_TEMPO_JUNTOS + HUMOR_ACUMULADO
+   - BASE: nacionalidade, língua, sinergia de função, traits, ego (estático).
+   - DUO_REAL: tabela de duplas reais (pesquisa HLTV/Liquipedia).
+   - TEMPO_JUNTO: curva de familiaridade com retorno decrescente; cresce no save.
+   - HUMOR: deriva semanal por traits/idioma + choques de resultado (vitória/derrota).
+   O estado evolutivo por dupla fica em team.chemState[key] = { td: diasJuntos, mood }.    */
+const LANG_FAM = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', bg: 'sl', kz: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', ee: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', br: 'pt', pt: 'pt', fr: 'fr', es: 'es', ar: 'es' };
+
+/* Duplas reais — sinergia documentada (very strong=+16, strong=+9, fraca=-6).
+   Chave por apelido, ordem-independente. Vale tanto pra 2025 quanto 2019;
+   um par só conta quando os dois estão no mesmo time. */
+const DUOS = {
+  // ---- 2025 ----
+  'apEX|ZywOo': 16, 'ZywOo|flameZ': 9, 'ropz|mezii': 9,
+  'sh1ro|chopper': 16, 'chopper|magixx': 9, 'donk|sh1ro': 16,
+  'NiKo|m0NESY': 16, 'TeSeS|Magisk': 9,
+  'torzsi|xertioN': 9, 'Spinx|Brollan': 9,
+  'Aleksib|jL': 9, 'w0nderful|b1t': 9,
+  'karrigan|rain': 16, 'karrigan|broky': 9, 'frozen|broky': 9,
+  'huNter-|Snax': 9, 'malbsMd|SunPayus': 9,
+  'KSCERATO|yuurih': 16, 'FalleN|molodoy': 9, 'KSCERATO|YEKINDAR': 9,
+  '910|bLitz': 16, 'mzinho|Senzu': 9,
+  'stavn|jabbi': 16, 'device|HooXi': 9,
+  'NAF|Twistzz': 16, 'siuhy|ultimate': 9,
+  'tn|kyxsan': -6,
+  'XANTARES|woxic': 16, 'XANTARES|MAJ3R': 9,
+  'FL1T|fame': 16, 'electroNic|FL1T': 9,
+  'Ax1Le|interz': 16, 'Ax1Le|HObbit': 9,
+  // ---- 2019 ----
+  'dupreeh|Xyp9x': 16, 'gla1ve|device': 16, 'device|Magisk': 9, 'gla1ve|Xyp9x': 9,
+  's1mple|electronic': 16, 'Boombl4|s1mple': 9, 's1mple|flamie': -6,
+  'EliGE|Twistzz': 16, 'EliGE|nitr0': 16, 'nitr0|Stewie2K': 9, 'NAF|EliGE': 9,
+  'NBK-|apEX': 16, 'ALEX|ZywOo': 9, 'NBK-|ZywOo': -6,
+  'FalleN|fer': 16, 'FalleN|coldzera': 16, 'coldzera|fer': 9, 'TACO|FalleN': 9, 'kng|FalleN': -6,
+  'NiKo|rain': 16, 'GuardiaN|NiKo': 9, 'olofmeister|rain': 9,
+  'karrigan|ropz': 9, 'ropz|chrisJ': 9, 'woxic|karrigan': 9, 'frozen|ropz': -6,
+  'Aleksib|sergej': 16, 'allu|Aleksib': 9, 'Aleksib|xseveN': 9, 'allu|sergej': 9,
+  'CeRq|Brehze': 16, 'stanislaw|Brehze': 9, 'tarik|stanislaw': 9, 'Ethan|Brehze': 9,
+  'KRIMZ|flusha': 16, 'KRIMZ|JW': 16, 'Golden|KRIMZ': 9, 'Brollan|JW': -6,
+  'daps|Ethan': 9, 'daps|FugLy': -6,
+  'AZR|jks': 16, 'jks|Liazz': 9, 'jkaem|jks': 9, 'AZR|Gratisfaction': -6,
+};
+function duoMod(a, b) { return DUOS[a.n + '|' + b.n] ?? DUOS[b.n + '|' + a.n] ?? 0; }
+
+/* tempo junto -> bônus de química (familiaridade, retorno decrescente, teto ~13) */
+function tenureBonus(days) { const yrs = Math.max(0, days) / 365; return Math.round(13 * (1 - Math.exp(-yrs / 1.6))); }
+
+/* compatibilidade estrutural + duo real (parte estática da química) */
+function structuralChem(a, b) {
   let c = 50;
   if (a.nat === b.nat) c += 14; else c -= 4;
-  const fam = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', br: 'pt', pt: 'pt', fr: 'fr' };
-  if (fam[a.nat] && fam[a.nat] === fam[b.nat] && a.nat !== b.nat) c += 7;
+  if (LANG_FAM[a.nat] && LANG_FAM[a.nat] === LANG_FAM[b.nat] && a.nat !== b.nat) c += 7;
   const ra = a.roles[0], rb = b.roles[0];
   const syn = [['Entry', 'Support'], ['AWP', 'Lurker'], ['IGL', 'Support'], ['Entry', 'AWP'], ['Lurker', 'Rifler']];
   if (syn.some(s => (s[0] === ra && s[1] === rb) || (s[1] === ra && s[0] === rb))) c += 10;
@@ -576,18 +716,89 @@ function pairChem(a, b) {
   if (a.tr.includes('liderNato') || b.tr.includes('liderNato')) c += 6;
   if (a.tr.includes('mudo') || b.tr.includes('mudo')) c -= 6;
   if (a.tr.includes('pavioCurto') && b.tr.includes('pavioCurto')) c -= 8;
-  const r = seeded(hash(a.n + b.n)); c += Math.round(r() * 10 - 5);
-  return clamp(c, 10, 99);
+  c += duoMod(a, b);
+  const r = seeded(hash(a.n + b.n)); c += Math.round(r() * 6 - 3);
+  return c;
+}
+
+/* deriva passiva por SEMANA (idioma/país + traits + ego) — sinal de pra onde a dupla caminha */
+function chemClimate(a, b) {
+  let c = 0;
+  if (a.nat === b.nat) c += 0.40;
+  else if (LANG_FAM[a.nat] && LANG_FAM[a.nat] === LANG_FAM[b.nat]) c += 0.15;
+  else c -= 0.12;
+  if (a.tr.includes('pavioCurto') && b.tr.includes('pavioCurto')) c -= 0.5;
+  ['liderNato', 'workhorse', 'veterano', 'clutchMinister'].forEach(t => { if (a.tr.includes(t) || b.tr.includes(t)) c += 0.12; });
+  if ((a.tr.includes('mudo') || b.tr.includes('mudo')) && a.nat !== b.nat) c -= 0.35;
+  if (a.ego > 70 && b.ego > 70) c -= 0.40;
+  return clamp(c, -0.85, 0.85);
+}
+
+const pairKey = (a, b) => a.n + '|' + b.n;
+function pairState(team, a, b, create) {
+  if (!team.chemState) team.chemState = {};
+  let st = team.chemState[pairKey(a, b)] || team.chemState[pairKey(b, a)];
+  if (!st && create) { st = { td: 0, mood: 0 }; team.chemState[pairKey(a, b)] = st; }
+  return st;
+}
+function pairValue(a, b, st) {
+  let c = structuralChem(a, b);
+  if (st) { c += tenureBonus(st.td); c += st.mood; }
+  return clamp(c, 5, 99);
 }
 function computeChemistry(team) {
   const r = team.roster.filter(p => !p.benched);
   const m = {}; let tot = 0, cnt = 0;
   for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
-    const c = pairChem(r[i], r[j]); m[r[i].n + '|' + r[j].n] = c; tot += c; cnt++;
+    const a = r[i], b = r[j];
+    const st = pairState(team, a, b, true); // duplas novas nascem frias (td=0)
+    const c = pairValue(a, b, st);
+    m[pairKey(a, b)] = c; tot += c; cnt++;
   }
   team.chemPairs = m;
   team.chemistry = cnt ? Math.round(tot / cnt) : 50;
   return team.chemistry;
+}
+
+/* semeia o tempo-de-casa real no início do jogo a partir de LINEUPS (pesquisa) */
+function initChemistry(team, eraKey, startYear) {
+  team.chemState = {};
+  const info = (LINEUPS[eraKey] || {})[team.name];
+  const since = info ? info.since : startYear;          // sem dado -> nasce frio
+  const recent = (info && info.recent) || {};
+  const stabBias = info ? ({ high: 2, medium: 0, low: -2 }[info.stab] ?? 0) : 0;
+  const r = team.roster.filter(p => !p.benched);
+  for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+    const a = r[i], b = r[j];
+    const ta = recent[a.n] != null ? recent[a.n] : (startYear - since);
+    const tb = recent[b.n] != null ? recent[b.n] : (startYear - since);
+    const yrs = Math.max(0, Math.min(ta, tb));          // juntos só desde o mais recente
+    team.chemState[pairKey(a, b)] = { td: Math.round(yrs * 365), mood: stabBias };
+  }
+  computeChemistry(team);
+}
+
+/* avança o entrosamento N dias: tempo-junto cresce, humor deriva pelo clima da dupla */
+function evolveChemistry(team, days) {
+  const r = team.roster.filter(p => !p.benched);
+  for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+    const a = r[i], b = r[j];
+    const st = pairState(team, a, b, true);
+    st.td += days;
+    st.mood = clamp(st.mood + chemClimate(a, b) * (days / 7), -15, 15);
+  }
+  computeChemistry(team);
+}
+
+/* choque de resultado: vencer junto melhora, perder feio piora (só o quinteto que jogou) */
+function chemResultShock(team, won, mapsDiff) {
+  const r = startingFive(team);
+  const mag = (won ? 1 : -1) * (1 + Math.min(mapsDiff, 2)) * 0.6;
+  for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+    const st = pairState(team, r[i], r[j], true);
+    st.mood = clamp(st.mood + mag, -15, 15);
+  }
+  computeChemistry(team);
 }
 
 /* ---------------- state helpers ---------------- */
@@ -684,6 +895,7 @@ function stepOneDay() {
   replenishAITeams();
   userTeam().roster.forEach(p => { if (p.injuredDays > 0) { p.injuredDays--; if (p.injuredDays === 0) pushNews('bom', 'Médico', `${p.n} se recuperou e está liberado para jogar.`); } });
   driftForm();
+  G.world.forEach(t => evolveChemistry(t, 1)); // entrosamento evolui dia a dia
   frustrationTick();
   maybeRandomEvent();
   const t = G.calendar.find(t => sameDay(G.date, t.date) && !G.nextTournamentDone.has(t.name + t.date.getFullYear()));
@@ -1012,7 +1224,7 @@ export function enterTournament() {
   if (G.matchToday) { if (!G.activeTournament) startTournament(G.matchToday.tournament); saveLocal(); _notify(); }
 }
 export function exitTournament() { M = null; G.matchToday = null; G.activeTournament = null; saveLocal(); _notify(); }
-export function seriesDone() { const s = M.series; onSeriesComplete(s.usMaps > s.themMaps, s.usMaps, s.themMaps); M = null; saveLocal(); _notify(); }
+export function seriesDone() { const s = M.series; const won = s.usMaps > s.themMaps; chemResultShock(userTeam(), won, Math.abs(s.usMaps - s.themMaps)); onSeriesComplete(won, s.usMaps, s.themMaps); M = null; saveLocal(); _notify(); }
 
 /* ---------------- MATCH MODE ---------------- */
 function openMatchSetup(opp, t, ctx) {

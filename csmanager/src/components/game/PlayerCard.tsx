@@ -58,7 +58,7 @@ function Attr2({ label, value, valueClass }: { label: string; value: any; valueC
 
 function Bar({ v }: { v: number }) {
   const pct = Math.max(0, Math.min(100, v))
-  return <div className="mt-1 h-[7px] overflow-hidden rounded-full bg-black/40"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: scaleColor(pct) }} /></div>
+  return <div className="mt-1 h-[7px] overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: scaleColor(pct) }} /></div>
 }
 
 function StatusCard({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
@@ -159,7 +159,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                       return (
                         <div key={m} className="mb-1.5 flex items-center gap-2 text-[12px]">
                           <span className="w-16 shrink-0 text-muted-foreground">{m}</span>
-                          <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-black/40"><div className="h-full rounded-full" style={{ width: `${norm}%`, background: col }} /></div>
+                          <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${norm}%`, background: col }} /></div>
                           <span className="w-9 text-right font-mono-num" style={{ color: col }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span>
                         </div>
                       )

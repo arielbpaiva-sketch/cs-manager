@@ -4,8 +4,37 @@
 @tailwind utilities;
 
 @layer base {
+  /* ===== LIGHT (default :root) ===== */
   :root {
-    /* Dark esports / Football-Manager palette (HSL channels for shadcn) */
+    --background: 210 33% 97%;
+    --foreground: 214 32% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 214 32% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 214 32% 15%;
+    --primary: 28 92% 48%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 22% 91%;
+    --secondary-foreground: 214 30% 20%;
+    --muted: 214 22% 93%;
+    --muted-foreground: 214 12% 40%;
+    --accent: 24 90% 48%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 74% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 20% 85%;
+    --input: 214 20% 85%;
+    --ring: 28 92% 48%;
+    --radius: 0.6rem;
+
+    --grn: 142 62% 38%;
+    --red: 0 74% 50%;
+    --blu: 211 88% 45%;
+    --pur: 265 62% 50%;
+  }
+
+  /* ===== DARK ===== */
+  .dark {
     --background: 213 27% 8%;
     --foreground: 210 25% 92%;
     --card: 214 24% 11%;
@@ -25,9 +54,7 @@
     --border: 213 16% 20%;
     --input: 213 16% 20%;
     --ring: 36 91% 55%;
-    --radius: 0.6rem;
 
-    /* semantic game colors */
     --grn: 142 64% 49%;
     --red: 2 90% 63%;
     --blu: 211 100% 67%;
@@ -44,34 +71,44 @@
     font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
+    background-attachment: fixed;
+    background-image:
+      radial-gradient(1100px 520px at 100% -8%, hsl(28 90% 60% / 0.10), transparent 60%),
+      radial-gradient(900px 480px at -6% 0%, hsl(211 70% 60% / 0.08), transparent 55%);
+  }
+  .dark body {
     background-image:
       radial-gradient(1100px 520px at 100% -8%, hsl(36 80% 18% / 0.18), transparent 60%),
       radial-gradient(900px 480px at -6% 0%, hsl(211 70% 22% / 0.16), transparent 55%);
-    background-attachment: fixed;
   }
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: hsl(213 16% 24%); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
-  ::-webkit-scrollbar-thumb:hover { background: hsl(213 16% 32%); background-clip: content-box; }
+  ::-webkit-scrollbar-thumb { background: hsl(214 14% 70%); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  .dark ::-webkit-scrollbar-thumb { background: hsl(213 16% 24%); background-clip: content-box; }
 }
 
 @layer utilities {
   .font-mono-num { font-family: 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
-  .glass { background: hsl(214 24% 11% / 0.7); backdrop-filter: blur(8px); }
-  /* branded chrome */
+  .glass { background: hsl(var(--card) / 0.7); backdrop-filter: blur(8px); }
+  /* branded chrome — light + dark variants */
   .bar-grad {
+    background:
+      linear-gradient(120deg, hsl(28 100% 88% / 0.7) 0%, hsl(0 0% 100%) 48%, hsl(265 70% 94% / 0.7) 100%),
+      hsl(var(--card));
+  }
+  .dark .bar-grad {
     background:
       linear-gradient(120deg, hsl(24 100% 50% / 0.22) 0%, hsl(28 90% 18% / 0.10) 30%, hsl(214 30% 9% / 0.6) 62%, hsl(265 80% 30% / 0.18) 100%),
       hsl(214 28% 9%);
   }
   .cta-grad {
     background: linear-gradient(135deg, hsl(36 96% 56%), hsl(18 95% 52%) 55%, hsl(330 85% 55%));
-    color: #fff; box-shadow: 0 6px 18px -6px hsl(18 95% 52% / 0.6);
+    color: #fff; box-shadow: 0 6px 18px -6px hsl(18 95% 52% / 0.55);
   }
   .cta-grad:hover { filter: brightness(1.08); }
-  .crest-ring { box-shadow: 0 0 0 1px hsl(36 91% 55% / 0.5), 0 0 0 4px hsl(214 28% 9%), 0 6px 16px -6px #000; }
+  .crest-ring { box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 0 0 4px hsl(var(--card)), 0 6px 16px -6px hsl(214 30% 20% / 0.4); }
   .panel-hover { transition: border-color .15s, transform .15s; }
-  .panel-hover:hover { border-color: hsl(36 91% 55% / 0.35); }
+  .panel-hover:hover { border-color: hsl(var(--primary) / 0.35); }
   .text-grn { color: hsl(var(--grn)); }
   .text-red2 { color: hsl(var(--red)); }
   .text-blu { color: hsl(var(--blu)); }

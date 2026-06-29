@@ -1518,7 +1518,7 @@ export function advance() { advanceDay(true); }
 export function persist() { saveLocal(); render(); }
 
 /* ---------------- display helpers ---------------- */
-export function scaleColor(v) { return v >= 90 ? '#ff5230' : v >= 75 ? '#f5a623' : v >= 50 ? '#46d178' : '#cfd6dd'; }
+export function scaleColor(v) { return v >= 90 ? '#ff5230' : v >= 75 ? '#f5a623' : v >= 50 ? '#37b24d' : '#8a93a0'; }
 export const ovColor = scaleColor; export const barColor = scaleColor;
 export const ATTR_LABELS = { aim: 'Mira', spray: 'Controlo de Recuo', awp: 'AWP', mov: 'Movimentação', util: 'Granadas / Utility', qi: 'QI Tático', clutch: 'Clutch', cons: 'Consistência', lead: 'Liderança', comm: 'Comunicação', react: 'Reflexos', stam: 'Resistência' };
 const fmVal = v => clamp(Math.round(v), 0, 99);

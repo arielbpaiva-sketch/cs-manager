@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { E } from '@/store'
 import { DB, VERSION } from '@/engine'
-import { flagEmoji } from '@/components/game/primitives'
+import { flagEmoji, ThemeToggle } from '@/components/game/primitives'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -60,7 +60,8 @@ export default function Setup() {
   const teams = (DB as any)[era].teams
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-10">
+    <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-10">
+      <div className="absolute right-4 top-4"><ThemeToggle /></div>
       <div className="mb-1 text-5xl font-extrabold tracking-tighter">
         CS <span className="text-primary">MANAGER</span>
       </div>

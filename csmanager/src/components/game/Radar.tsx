@@ -12,12 +12,12 @@ export function Radar({ player, size = 230 }: { player: any; size?: number }) {
   return (
     <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} className="mx-auto">
       {rings.map((f, ri) => (
-        <polygon key={ri} points={axes.map((_, i) => pt(i, R * f).join(',')).join(' ')} fill="none" stroke="#243947" strokeWidth={1} />
+        <polygon key={ri} points={axes.map((_, i) => pt(i, R * f).join(',')).join(' ')} fill="none" stroke="hsl(var(--border))" strokeWidth={1} />
       ))}
-      {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="#243947" strokeWidth={1} /> })}
-      <polygon points={poly} fill="hsl(36 91% 55% / 0.22)" stroke="hsl(36 91% 55%)" strokeWidth={2} />
+      {axes.map((_, i) => { const [x, y] = pt(i, R); return <line key={i} x1={cx} y1={cy} x2={x} y2={y} stroke="hsl(var(--border))" strokeWidth={1} /> })}
+      <polygon points={poly} fill="hsl(var(--primary) / 0.22)" stroke="hsl(var(--primary))" strokeWidth={2} />
       {axes.map(([lbl], i) => { const [x, y] = pt(i, R + size * 0.075); return (
-        <text key={i} x={x} y={y} fill="#9fb0bf" fontSize={size * 0.042} textAnchor="middle" dominantBaseline="middle">{lbl}</text>
+        <text key={i} x={x} y={y} fill="hsl(var(--muted-foreground))" fontSize={size * 0.042} textAnchor="middle" dominantBaseline="middle">{lbl}</text>
       ) })}
     </svg>
   )

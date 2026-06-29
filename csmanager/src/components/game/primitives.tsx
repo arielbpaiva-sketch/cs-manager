@@ -1,5 +1,21 @@
+import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { scaleColor } from '@/engine'
+import { getTheme, toggleTheme } from '@/theme'
+
+export function ThemeToggle({ className }: { className?: string }) {
+  const [theme, setTheme] = useState(getTheme())
+  return (
+    <button
+      onClick={() => setTheme(toggleTheme())}
+      title={theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'}
+      aria-label="Alternar tema"
+      className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card/60 text-base transition-colors hover:border-primary/50 hover:text-primary', className)}
+    >
+      {theme === 'dark' ? '☀️' : '🌙'}
+    </button>
+  )
+}
 
 export function OvBadge({ value, size = 'md' }: { value: number | string; size?: 'sm' | 'md' | 'lg' }) {
   const n = typeof value === 'number' ? value : parseInt(String(value)) || 0
@@ -39,7 +55,7 @@ export function Tag({ children, title }: { children: React.ReactNode; title?: st
 export function StatBar({ value, max = 100 }: { value: number; max?: number }) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100))
   return (
-    <div className="h-[7px] w-full overflow-hidden rounded-full bg-black/40">
+    <div className="h-[7px] w-full overflow-hidden rounded-full bg-foreground/10">
       <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: scaleColor(pct) }} />
     </div>
   )
@@ -120,7 +136,7 @@ export function Ring({ value, label, size = 64 }: { value: number; label?: strin
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(213 16% 20%)" strokeWidth={5} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(var(--border))" strokeWidth={5} />
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={col} strokeWidth={5} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c - (c * pct) / 100} />
       </svg>
       <div className="absolute flex flex-col items-center leading-none">

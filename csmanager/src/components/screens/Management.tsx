@@ -4,7 +4,7 @@ import {
   fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime,
 } from '@/engine'
 import { cn } from '@/lib/utils'
-import { Crest } from '@/components/game/primitives'
+import { Crest, ThemeToggle } from '@/components/game/primitives'
 import Inicio from './views/Inicio'
 import Elenco from './views/Elenco'
 import Quimica from './views/Quimica'
@@ -30,7 +30,7 @@ function nextStopLabel(G: any) {
 
 function StatChip({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
-    <div className="flex flex-col rounded-lg border border-white/10 bg-black/25 px-2.5 py-1 leading-tight backdrop-blur-sm">
+    <div className="flex flex-col rounded-lg border border-foreground/10 bg-foreground/[0.06] px-2.5 py-1 leading-tight backdrop-blur-sm">
       <span className="text-[9px] font-semibold uppercase tracking-wider text-foreground/55">{label}</span>
       <span className={cn('font-mono-num text-sm font-bold', tone)}>{value}</span>
     </div>
@@ -62,6 +62,7 @@ export default function Management() {
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <button
               onClick={() => { if (G.matchToday) E.enterTournament(); else E.advance() }}
               className={cn(

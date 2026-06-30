@@ -6,8 +6,13 @@ import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
+import {
+  Search, TrendingUp, Map as MapIcon, Swords, Radio, BarChart3, MessagesSquare,
+  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 
-const END_ICON: Record<string, string> = { bomb: '💣', defuse: '🛡️', time: '⏱️', elim: '💀' }
+const END_ICON: Record<string, LucideIcon> = { bomb: Bomb, defuse: ShieldCheck, time: Clock, elim: Skull }
 const END_LABEL: Record<string, string> = { bomb: 'Bomba explodiu', defuse: 'Bomba desarmada', time: 'Tempo esgotado', elim: 'Eliminação' }
 
 /** Faixa de rounds estilo HLTV: cor por lado (CT azul / TR laranja), ícone por
@@ -21,10 +26,10 @@ function RoundTimeline({ history }: { history: any[] }) {
         {rounds.map((h: any, i: number) => (
           <div key={i} className="flex shrink-0 flex-col items-center gap-0.5" title={`Round ${h.r} · ${h.side} · ${h.won ? 'ganho' : 'perdido'}${h.end ? ' · ' + END_LABEL[h.end] : ''}`}>
             <div
-              className={cn('flex h-6 w-6 items-center justify-center rounded text-[11px]', h.won ? 'bg-[hsl(var(--grn))]/20' : 'bg-[hsl(var(--red))]/15')}
+              className={cn('flex h-6 w-6 items-center justify-center rounded', h.won ? 'bg-[hsl(var(--grn))]/20 text-grn' : 'bg-[hsl(var(--red))]/15 text-red2')}
               style={{ boxShadow: `inset 0 2.5px 0 ${h.side === 'CT' ? 'hsl(var(--blu))' : 'hsl(var(--primary))'}` }}
             >
-              {END_ICON[h.end] || (h.won ? '✓' : '✕')}
+              {(() => { const Ic = END_ICON[h.end]; return Ic ? <Ic className="h-3.5 w-3.5" /> : (h.won ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />) })()}
             </div>
             <span className="font-mono-num text-[9px] text-muted-foreground">{h.r}</span>
           </div>
@@ -80,7 +85,7 @@ function Setup() {
 
       <div className="mx-auto w-full max-w-[760px] px-5 py-5">
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">🔍 Scouting do adversário</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Search className="h-4 w-4 text-gold" /> Scouting do adversário</h2>
           <div className="text-[13px] leading-relaxed">
             Força estimada: <b>{sd.strength}</b><br />
             {sd.awp && <>• AWPer: <b>{sd.awp.n}</b> (OV {sd.awp.ov})<br /></>}
@@ -88,19 +93,19 @@ function Setup() {
             • Astro: <b>{sd.star.n}</b> (OV {sd.star.ov}) {sd.star.hard && '(hard carry)'}<br />
             {sd.depth && <>• Química ~{sd.chem} · Moral ~{sd.morale}</>}
           </div>
-          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">📈 Eficácia estimada da estratégia (probabilidades)</h4>
+          <h4 className="mb-1 mt-3 flex items-center gap-1.5 text-[11px] uppercase text-muted-foreground"><TrendingUp className="h-3.5 w-3.5" /> Eficácia estimada da estratégia (probabilidades)</h4>
           {sd.fits.map((f: any) => (
             <div key={f.k} className="flex items-center justify-between border-b border-border py-1 text-[13px]">
               <span>{f.l}{M.tactic === f.k && <span className="text-muted-foreground"> (atual)</span>}</span>
               <b style={{ color: f.pct >= 60 ? 'hsl(var(--grn))' : f.pct >= 45 ? 'hsl(var(--primary))' : 'hsl(var(--red))' }}>~{f.pct}%</b>
             </div>
           ))}
-          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">🗺️ Mapas do rival</h4>
+          <h4 className="mb-1 mt-3 flex items-center gap-1.5 text-[11px] uppercase text-muted-foreground"><MapIcon className="h-3.5 w-3.5" /> Mapas do rival</h4>
           <div className="text-[13px]">{sd.depth ? <>Provável forte: <b className="text-grn">{sd.mapBest.join(', ')}</b> · fraco: <b className="text-red2">{sd.mapWorst.join(', ')}</b></> : <span className="text-muted-foreground">Sem analista, o mapa-pool do rival é difícil de ler.</span>}</div>
         </Panel>
 
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">🗺️ Veto de mapas</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><MapIcon className="h-4 w-4 text-gold" /> Veto de mapas</h2>
           <div className="mb-2 flex gap-2">
             <Button size="sm" variant={M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: true, map: null })}>Deixar o IGL decidir</Button>
             <Button size="sm" variant={!M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: false })}>Eu escolho</Button>
@@ -122,7 +127,7 @@ function Setup() {
         </Panel>
 
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">♟️ Estratégia da partida</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Swords className="h-4 w-4 text-gold" /> Estratégia da partida</h2>
           <label className="mb-1.5 block text-[11px] uppercase text-muted-foreground">Postura tática</label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {TACTICS.map(([k, l, d]) => (
@@ -184,10 +189,15 @@ function Live() {
           {M.history.some((h: any) => typeof h.r === 'number') && (
             <div className="mb-3 overflow-hidden rounded-xl border border-border bg-card/70">
               <div className="flex items-center gap-3 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <span>🎞️ Histórico de rounds</span>
+                <span className="deco-cap">Histórico de rounds</span>
                 <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-blu" /> CT</span>
                 <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-primary" /> TR</span>
-                <span className="ml-auto normal-case text-muted-foreground/70">💣 desarme 🛡️ tempo ⏱️ elim 💀</span>
+                <span className="ml-auto flex items-center gap-2 normal-case text-muted-foreground/70">
+                  <span className="flex items-center gap-0.5"><Bomb className="h-3 w-3" />bomba</span>
+                  <span className="flex items-center gap-0.5"><ShieldCheck className="h-3 w-3" />desarme</span>
+                  <span className="flex items-center gap-0.5"><Clock className="h-3 w-3" />tempo</span>
+                  <span className="flex items-center gap-0.5"><Skull className="h-3 w-3" />elim</span>
+                </span>
               </div>
               <div className="px-3 py-2">
                 <RoundTimeline history={M.history} />
@@ -196,7 +206,7 @@ function Live() {
             </div>
           )}
           <div className="overflow-hidden rounded-xl border border-border bg-card/70">
-            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📡 Transmissão round a round</div>
+            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Radio className="mr-1.5 h-3.5 w-3.5" /> Transmissão round a round</div>
             <div className="h-[36vh] overflow-auto">
               {M.history.length ? M.history.map((h: any, i: number) => (
                 <div key={i} className={cn('flex items-start gap-2.5 border-b border-border px-3 py-2 text-[13px]',
@@ -265,7 +275,7 @@ function Live() {
               </Panel>
               {M.paused && (
                 <Panel className="mb-0">
-                  <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">🗣️ Conversar ({M.talkLeft})</h3>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase text-muted-foreground"><MessagesSquare className="h-3.5 w-3.5" /> Conversar ({M.talkLeft})</h3>
                   {M.halfTalk && <Notice tone="warn"><span className="text-xs">Intervalo / troca de lado — bom momento para corrigir.</span></Notice>}
                   {!M.talkOpen && <Notice tone="warn"><span className="text-xs">Conversa só durante timeout ou virada de lado.</span></Notice>}
                   {M.lastTalk && <div className="mb-2 mt-2 rounded border border-border bg-background/50 px-2 py-1.5 text-[12px]">{M.lastTalk}</div>}
@@ -273,8 +283,8 @@ function Live() {
                     <div key={x.p.id} className="flex items-center justify-between border-b border-border py-1 text-[12px]">
                       <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{perfLabel(x)[0]}</span></span>
                       <span className="flex gap-1">
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'tech')}>🎯</Button>
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'mental')}>🧠</Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "tech")}><Crosshair className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "mental")}><Brain className="h-4 w-4" /></Button>
                       </span>
                     </div>
                   ))}
@@ -310,7 +320,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
   const topK = Math.max(...arr.map((x: any) => x.k))
   return (
     <Panel className="mt-3 !p-0 overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 {title}</div>
+      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><BarChart3 className="mr-1.5 h-3.5 w-3.5" /> {title}</div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
@@ -324,7 +334,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
               return (
                 <tr key={x.p.id} className="border-b border-border transition-colors hover:bg-secondary/40">
                   <td className="px-3 py-1.5">
-                    {isTop && <span className="mr-1" title="destaque em abates">⭐</span>}
+                    {isTop && <Star className="mr-1 inline h-3.5 w-3.5 text-gold" />}
                     <button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: x.p.id, tab: 'geral' })}>{flag(x.p.nat)} {x.p.n}</button>
                     <span className="ml-1 text-muted-foreground">{x.p.roles[0]}</span>
                   </td>

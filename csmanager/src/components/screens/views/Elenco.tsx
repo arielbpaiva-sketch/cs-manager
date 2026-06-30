@@ -3,6 +3,7 @@ import { E } from '@/store'
 import { fmtMoney, flag, effectiveOv, TRAITS, potentialLabel, scaleColor } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, OvBadge, RoleTag, Tag, StatBar } from '@/components/game/primitives'
+import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { Input } from '@/components/ui/input'
 import { useSort } from '@/hooks/use-sort'
 import { cn } from '@/lib/utils'
@@ -35,7 +36,12 @@ function Row({ p, zebra }: { p: any; zebra: boolean }) {
       className={cn('cursor-pointer border-b border-border transition-colors hover:bg-secondary/50', zebra && 'bg-foreground/[0.025]')}
     >
       <td className="px-2 py-2">{p.benched ? <span className="text-[11px] text-muted-foreground">RES</span> : <b className="text-grn">●</b>}</td>
-      <td className="px-2 py-2 font-semibold">{flag(p.nat)} {p.n}{p.injuredDays > 0 && ' 🩹'}{p.wantsOut && ' ⚠️'}{p.demandPending && ' 📣'}</td>
+      <td className="px-2 py-2 font-semibold">
+        <span className="flex items-center gap-2">
+          <PlayerAvatar player={p} size={26} rounded="full" />
+          <span>{flag(p.nat)} {p.n}{p.injuredDays > 0 && ' 🩹'}{p.wantsOut && ' ⚠️'}{p.demandPending && ' 📣'}</span>
+        </span>
+      </td>
       <td className="px-2 py-2 text-muted-foreground">{p.age}</td>
       <td className="px-2 py-2"><div className="flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div></td>
       <td className="px-2 py-2"><OvBadge value={eov} size="sm" /></td>

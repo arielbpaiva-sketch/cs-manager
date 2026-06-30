@@ -2,6 +2,7 @@ import { useGame, E } from '@/store'
 import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
 import { OvBadge } from '@/components/game/primitives'
+import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
@@ -290,7 +291,10 @@ function Live() {
             <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Seu lineup</h3>
             {M.usP.map((x: any) => (
               <div key={x.p.id} className="flex items-center justify-between py-1 text-[13px]">
-                <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{x.p.roles[0]}</span></span>
+                <span className="flex items-center gap-2">
+                  <PlayerAvatar player={x.p} size={24} rounded="full" />
+                  {flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{x.p.roles[0]}</span>
+                </span>
                 <b style={{ color: scaleColor(Math.round(effectiveOv(x.p))) }}>{Math.round(effectiveOv(x.p))}</b>
               </div>
             ))}

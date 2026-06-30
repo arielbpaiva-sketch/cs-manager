@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { E } from '@/store'
 import { startingFive, roleFit, flag } from '@/engine'
+import { PlayerAvatar } from './PlayerAvatar'
 import { cn } from '@/lib/utils'
 
 type Side = 'CT' | 'T'
@@ -122,12 +123,16 @@ export function TacticalBoard() {
               style={{ left: `${s[side].x}%`, top: `${s[side].y}%` }}
               title={`${s.label}${p ? ' · ' + p.n : ''}`}
             >
-              <span
-                className="flex h-9 w-9 items-center justify-center rounded-full border text-[12px] font-extrabold"
-                style={{ background: `hsl(${sideCol}/0.18)`, borderColor: `hsl(${sideCol}/0.6)`, color: `hsl(${sideCol})` }}
-              >
-                {p ? p.n.slice(0, 2).toUpperCase() : '—'}
-              </span>
+              {p ? (
+                <span className="rounded-full" style={{ boxShadow: `0 0 0 2px hsl(${sideCol})` }}>
+                  <PlayerAvatar player={p} size={36} rounded="full" />
+                </span>
+              ) : (
+                <span
+                  className="flex h-9 w-9 items-center justify-center rounded-full border text-[12px] font-extrabold"
+                  style={{ background: `hsl(${sideCol}/0.18)`, borderColor: `hsl(${sideCol}/0.6)`, color: `hsl(${sideCol})` }}
+                >—</span>
+              )}
               <span className="rounded bg-black/55 px-1 text-[9px] font-bold uppercase tracking-wider text-white/85">{s.label}</span>
               {p && <span className="max-w-[68px] truncate text-[10px] font-semibold text-white/90">{p.n}</span>}
             </button>

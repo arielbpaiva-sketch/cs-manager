@@ -6,6 +6,7 @@ import {
 } from '@/engine'
 import { Radar } from './Radar'
 import { StarRating } from './primitives'
+import { PlayerAvatar } from './PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -99,9 +100,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
       {/* Header */}
       <div className="relative flex flex-wrap items-center gap-4 p-4"
         style={{ background: 'linear-gradient(105deg,#5a5f23 0%,#2c3a2a 38%,#13202b 70%)' }}>
-        <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/15 bg-[#0c1a24] text-3xl font-extrabold text-primary">
-          {p.n.slice(0, 2).toUpperCase()}
-        </div>
+        <PlayerAvatar player={p} size={80} rounded="lg" />
         <div>
           <h2 className="flex items-center gap-2.5 text-2xl font-extrabold">
             {p.n}

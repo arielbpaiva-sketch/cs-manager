@@ -7,6 +7,7 @@ import PlayerCard from '@/components/game/PlayerCard'
 import { OvBadge, RoleTag } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 
 function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
   return (
@@ -72,8 +73,66 @@ export default function ModalHost() {
     case 'contract': return <ContractModal playerId={modal.playerId} fromTeamId={modal.fromTeamId} negId={modal.negId} />
     case 'sell': return <SellModal playerId={modal.playerId} />
     case 'release': return <ReleaseModal playerId={modal.playerId} />
+    case 'lineup': return <LineupModal />
     default: return null
   }
+}
+
+function LineupModal() {
+  const G = E.getState()
+  const t = G.matchToday?.tournament
+  const u = E.userTeam()
+  const avail = u.roster.filter((p: any) => p.injuredDays <= 0)
+  const injured = u.roster.filter((p: any) => p.injuredDays > 0)
+  const enough = avail.length >= 5
+  const def = avail.filter((p: any) => !p.benched).slice(0, 5).map((p: any) => p.id)
+  const [sel, setSel] = useState<number[]>(enough ? (def.length === 5 ? def : avail.slice(0, 5).map((p: any) => p.id)) : [])
+  if (!t) return null
+  const toggle = (id: number) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : (s.length >= 5 ? s : [...s, id]))
+  const fmt = t.major ? 'MAJOR' : t.tier === 3 ? 'Minor (tier 3)' : `Tier ${t.tier}`
+  return (
+    <Overlay onClose={() => E.closeModal()}>
+      <Box>
+        <div className="border-b border-border bg-background/40 px-5 py-3.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-primary">📋 Registro de line-up</div>
+          <div className="text-lg font-extrabold">{flag(t.country)} {t.name}</div>
+          <div className="text-xs text-muted-foreground">{t.city} · {fmt} · registre os 5 jogadores que disputarão este torneio</div>
+        </div>
+        {!enough ? (
+          <div className="px-5 py-4">
+            <p className="rounded-lg border border-red2/40 bg-red2/10 px-3 py-2 text-[13px]">
+              ⛔ Você tem apenas <b>{avail.length}</b> jogador(es) disponível(is). É preciso registrar <b>5</b> — sem isso você é <b>eliminado automaticamente</b> deste torneio.
+            </p>
+            <p className="mt-2 text-[12px] text-muted-foreground">Feche e contrate reforços na janela para completar o elenco, ou aceite a eliminação.</p>
+          </div>
+        ) : (
+          <div className="px-5 py-3">
+            <div className="mb-2 text-[12px] text-muted-foreground">Selecionados <b className={sel.length === 5 ? 'text-grn' : 'text-primary'}>{sel.length}</b>/5</div>
+            <div className="space-y-1">
+              {avail.map((p: any) => {
+                const on = sel.includes(p.id)
+                return (
+                  <button key={p.id} onClick={() => toggle(p.id)} className={cn('flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition', on ? 'border-primary bg-primary/10' : 'border-border bg-background/40 hover:border-primary/40')}>
+                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-bold', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>{on ? '✓' : ''}</span>
+                    <span className="font-semibold">{flag(p.nat)} {p.n}</span>
+                    <span className="flex gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</span>
+                    <span className="ml-auto"><OvBadge value={ovDisplay(p)} /></span>
+                  </button>
+                )
+              })}
+            </div>
+            {injured.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">🩼 Indisponíveis (lesão): {injured.map((p: any) => p.n).join(', ')}</p>}
+          </div>
+        )}
+        <Foot>
+          {enough
+            ? <Button className="flex-1" disabled={sel.length !== 5} onClick={() => E.confirmTournamentLineup(sel)}>Confirmar line-up e jogar</Button>
+            : <Button variant="destructive" className="flex-1" onClick={() => E.forfeitCurrentTournament()}>Aceitar eliminação</Button>}
+          <Button variant="ghost" onClick={() => E.closeModal()}>Voltar</Button>
+        </Foot>
+      </Box>
+    </Overlay>
+  )
 }
 
 function EventModal() {

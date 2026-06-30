@@ -109,7 +109,7 @@ function Live() {
   const momPct = 50 + M.momentum / 2
   const avgT = Math.round(M.usP.reduce((s: number, x: any) => s + x.tech, 0) / M.usP.length)
   const avgM = Math.round(M.usP.reduce((s: number, x: any) => s + x.mental, 0) / M.usP.length)
-  const moodLbl = (v: number) => v >= 8 ? ['Acima do esperado', 'hsl(var(--grn))'] : v <= -8 ? ['Abaixo do esperado', 'hsl(var(--red))'] : ['Na média', '#c9d1d9']
+  const moodLbl = (v: number) => v >= 5 ? ['Acima do esperado', 'hsl(var(--grn))'] : v <= -5 ? ['Abaixo do esperado', 'hsl(var(--red))'] : ['Na média', '#c9d1d9']
   const tL = moodLbl(avgT), mL = moodLbl(avgM)
   const ended = M.finished
   const need = E.seriesNeed()
@@ -123,7 +123,7 @@ function Live() {
         mid={
           <div>
             <div className="font-bold">{M.map}</div>
-            <small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · Round {M.round}</small>
+            <small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · {M.ot ? <b className="text-primary">Prorrogação {M.ot.period} · {M.ot.us}-{M.ot.them}</b> : `Round ${M.round}`}</small>
             <div className="relative my-1.5 h-3.5 rounded-full" style={{ background: 'linear-gradient(90deg,hsl(var(--red)),#444 50%,hsl(var(--grn)))' }}>
               <i className="absolute -top-1 h-[22px] w-1.5 -translate-x-1/2 rounded bg-white transition-all" style={{ left: `${momPct}%` }} />
             </div>
@@ -188,7 +188,7 @@ function Live() {
                 <Button className="mb-1.5 w-full" variant="secondary" onClick={() => E.togglePause()}>{M.paused ? '▶ Retomar' : '⏸ Pause tático'}</Button>
                 <div className="flex gap-2">
                   <Button size="sm" variant="secondary" className="flex-1" disabled={M.timeoutsLeft <= 0} onClick={() => E.callTimeout()}>Timeout ({M.timeoutsLeft})</Button>
-                  <Button size="sm" variant="secondary" className="flex-1" onClick={() => E.pepTalk()}>Pep talk</Button>
+                  <Button size="sm" variant="secondary" className="flex-1" disabled={!M.talkOpen || M.pepLeft <= 0} title={!M.talkOpen ? 'Só em timeout ou virada de lado' : M.pepLeft <= 0 ? 'Já usado neste mapa' : ''} onClick={() => E.pepTalk()}>Pep talk ({M.pepLeft})</Button>
                 </div>
                 {M.paused && (
                   <div className="mt-3 space-y-2">
@@ -207,15 +207,16 @@ function Live() {
               </Panel>
               {M.paused && (
                 <Panel className="mb-0">
-                  <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">🗣️ Conversar ({M.talksLeft})</h3>
+                  <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">🗣️ Conversar ({M.talkLeft})</h3>
                   {M.halfTalk && <Notice tone="warn"><span className="text-xs">Intervalo / troca de lado — bom momento para corrigir.</span></Notice>}
+                  {!M.talkOpen && <Notice tone="warn"><span className="text-xs">Conversa só durante timeout ou virada de lado.</span></Notice>}
                   {M.lastTalk && <div className="mb-2 mt-2 rounded border border-border bg-background/50 px-2 py-1.5 text-[12px]">{M.lastTalk}</div>}
                   {M.usP.map((x: any) => (
                     <div key={x.p.id} className="flex items-center justify-between border-b border-border py-1 text-[12px]">
                       <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{perfLabel(x)[0]}</span></span>
                       <span className="flex gap-1">
-                        <Button size="sm" variant="secondary" disabled={M.talksLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'tech')}>🎯</Button>
-                        <Button size="sm" variant="secondary" disabled={M.talksLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'mental')}>🧠</Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'tech')}>🎯</Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'mental')}>🧠</Button>
                       </span>
                     </div>
                   ))}
@@ -244,6 +245,7 @@ function Live() {
 }
 
 function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: boolean }) {
+  const rows = arr.slice().sort((a: any, b: any) => b.k - a.k)   // ordena por abates no mapa (desc)
   const topK = Math.max(...arr.map((x: any) => x.k))
   return (
     <Panel className="mt-3 !p-0 overflow-hidden">
@@ -257,7 +259,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
             </tr>
           </thead>
           <tbody>
-            {arr.map((x: any) => { const pl = perfLabel(x); const isTop = x.k === topK && topK > 0
+            {rows.map((x: any) => { const pl = perfLabel(x); const isTop = x.k === topK && topK > 0
               return (
                 <tr key={x.p.id} className="border-b border-border transition-colors hover:bg-secondary/40">
                   <td className="px-3 py-1.5">
@@ -266,7 +268,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
                     <span className="ml-1 text-muted-foreground">{x.p.roles[0]}</span>
                   </td>
                   <td className="px-2 py-1.5 text-center font-mono-num font-bold">{x.k}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.d}</td><td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{x.a}</td>
-                  {mine && <><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.tech >= 8 ? 'hsl(var(--grn))' : x.tech <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.tech >= 0 ? '+' : ''}{x.tech}</td><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.mental >= 8 ? 'hsl(var(--grn))' : x.mental <= -8 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.mental >= 0 ? '+' : ''}{x.mental}</td></>}
+                  {mine && <><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.tech >= 5 ? 'hsl(var(--grn))' : x.tech <= -5 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.tech >= 0 ? '+' : ''}{x.tech}</td><td className="px-2 py-1.5 text-center font-mono-num" style={{ color: x.mental >= 5 ? 'hsl(var(--grn))' : x.mental <= -5 ? 'hsl(var(--red))' : '#c9d1d9' }}>{x.mental >= 0 ? '+' : ''}{x.mental}</td></>}
                   <td className="px-3 py-1.5 text-right font-semibold" style={{ color: pl[1] }}>{pl[0]}</td>
                 </tr>
               )

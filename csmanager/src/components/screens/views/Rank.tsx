@@ -28,8 +28,13 @@ export default function Rank() {
                 t.isUser ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'hover:bg-secondary/40',
               )}
             >
-              <div className="flex items-center font-mono-num font-bold">
+              <div className="flex items-center gap-1.5 font-mono-num font-bold">
                 {i < 3 ? <span className="text-base">{MEDAL[i]}</span> : <span className="text-muted-foreground">{t.rank}</span>}
+                {t.rankDelta ? (
+                  <span className={cn('text-[10px] font-bold', t.rankDelta > 0 ? 'text-grn' : 'text-red2')}>
+                    {t.rankDelta > 0 ? '▲' : '▼'}{Math.abs(t.rankDelta)}
+                  </span>
+                ) : null}
               </div>
               <div className="flex items-center gap-2 truncate font-semibold">
                 {t.isUser && <span className="rounded bg-primary/20 px-1.5 py-px text-[10px] font-bold text-primary">VOCÊ</span>}

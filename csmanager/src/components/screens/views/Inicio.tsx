@@ -1,5 +1,5 @@
 import { E } from '@/store'
-import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS } from '@/engine'
+import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { StatBar, Trend } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,40 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
       {/* ===== Main column ===== */}
       <div className="min-w-0 space-y-4">
+        {/* Tournament invite */}
+        {G.pendingInvite && (
+          <Panel className="border-l-[3px] border-l-primary">
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary">✉️ Convite de torneio</div>
+            <div className="text-[16px] font-extrabold">{flag(G.pendingInvite.country)} {G.pendingInvite.tName}</div>
+            <div className="text-xs text-muted-foreground">
+              {G.pendingInvite.city} · {G.pendingInvite.major ? 'MAJOR' : G.pendingInvite.tier === 3 ? 'Minor (tier 3)' : `Tier ${G.pendingInvite.tier}`} · confirmar até {fmtDate(new Date(G.pendingInvite.deadline))}
+            </div>
+            <p className="mt-1.5 text-[13px] text-muted-foreground">Confirme a participação. Se recusar (ou perder o prazo), a vaga é oferecida a outro time.</p>
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => E.respondInvite(true)}>Confirmar presença</Button>
+              <Button size="sm" variant="destructive" onClick={() => E.respondInvite(false)}>Recusar</Button>
+            </div>
+          </Panel>
+        )}
+        {/* Incoming transfer offer for one of your players */}
+        {G.pendingOffer && (
+          <Panel className="border-l-[3px] border-l-grn">
+            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-grn">💰 Proposta por jogador</div>
+            <div className="text-[16px] font-extrabold">{G.pendingOffer.fromTeamName} quer {G.pendingOffer.playerName}</div>
+            <div className="text-xs text-muted-foreground">
+              OV {G.pendingOffer.ov} · oferta {fmtMoney(G.pendingOffer.fee)} · salário proposto {fmtMoney(G.pendingOffer.salary)}/mês · {G.pendingOffer.years} anos
+            </div>
+            <p className="mt-1.5 text-[13px] text-muted-foreground">
+              {G.pendingOffer.wantsOut
+                ? 'Ele pediu pra sair — recusar vai aumentar a insatisfação dele.'
+                : 'Aceitar reforça o caixa e abre uma vaga no elenco. Recusar mantém o jogador.'}
+            </p>
+            <div className="mt-2 flex gap-2">
+              <Button size="sm" onClick={() => E.respondOffer(true)}>Aceitar {fmtMoney(G.pendingOffer.fee)}</Button>
+              <Button size="sm" variant="destructive" onClick={() => E.respondOffer(false)}>Recusar</Button>
+            </div>
+          </Panel>
+        )}
         {/* Featured news */}
         {feature && (
           <div
@@ -95,9 +129,14 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
             <div className="text-sm font-bold">{next.name}</div>
             <div className="mt-0.5 text-xs text-muted-foreground">{flag(next.country)} {next.city} · {next.date.getDate()} {MONTHS[next.date.getMonth()]} · {fmtMoney(next.prize)}</div>
             <div className="mt-2">
-              {qualifies(u, next)
-                ? <span className="inline-block rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 text-xs font-semibold text-grn">✓ Vaga direta garantida</span>
-                : <span className="inline-block rounded-full bg-[hsl(var(--red))]/15 px-2 py-1 text-xs font-semibold text-red2">Fora · precisa top {next.minRank} (você #{u.rank})</span>}
+              {(() => {
+                const confirmed = next.field ? next.field.includes(u.id) : (next.invites ? next.invites.some((iv: any) => iv.teamId === u.id && iv.status === 'confirmed') : null)
+                const invited = next.invites ? next.invites.some((iv: any) => iv.teamId === u.id && iv.status !== 'declined') : null
+                if (confirmed) return <span className="inline-block rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 text-xs font-semibold text-grn">✓ Presença confirmada</span>
+                if (invited) return <span className="inline-block rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">✉️ Convidado · responda o convite</span>
+                if (next.invites) return <span className="inline-block rounded-full bg-[hsl(var(--red))]/15 px-2 py-1 text-xs font-semibold text-red2">Fora deste evento</span>
+                return <span className="inline-block rounded-full bg-muted/40 px-2 py-1 text-xs font-semibold text-muted-foreground">Convites abrem ~60 dias antes</span>
+              })()}
             </div>
           </Panel>
         )}

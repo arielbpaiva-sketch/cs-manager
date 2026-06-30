@@ -1,5 +1,5 @@
 import { E } from '@/store'
-import { fmtMoney, flag, MONTHS, stripTime, qualifies, findNextStop } from '@/engine'
+import { fmtMoney, flag, MONTHS, stripTime, findNextStop, eventKey } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
 import { cn } from '@/lib/utils'
@@ -14,13 +14,17 @@ export default function Calendario() {
 
   return (
     <>
-      <PageHeader icon="📅" title={`Calendário ${G.year}`} subtitle="Vagas diretas dependem do Valve Ranking · viagens longas geram fadiga" />
+      <PageHeader icon="📅" title={`Calendário ${G.year}`} subtitle="Convites abrem ~60 dias antes · minors dão palco a times pequenos e podem valer vaga direta · viagens longas geram fadiga" />
 
       <div className="space-y-2">
         {upcoming.map((t: any, i: number) => {
-          const q = qualifies(u, t)
-          const done = G.nextTournamentDone.has(t.name + t.date.getFullYear())
+          const inv = t.invites ? t.invites.find((x: any) => x.teamId === u.id) : null
+          const confirmed = t.field ? t.field.includes(u.id) : inv && inv.status === 'confirmed'
+          const invited = inv && inv.status !== 'declined'
+          const done = G.nextTournamentDone.has(eventKey(t))
           const isNext = next && next.name === t.name && next.date.getTime() === t.date.getTime()
+          const tierLabel = t.tier === 1 ? 'S-TIER' : t.tier === 2 ? 'A-TIER' : 'MINOR'
+          const tierCls = t.tier === 1 ? 'bg-[#ffd700]/15 text-[#ffd700]' : t.tier === 2 ? 'bg-[#c0c0c0]/15 text-[#c0c0c0]' : 'bg-[#cd7f32]/15 text-[#cd7f32]'
           return (
             <div
               key={i}
@@ -38,15 +42,19 @@ export default function Calendario() {
                 <div className="flex flex-wrap items-center gap-2">
                   <b className="text-sm">{t.name}</b>
                   {t.major && <span className="rounded bg-primary/20 px-1.5 py-px text-[10px] font-bold text-primary">MAJOR</span>}
-                  <span className={cn('rounded px-1.5 py-px text-[10px] font-bold', t.tier === 1 ? 'bg-[#ffd700]/15 text-[#ffd700]' : 'bg-[#c0c0c0]/15 text-[#c0c0c0]')}>{t.tier === 1 ? 'S-TIER' : 'A-TIER'}</span>
+                  <span className={cn('rounded px-1.5 py-px text-[10px] font-bold', tierCls)}>{tierLabel}</span>
+                  <span className="rounded bg-secondary px-1.5 py-px text-[10px] font-bold text-muted-foreground">{t.format === 'swiss8' ? 'Suíço 8' : 'Suíço 16'}</span>
+                  {t.rewardSlot && <span className="rounded bg-blu/20 px-1.5 py-px text-[10px] font-bold text-blu">🎟️ vaga p/ {t.rewardSlot.targetEventName}</span>}
                   {isNext && <span className="rounded bg-primary px-1.5 py-px text-[10px] font-bold text-primary-foreground">PRÓXIMO</span>}
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">{flag(t.country)} {t.city} · prêmio {fmtMoney(t.prize)}</div>
               </div>
               <div className="shrink-0 text-right text-xs">
                 {done ? <span className="text-muted-foreground">encerrado</span>
-                  : q ? <span className="rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 font-semibold text-grn">Vaga direta ✓</span>
-                    : <span className="rounded-full bg-secondary px-2 py-1 text-muted-foreground">Top {t.minRank}</span>}
+                  : confirmed ? <span className="rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 font-semibold text-grn">Confirmado ✓</span>
+                    : invited ? <span className="rounded-full bg-primary/15 px-2 py-1 font-semibold text-primary">Convidado</span>
+                      : t.invites ? <span className="rounded-full bg-secondary px-2 py-1 text-muted-foreground">Fora</span>
+                        : <span className="rounded-full bg-secondary px-2 py-1 text-muted-foreground">Convites em breve</span>}
               </div>
             </div>
           )

@@ -22,6 +22,9 @@ const NAV: [string, string][] = [
 
 function nextStopLabel(G: any) {
   if (G.matchToday) return `JOGAR · ${G.matchToday.tournament.name}`
+  if (G.pendingInvite) return `CONVITE · ${G.pendingInvite.tName}`
+  if (G.pendingOffer) return `PROPOSTA · ${G.pendingOffer.playerName}`
+  if (E.userNegPending()) return `NEGOCIAÇÃO aguardando resposta`
   const ns = findNextStop()
   if (!ns) return 'Avançar'
   const days = Math.round((stripTime(ns.date).getTime() - stripTime(G.date).getTime()) / 86400000)
@@ -64,14 +67,14 @@ export default function Management() {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <button
-              onClick={() => { if (G.matchToday) E.enterTournament(); else E.advance() }}
+              onClick={() => { if (G.matchToday) E.enterTournament(); else if (G.pendingInvite || G.pendingOffer) setView('inicio'); else if (E.userNegPending()) setView('mercado'); else E.advance() }}
               className={cn(
                 'cta-grad flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-bold transition sm:px-4',
-                G.matchToday && 'animate-pulse',
+                (G.matchToday || G.pendingInvite || G.pendingOffer || E.userNegPending()) && 'animate-pulse',
               )}
             >
               <span className="hidden truncate sm:inline">{nextStopLabel(G)}</span>
-              <span className="sm:hidden">{G.matchToday ? 'Jogar' : 'Avançar'}</span>
+              <span className="sm:hidden">{G.matchToday ? 'Jogar' : G.pendingInvite ? 'Convite' : G.pendingOffer ? 'Proposta' : E.userNegPending() ? 'Negociar' : 'Avançar'}</span>
               <span>▶▶</span>
             </button>
           </div>

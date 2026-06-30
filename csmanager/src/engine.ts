@@ -105,14 +105,27 @@ function rollPotential(p) {
   return clamp(base + room, 40, 99);
 }
 function projectedOv(p) { const c = { ...p, sk: p.potential }; c.attrs = deriveAttrs(c); return overall(c); }
+/* multiplicador global do mercado: dinheiro disponível no mundo + aquecimento das últimas negociações.
+   Fortemente clampado p/ não criar realimentação explosiva (valueOf → fee → valueOf). */
+function marketMultiplier() {
+  if (!G || !G.world) return 1;
+  const totalMoney = G.world.reduce((s, t) => s + Math.max(0, t.budget || 0), 0);
+  const baseline = G.marketBaseline || totalMoney || 1;
+  const moneyF = Math.max(0.8, Math.min(1.4, totalMoney / baseline));               // + dinheiro no mercado → preços sobem
+  const recentN = (G.transferLog || []).slice(0, 10).filter(x => x && x.price).length;
+  const heatF = Math.max(0.9, Math.min(1.2, 0.9 + recentN * 0.03));                 // mercado aquecido (últimas negociações)
+  return Math.max(0.8, Math.min(1.45, moneyF * heatF));
+}
 function valueOf(p) {
   const ov = p.ov !== undefined ? p.ov : overall(p);
-  let v = 150000 * Math.pow(2, (ov - 60) / 6);
+  let v = 150000 * Math.pow(2, (ov - 60) / 6);                                       // base exponencial por OV
   const a = p.age;
   const ym = a <= 18 ? 1.7 : a <= 20 ? 1.5 : a <= 22 ? 1.3 : a <= 24 ? 1.12 : a <= 26 ? 1 : a <= 28 ? 0.82 : a <= 30 ? 0.62 : a <= 32 ? 0.42 : 0.28;
   v *= ym;
   if (p.potential && p.potential > p.sk) v *= 1 + Math.min((p.potential - p.sk) / 40, 0.7);
-  if (p.recentForm) v *= clamp(1 + p.recentForm * 0.18, 0.7, 1.35);
+  v *= 1 + Math.max(-10, Math.min(10, p.momentum || 0)) * 0.02;                      // momentum do jogador (±20%)
+  if (p.recentForm) v *= clamp(1 + p.recentForm * 0.12, 0.8, 1.25);
+  v *= marketMultiplier();                                                            // dinheiro + últimas negociações
   return Math.max(40000, Math.round(v / 10000) * 10000);
 }
 
@@ -444,21 +457,50 @@ export const FA_NAMES = {
  '2019': ['suNny', 'hampus', 'Plopski', 'REZ', 'draken', 'dennis', 'Lekr0', 'f0rest', 'GeT_RiGhT', 'Xizt', 'mertz', 'tabseN', 'kioShiMa', 'ScreaM', 'RUSH', 'autimatic', 'shox', 'kennyS', 'ALEX', 'smooya']
 };
 
+/* ---------- TOURNAMENT CIRCUIT ----------
+   Cada evento agora carrega:
+   - format: 'swiss16' (grandes/major, 16 times → playoff top 8) | 'swiss8' (minor, 8 times → top 4)
+   - tier: 1 (premier) · 2 (importante) · 3 (minor/regional, pontua pouco)
+   - fieldSize / bigTeamSlots: nos minors, quantos times do top-16 entram (2-4); resto = times pequenos
+   - mandatory: majors — se classificado, participação obrigatória
+   - rewardSlot: { targetEventName, places } — vaga direta num evento grande futuro                    */
+const BIG_EVENTS = [
+   { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 5, len: 9, tier: 1, prize: 1000000, minRank: 16 },
+   { name: 'ESL Pro League S1', city: 'Malta', country: 'es', m: 3, d: 8, len: 14, tier: 1, prize: 850000, minRank: 16 },
+   { name: 'PGL Major (Spring)', city: 'Copenhagen', country: 'dk', m: 4, d: 20, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
+   { name: 'IEM Dallas', city: 'Dallas', country: 'us', m: 5, d: 25, len: 6, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'BLAST Spring Final', city: 'London', country: 'uk', m: 6, d: 12, len: 5, tier: 1, prize: 425000, minRank: 16 },
+   { name: 'IEM Cologne', city: 'Cologne', country: 'de', m: 7, d: 23, len: 9, tier: 1, prize: 1000000, minRank: 16 },
+   { name: 'Esports World Cup', city: 'Riyadh', country: 'sr', m: 8, d: 24, len: 7, tier: 1, prize: 1500000, minRank: 16 },
+   { name: 'ESL Pro League S2', city: 'Stockholm', country: 'se', m: 9, d: 15, len: 14, tier: 1, prize: 850000, minRank: 16 },
+   { name: 'IEM Rio', city: 'Rio de Janeiro', country: 'br', m: 10, d: 10, len: 7, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'PGL Major (Fall)', city: 'Shanghai', country: 'mn', m: 11, d: 1, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
+   { name: 'BLAST World Final', city: 'Singapore', country: 'mn', m: 11, d: 28, len: 6, tier: 1, prize: 1000000, minRank: 16 },
+];
+/* Minors tier-3 (suíço de 8) espalhados pelo ano. Alguns dão vaga direta a um evento grande.
+   bigTeamSlots = quantos top-16 entram; o resto do field é composto de times pequenos (rank>16),
+   priorizando quem jogou menos minors no ano (garante >=4 minors/ano por time pequeno). */
+const MINORS = [
+   { name: 'CCT South Europe', city: 'Lisbon', country: 'pt', m: 0, d: 18, len: 5, prize: 70000, bigTeamSlots: 2 },
+   { name: 'Elisa Invitational', city: 'Helsinki', country: 'fi', m: 1, d: 10, len: 5, prize: 100000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST Spring Final', places: 'champion' } },
+   { name: 'Thunderpick Cup', city: 'Valletta', country: 'es', m: 1, d: 26, len: 5, prize: 75000, bigTeamSlots: 2 },
+   { name: 'Pinnacle Cup', city: 'Bucharest', country: 'ro', m: 2, d: 14, len: 5, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Cologne', places: 'top2' } },
+   { name: 'Fragadelphia', city: 'Philadelphia', country: 'us', m: 3, d: 4, len: 5, prize: 60000, bigTeamSlots: 2 },
+   { name: 'Gamers Club Masters', city: 'São Paulo', country: 'br', m: 4, d: 9, len: 5, prize: 90000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'Esports World Cup', places: 'champion' } },
+   { name: 'Skyesports Championship', city: 'Istanbul', country: 'tr', m: 5, d: 18, len: 5, prize: 85000, bigTeamSlots: 2 },
+   { name: 'Pinnacle Summer', city: 'Belgrade', country: 'sr', m: 6, d: 4, len: 5, prize: 70000, bigTeamSlots: 2 },
+   { name: 'European Pro League', city: 'Warsaw', country: 'pl', m: 7, d: 2, len: 5, prize: 75000, bigTeamSlots: 2 },
+   { name: 'CCT Central Europe', city: 'Prague', country: 'cz', m: 7, d: 24, len: 5, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Rio', places: 'top2' } },
+   { name: 'Elisa Masters', city: 'Espoo', country: 'fi', m: 8, d: 20, len: 5, prize: 110000, bigTeamSlots: 3 },
+   { name: 'CCT North Europe', city: 'Tallinn', country: 'ee', m: 9, d: 14, len: 5, prize: 75000, bigTeamSlots: 2 },
+   { name: 'CCT Global Finals', city: 'Riga', country: 'lv', m: 10, d: 18, len: 5, prize: 95000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST World Final', places: 'champion' } },
+   { name: 'Lone Star Clash', city: 'Austin', country: 'us', m: 11, d: 14, len: 5, prize: 70000, bigTeamSlots: 2 },
+];
 function buildCalendar(year) {
-  const T = [
-   { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 5, len: 9, tier: 1, prize: 1000000, minRank: 8 },
-   { name: 'ESL Pro League S1', city: 'Malta', country: 'es', m: 3, d: 8, len: 14, tier: 1, prize: 850000, minRank: 14 },
-   { name: 'PGL Major (Spring)', city: 'Copenhagen', country: 'dk', m: 4, d: 20, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true },
-   { name: 'IEM Dallas', city: 'Dallas', country: 'us', m: 5, d: 25, len: 6, tier: 2, prize: 250000, minRank: 12 },
-   { name: 'BLAST Spring Final', city: 'London', country: 'uk', m: 6, d: 12, len: 5, tier: 1, prize: 425000, minRank: 8 },
-   { name: 'IEM Cologne', city: 'Cologne', country: 'de', m: 7, d: 23, len: 9, tier: 1, prize: 1000000, minRank: 10 },
-   { name: 'Gamers8 / Riyadh', city: 'Riyadh', country: 'sr', m: 8, d: 24, len: 7, tier: 1, prize: 1500000, minRank: 8 },
-   { name: 'ESL Pro League S2', city: 'Stockholm', country: 'se', m: 9, d: 15, len: 14, tier: 1, prize: 850000, minRank: 14 },
-   { name: 'IEM Rio', city: 'Rio de Janeiro', country: 'br', m: 10, d: 10, len: 7, tier: 2, prize: 250000, minRank: 14 },
-   { name: 'PGL Major (Fall)', city: 'Shanghai', country: 'mn', m: 11, d: 1, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true },
-   { name: 'BLAST World Final', city: 'Singapore', country: 'mn', m: 11, d: 28, len: 6, tier: 1, prize: 1000000, minRank: 8 },
-  ];
-  return T.map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }));
+  const big = BIG_EVENTS.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
+  const minors = MINORS.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
+  return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
+    .sort((a, b) => a.date - b.date);
 }
 
 /* ---------- GAME STATE ---------- */
@@ -560,13 +602,25 @@ const LINEUPS = {
   },
 };
 
+/* Caixa inicial REALISTA por org (estimativas em milhões, baseadas no porte/backing real ~2024-25;
+   finanças de e-sports não são públicas, então são aproximações). Fallback por curva de reputação. */
+const REAL_BUDGETS_2025 = {
+  Falcons: 40, Liquid: 26, 'Natus Vincere': 24, G2: 24, Vitality: 22, FaZe: 22, MOUZ: 14, Cloud9: 14,
+  Astralis: 12, FURIA: 10, Fnatic: 9, Complexity: 9, Heroic: 7, ENCE: 6, 'Virtus.pro': 6, BetBoom: 6, Spirit: 6,
+  'The MongolZ': 5, Aurora: 5, 'paiN': 5, '9z': 4, Imperial: 4, TYLOO: 3, 'Eternal Fire': 3, GamerLegion: 2.5,
+  M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2,
+};
+function repBudgetM(rep) { return 0.6 + Math.pow(Math.max(0, (rep - 55)) / 42, 2.5) * 30; }   // curva não-linear (M)
+function budgetFor(name, rep) {
+  const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
+  return Math.round(m * 1e6);
+}
 export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   const era = DB[eraKey];
   const startY = era.startYear;
-  const BUDGET_SCALE = 0.30;
   const world = era.teams.map((t, i) => {
     const players = t.players.map(p => buildPlayer(p));
-    return { id: i, name: t.name, country: t.country, rep: t.rep, budget: Math.round(t.budget * BUDGET_SCALE), roster: players, coach: makeCoach(t.name),
+    return { id: i, name: t.name, country: t.country, rep: t.rep, budget: budgetFor(t.name, t.rep), roster: players, coach: makeCoach(t.name),
       infra: seedInfra(t.name),
       morale: 65, points: Math.round(t.rep * 10 + rnd(-30, 30)), isUser: false, history: [] };
   });
@@ -587,12 +641,15 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
     era: eraKey, year: startY, date: new Date(startY, 0, 2),
     diff, world, userId: userTeamObj.id,
     calendar: buildCalendar(startY),
-    freeAgents: makeFreeAgents(eraKey, 16),
-    news: [], chemistry: {}, pendingEvent: null,
+    freeAgents: [],
+    marketBaseline: world.reduce((s, t) => s + (t.budget || 0), 0),   // total de caixa do mundo na largada (ref. p/ inflação de mercado)
+    news: [], chemistry: {}, pendingEvent: null, retiredNames: [],
     season: 1, nextTournamentDone: new Set(),
     transferLog: [], seenEasterEggs: [], negotiations: []
   };
+  G.freeAgents = makeFreeAgents(eraKey, 16);            // só agora que G/world existem (nomes únicos vs DB)
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
+  normalizeState();
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();
@@ -632,6 +689,8 @@ function buildPlayer(raw) {
   p.form = rnd(-10, 15);
   p.frustration = 0;
   p.injuredDays = 0;
+  p.momentum = 0;            // momentum persistente (-10..10), carregado entre torneios c/ decaimento por dias
+  p.momentumDay = 0;
   p.profitShare = p.tr.includes('estrela') ? rnd(2, 5) : 0;
   p.prizeShare = rnd(8, 15);
   return p;
@@ -641,11 +700,18 @@ function makeCoach(seed) {
   const r = seeded(hash(seed + 'coach'));
   return { name: names[Math.floor(r() * names.length)], tactic: 55 + Math.floor(r() * 35), motivation: 50 + Math.floor(r() * 40), scouting: 50 + Math.floor(r() * 40) };
 }
+/* nomes em uso (ativos no mundo + agentes livres + aposentados) — p/ nunca reaproveitar nome */
+function usedNames() {
+  const s = new Set(G && G.retiredNames ? G.retiredNames : []);
+  (G && G.world || []).forEach(t => (t.roster || []).forEach(p => s.add(p.n)));
+  (G && G.freeAgents || []).forEach(p => s.add(p.n));
+  return s;
+}
 function makeFreeAgents(eraKey, n) {
   const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const roles = ROLES.slice();
-  const out = []; const used = new Set();
+  const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
     let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 20) nm = pick(pool); if (used.has(nm)) nm = nm + '-' + i; used.add(nm);
     const r1 = pick(roles); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(roles.filter(x => x !== r1)));
@@ -842,7 +908,14 @@ function styleFit(u, opp, tac, agg) {
   if (tac === 'tactical' && os.agg > os.tac) f += 0.15;
   return clamp(f, 0.3, 1.55);
 }
-function startingFive(team) { const act = team.roster.filter(p => !p.benched && p.injuredDays <= 0); return act.slice(0, 5); }
+function startingFive(team) {
+  const at = G && G.activeTournament;
+  if (team.isUser && at && at.lineupIds && at.lineupIds.length) {        // line-up registrado p/ o torneio fica travado
+    const sel = at.lineupIds.map(id => team.roster.find(p => p.id === id)).filter(Boolean);
+    if (sel.length) return sel;
+  }
+  const act = team.roster.filter(p => !p.benched && p.injuredDays <= 0); return act.slice(0, 5);
+}
 
 /* ---------------- NEWS ---------------- */
 let NEWS_ID = 1;
@@ -857,8 +930,14 @@ export { MONTHS, fmtDate, DAYS };
 
 /* ---------- TIME / DAY ADVANCE ---------- */
 function scheduleNext() { G.nextStop = findNextStop(); }
+function userParticipates(t) {
+  const uid = userTeam().id;
+  if (t.field) return t.field.includes(uid);
+  if (t.invites) return t.invites.some(iv => iv.teamId === uid && iv.status !== 'declined');
+  return false; // convites ainda não abertos (>60 dias) → não é uma parada
+}
 function findNextStop() {
-  const upcoming = G.calendar.filter(t => t.date >= stripTime(G.date) && !G.nextTournamentDone.has(t.name + t.date.getFullYear()));
+  const upcoming = G.calendar.filter(t => t.date >= stripTime(G.date) && !G.nextTournamentDone.has(eventKey(t)) && userParticipates(t));
   upcoming.sort((a, b) => a.date - b.date);
   return upcoming[0] || null;
 }
@@ -866,11 +945,14 @@ const stripTime = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export { findNextStop, stripTime };
 
 function advanceDay(toStop) {
-  if (G.pendingEvent) { _notify(); return; }
+  if (G.pendingEvent || G.pendingInvite || G.pendingOffer || userNegPending()) { _notify(); return; }
   let guard = 0;
   do {
     stepOneDay();
     if (G.pendingEvent) { render(); return; }
+    if (G.pendingInvite) { render(); return; }
+    if (G.pendingOffer) { render(); return; }
+    if (userNegPending()) { render(); return; }   // uma negociação aguardando você → pausa o tempo
     if (G.matchToday) { render(); return; }
     guard++;
   } while (toStop && !atStop() && guard < 400);
@@ -889,10 +971,11 @@ function stepOneDay() {
     G.year = G.date.getFullYear();
     G.calendar = G.calendar.concat(buildCalendar(G.year));
     G.season++;
+    G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
     ageAndDevelop();
   }
-  if (G.date.getDate() === 1) { monthlyFinance(); developPlayers(); }
+  if (G.date.getDate() === 1) { monthlyFinance(); developPlayers(); aiMarketTick(); aiBidForUserPlayers(); }
   resolveNegotiations();
   replenishAITeams();
   userTeam().roster.forEach(p => { if (p.injuredDays > 0) { p.injuredDays--; if (p.injuredDays === 0) pushNews('bom', 'Médico', `${p.n} se recuperou e está liberado para jogar.`); } });
@@ -900,14 +983,16 @@ function stepOneDay() {
   G.world.forEach(t => evolveChemistry(t, 1)); // entrosamento evolui dia a dia
   frustrationTick();
   maybeRandomEvent();
-  const t = G.calendar.find(t => sameDay(G.date, t.date) && !G.nextTournamentDone.has(t.name + t.date.getFullYear()));
+  processInvites();
+  const t = G.calendar.find(t => sameDay(G.date, t.date) && !G.nextTournamentDone.has(eventKey(t)));
   if (t) {
-    if (qualifies(userTeam(), t)) {
+    if (!t.fieldLocked) lockField(t);
+    if ((t.field || []).includes(userTeam().id)) {
       G.matchToday = { tournament: t };
     } else {
-      simulateTournamentOthers(t);
-      G.nextTournamentDone.add(t.name + t.date.getFullYear());
-      pushNews('serio', 'Imprensa', `${t.name} começou sem ${userTeam().name} — fora por ranking (top ${t.minRank}). Foco no próximo ciclo.`);
+      const champ = simulateFullTournament(t);
+      G.nextTournamentDone.add(eventKey(t));
+      pushNews('serio', 'Imprensa', `${t.name} ocorreu sem ${userTeam().name}.${champ ? ` Campeão: ${champ.name}.` : ''} Acompanhe o ranking.`);
     }
   }
   scheduleNext();
@@ -915,11 +1000,50 @@ function stepOneDay() {
 
 function isWindowOpen() { const m = G.date.getMonth(); return m === 0 || m === 5 || m === 6; }
 export { isWindowOpen };
+/* jovens promessas (16-19a, sk baixo mas potencial pra crescer) — sangue novo anual no mercado */
+function makeYoungProspects(eraKey, n) {
+  const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
+  const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
+  const out = []; const used = usedNames();
+  for (let i = 0; i < n; i++) {
+    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 50) nm = pick(pool);
+    if (used.has(nm)) nm = nm + ' ' + (i + 2); used.add(nm);
+    const r1 = pick(ROLES); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(ROLES.filter(x => x !== r1)));
+    out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(16, 19), sk: rnd(50, 66), roles: [...new Set(roleSet)], tr: Math.random() > .4 ? [pick(['prodigio', 'cons', 'hardcarry', 'maestro'])] : [] }));
+  }
+  return out;
+}
+function retireChance(p) {
+  let c = 0;
+  if (p.age >= 29) { c = (p.age - 28) * 0.08; if (p.ov < 68) c += 0.20; if (p.age >= 38) c = Math.max(c, 0.80); }
+  // washout por inatividade (FA encostado), escalado pela idade: 30+ some em 1-2 anos; <25 em 3-4 anos
+  const idleY = (p.idleMonths || 0) / 12;
+  if (idleY >= 0.5) { const perYear = p.age >= 30 ? 0.48 : p.age >= 25 ? 0.36 : 0.28; c += perYear * Math.min(1, idleY); }
+  return Math.max(0, Math.min(1, c));
+}
 function ageAndDevelop() {
   G.world.forEach(team => team.roster.forEach(p => { p.age++; p.value = valueOf(p);
     if (p.contract > 0) p.contract--;
     if (p.salarySchedule && p.salarySchedule.length) { const idx = p.salarySchedule.length - Math.max(1, p.contract + 1); if (p.salarySchedule[idx] != null) p.salary = p.salarySchedule[idx]; }
   }));
+  (G.freeAgents || []).forEach(p => { p.age++; p.value = valueOf(p); });   // FAs também envelhecem (senão jovens empilham eternos)
+  // aposentadorias (idade / baixo nível): abrem vaga e renovam a cena
+  const retiredNames = (G.retiredNames = G.retiredNames || []);
+  let retiredCount = 0;
+  G.world.forEach(team => {
+    for (let i = team.roster.length - 1; i >= 0; i--) {
+      const p = team.roster[i];
+      if (Math.random() < retireChance(p)) {
+        team.roster.splice(i, 1); retiredNames.push(p.n); retiredCount++;
+        if (team.isUser) pushNews('serio', 'Aposentadoria', `🎖️ ${p.n} (${p.age}a) pendurou o mouse após ${(p.career || []).length} eventos. Busque um substituto.`);
+        else if (p.ov >= 82) pushNews('serio', 'Cena', `🎖️ ${p.n} (${p.age}a, OV ${p.ov}) anunciou aposentadoria no ${team.name}.`);
+      }
+    }
+  });
+  G.freeAgents = (G.freeAgents || []).filter(p => { if (Math.random() < retireChance(p)) { retiredNames.push(p.n); retiredCount++; return false; } return true; });
+  if (retiredNames.length > 600) G.retiredNames = retiredNames.slice(-600);
+  G.freeAgents = (G.freeAgents || []).concat(makeYoungProspects(G.era, Math.max(6, retiredCount + 2)));   // intake anual
+  G.world.forEach(t => { if (!t.isUser && t.roster.length < 5) replenishTeam(t); });                        // repõe quem ficou curto
   const u = userTeam();
   u.roster.filter(p => p.contract <= 1).forEach(p => pushNews(p.contract <= 0 ? 'ruim' : 'serio', 'Contratos', `${p.n} ${p.contract <= 0 ? 'está com contrato EXPIRADO — renove já ou ele pode sair de graça.' : 'entra no último ano de contrato.'}`, `Vá à ficha do jogador › Renovar contrato para oferecer uma progressão salarial. Jogadores com contrato vencido têm valor de venda menor e podem assinar com rivais.`));
   u.roster.forEach(p => { if (p.contract <= 0) { p.frustration = clamp(p.frustration + 25); } });
@@ -929,6 +1053,8 @@ function developPlayers() {
   G.world.forEach(team => {
     const tf = team.isUser ? (1 + team.infra.treino * 0.18) : 1;
     team.roster.forEach(p => {
+      p.idleMonths = 0;                         // está num time → zera a inatividade
+      p.ego = clamp(Math.round(p.ego + (egoBaseline(p) - p.ego) * 0.06));   // ego volta devagar ao patamar natural
       const before = p.ov; let changed = false;
       if (p.age < p.peakAge && p.sk < p.potential) {
         const gap = p.potential - p.sk;
@@ -949,6 +1075,18 @@ function developPlayers() {
     `Jovens e atletas no auge subindo de nível${u.infra.treino > 0 ? ' (centro de treino acelerando o processo)' : ''}. Cada um evolui no seu ritmo até atingir o teto individual.`);
   if (fallers.length) pushNews('serio', 'Desenvolvimento', `📉 Em declínio: ${[...new Set(fallers.map(p => p.n))].join(', ')}.`,
     `O tempo cobra. Estes jogadores passaram da idade de declínio e começam a perder atributos. Considere renovar o elenco.`);
+  // agentes livres: promessa jovem ainda evolui (mais devagar que com time); o resto enferruja parado
+  (G.freeAgents || []).forEach(p => {
+    p.idleMonths = (p.idleMonths || 0) + 1;
+    if (p.age < p.peakAge && p.sk < p.potential) {
+      const step = (p.potential - p.sk) * 0.035 * (p.growthRate || 0.7) * 0.5;   // ~½ do ritmo de quem tem time
+      if (step > 0.02) p.sk = Math.min(p.potential, p.sk + step);
+    } else {
+      const rust = 0.3 + p.idleMonths * 0.08;                                     // sem margem / veterano: enferruja (~10 OV/ano)
+      p.sk = Math.max(35, p.sk - rust);
+    }
+    p.attrs = deriveAttrs(p); p.ov = overall(p); p.value = valueOf(p);
+  });
 }
 function driftForm() {
   userTeam().roster.forEach(p => {
@@ -972,6 +1110,27 @@ function frustrationTick() {
       pushNews('ruim', 'Vestiário', `${p.n} pediu para deixar o time. A relação se desgastou demais.`);
     }
   });
+  aiFrustrationTick();
+}
+/* vontades dos jogadores nos times da IA (versão enxuta, sem modal/spam) */
+function aiFrustrationTick() {
+  G.world.forEach(team => {
+    if (team.isUser) return;
+    const five = startingFive(team);
+    const avg = five.length ? five.reduce((a, p) => a + p.ov, 0) / five.length : 0;
+    team.roster.forEach(p => {
+      let f = 0;
+      if (p.benched) f += 1.0;
+      if (p.salary < p.value * 0.012) f += 0.5;
+      if (p.ov > avg + 5 && (team.rank || 30) > 12) f += 0.4;          // craque preso em time fraco
+      if (p.tr.includes('ego') || p.tr.includes('estrela')) f += 0.3;
+      p.frustration = clamp((p.frustration || 0) + f - 0.6, 0, 100);
+      if (p.frustration >= 88 && !p.wantsOut) {
+        p.wantsOut = true;
+        if (p.ov >= 80) pushNews('serio', 'Mercado', `📰 ${p.n} estaria insatisfeito no ${team.name} e avalia uma saída.`);
+      }
+    });
+  });
 }
 function makeDemand(p) {
   const opts = [];
@@ -988,11 +1147,23 @@ function sponsorIncome(team) {
   const rank = team.rank || 30;
   return Math.round(team.rep * 1800 + Math.max(0, (25 - rank)) * 6000 + team.infra.midia * 20000);
 }
+function decayInactive() {
+  // Com a janela móvel, resultados antigos desbotam sozinhos (peso de recência) e somem após 365d.
+  // Aqui só alertamos o usuário sobre inatividade prolongada.
+  const u = userTeam(); const idle = (G.date.getTime() - (u.lastPlayedDate || G.date.getTime())) / DAY_MS;
+  if (idle > 120 && idle < 160) pushNews('ruim', 'Ranking', `⏳ ${u.name} está há ${Math.round(idle)} dias sem competir — seus pontos antigos estão desbotando e expiram após 1 ano. Jogue torneios para não despencar no ranking.`);
+  recalcRanking();
+}
 function monthlyFinance() {
   recalcRanking();
+  decayInactive();
+  tickInfra();                                                                  // obras + desgaste de infra
+  G.world.forEach(t => { if (t.history && t.history.length > 40) t.history = t.history.slice(-40); });   // cap do histórico (save enxuto)
   G.world.forEach(t => { if (!t.isUser) {
     const wages = t.roster.reduce((a, p) => a + p.salary, 0);
-    t.budget = Math.max(0, t.budget + sponsorIncome(t) - Math.round(wages * 0.9) - 25000);
+    const income = sponsorIncome(t);
+    // folha a 100% + overhead que escala com porte (metade da receita) + fixo: estanca a inflação; permite vermelho c/ piso
+    t.budget = Math.max(-3000000, t.budget + income - Math.round(wages * 1.4) - Math.round(income * 0.5) - 15000);
   } });
   const u = userTeam();
   const wages = u.roster.reduce((a, p) => a + p.salary, 0) + 10000 * (1 + u.infra.midia);
@@ -1005,10 +1176,37 @@ function monthlyFinance() {
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
 }
 
-/* ---------------- RANKING ---------------- */
+/* ---------------- RANKING (janela móvel 12 meses, estilo VRS/HLTV) ---------------- */
+function seedResults(rep, day) {
+  const base = Math.max(20, rep || 20) * 10;
+  return [
+    { pts: Math.round(base * 0.5), day: day - 80 * DAY_MS },
+    { pts: Math.round(base * 0.35), day: day - 200 * DAY_MS },
+    { pts: Math.round(base * 0.3), day: day - 330 * DAY_MS },
+  ];
+}
+function addTeamResult(team, pts) {
+  (team.results = team.results || []).push({ pts, day: G.date.getTime() });
+  if (team.results.length > 50) team.results = team.results.slice(-50);
+}
+/* pontos BRUTOS: soma só os resultados dos últimos 365 dias, com peso de recência (1.0 → 0.5 ao longo do ano) */
+function rollingPoints(team) {
+  if (!team.results || !team.results.length) return team.rawPoints || 0;
+  const now = G.date.getTime(); let s = 0;
+  team.results.forEach(r => { const age = (now - r.day) / DAY_MS; if (age > 365) return; s += r.pts * (1 - 0.5 * age / 365); });
+  return Math.round(s);
+}
 function recalcRanking() {
-  G.world.sort((a, b) => b.points - a.points);
-  G.world.forEach((t, i) => t.rank = i + 1);
+  G.world.forEach(t => { t.rawPoints = rollingPoints(t); });
+  G.world.sort((a, b) => b.rawPoints - a.rawPoints);
+  const top = G.world.length ? G.world[0].rawPoints : 0;     // líder = 1000; os demais, relativos a ele
+  G.world.forEach((t, i) => { t.rank = i + 1; t.points = top > 0 ? Math.round(1000 * t.rawPoints / top) : 0; });
+}
+/* recalcula o ranking guardando a VARIAÇÃO de posição (▲/▼) causada pelo último torneio */
+function updateRanksWithDelta() {
+  G.world.forEach(t => { t._preRank = t.rank || 0; });
+  recalcRanking();
+  G.world.forEach(t => { t.rankDelta = t._preRank ? (t._preRank - t.rank) : 0; });   // + = subiu, − = caiu
 }
 function qualifies(team, t) { recalcRanking(); return team.rank <= t.minRank; }
 export { recalcRanking, qualifies, teamStrength, computeChemistry, startingFive, teamMapPool, teamMapStrength, teamStyleAff, effectiveOv };
@@ -1018,8 +1216,9 @@ function maybeRandomEvent() {
   if (G.matchToday || G.pendingEvent) return;
   if (G.lastEventDay && (G.date - G.lastEventDay) < 86400000 * 26) return;
   if (Math.random() > 0.05) return;
-  G.lastEventDay = G.date;
   const u = userTeam(); const roster = u.roster;
+  if (roster.length < 2) return;                        // sem elenco não há drama de vestiário
+  G.lastEventDay = G.date;
   const pool = [
     () => { const p = pick(roster); if (p.tr.includes('festeiro') || Math.random() < .4) {
       G.pendingEvent = { title: '🌃 Foi pra night!', text: `${p.n} foi flagrado de madrugada numa balada poucos dias antes do campeonato. A torcida tá em polvorosa.`,
@@ -1073,160 +1272,601 @@ export function resolveEvent(i) {
   G.pendingEvent = null; saveLocal(); render();
 }
 
-/* ---------------- TOURNAMENTS — others sim ---------------- */
-function simulateTournamentOthers(t) {
-  const field = G.world.filter(x => x.rank <= t.minRank && !x.isUser).slice(0, Math.min(t.minRank, 16));
-  field.map(team => ({ team, s: teamStrength(team) + rnd(-12, 12) })).sort((a, b) => b.s - a.s).forEach((o, i) => {
-    const gain = Math.round((t.tier === 1 ? 90 : 55) * (1 - i / (field.length + 1)));
-    o.team.points += gain;
-  });
-  recalcRanking();
+/* ================= CIRCUITO: convites, vagas, pontos ================= */
+const DAY_MS = 86400000;
+const eventKey = t => t.name + t.date.getFullYear();
+const teamById = id => G.world.find(t => t.id === id);
+export { eventKey };
+
+/* peso de pontos por tier (minor pontua pouco, mas pontua) */
+function tierWeight(t) { return t.tier === 1 ? 1 : t.tier === 2 ? 0.6 : 0.32; }
+/* pontos por colocação final (1=campeão, 2=vice, 3-4=semi, 5-8=quartas, etc.) */
+function placementPoints(t, placement) {
+  const base = ({ 1: 240, 2: 160, 3: 120, 4: 100, 5: 60, 8: 35 }[placement]) ?? Math.max(12, 35 - (placement - 8) * 3);
+  return Math.round(base * tierWeight(t) * (t.major ? 1.3 : 1));
+}
+/* prêmio em dinheiro por colocação (fração do prize pool) */
+function placementPrize(t, placement) {
+  const frac = ({ 1: 0.35, 2: 0.18, 3: 0.11, 4: 0.09, 5: 0.045, 8: 0.02 }[placement]) ?? 0.012;
+  return Math.round((t.prize || 0) * frac);
 }
 
-/* ---------------- TOURNAMENT BRACKET ENGINE ---------------- */
-function tFormat(t) { return { field: 8, groupBo: 1, semiBo: 3, finalBo: t.major ? 5 : 3 }; }
-function stageLabelT(at) { return at.stage === 'groups' ? 'Fase de Grupos (MD1)' : at.stage === 'playoffs' ? (at.poRound === 'final' ? 'Grande Final' : 'Semifinais (MD' + at.fmt.semiBo + ')') : 'Encerrado'; }
-function startTournament(t) {
+/* ordem de elegibilidade para preencher o field de um evento */
+function eligibleOrder(t, taken) {
+  const free = G.world.filter(x => !taken.has(x.id));
+  if (t.tier === 3) {
+    const small = free.filter(x => x.rank > 16).sort((a, b) => (a.minorsThisYear - b.minorsThisYear) || (a.rank - b.rank));
+    const big = free.filter(x => x.rank <= 16).sort((a, b) => a.rank - b.rank);
+    return { small, big };
+  }
+  return { small: [], big: free.sort((a, b) => a.rank - b.rank) };
+}
+
+/* abre os convites de um evento (~60 dias antes) */
+function openInvites(t) {
+  recalcRanking();
+  const taken = new Set();
+  const invited = [];
+  const add = id => { if (!taken.has(id)) { taken.add(id); invited.push(id); } };
+  // 1) detentores de vaga direta (reward slot) deste evento
+  G.world.forEach(tm => { if ((tm.qualSlots || []).some(s => s.eventName === t.name)) add(tm.id); });
+  // 2) preenche conforme tier
+  const ord = eligibleOrder(t, taken);
+  if (t.tier === 3) {
+    ord.big.slice(0, t.bigTeamSlots || 2).forEach(x => add(x.id));
+    for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
+  }
+  // completa o que faltar (qualquer time por ranking)
+  for (const x of eligibleOrder(t, taken).big) { if (invited.length >= t.fieldSize) break; add(x.id); }
+  for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
+  const confDeadline = t.date.getTime() - 30 * DAY_MS; // 30 dias p/ confirmar
+  t.invites = invited.map(id => ({ teamId: id, status: 'pending', deadline: confDeadline, sub: false }));
+  t.fieldLocked = false;
+  t.invites.forEach(inv => decideInvite(t, inv));
+}
+
+/* IA recusa raramente: só quando sobrecarregada por eventos próximos E este é o de menor valor */
+function aiDeclines(team, t) {
+  if (t.major || t.tier === 1) return false; // nunca abre mão de premier/major
+  if (t.tier === 3 && (team.minorsThisYear || 0) < 4) return false; // ainda precisa cumprir a cota de 4 minors/ano
+  const eventVal = (t.prize || 0) + placementPoints(t, 4) * 1000;
+  const near = G.calendar.filter(o => o !== t && Math.abs(o.date - t.date) < 16 * DAY_MS
+    && (o.invites || []).some(iv => iv.teamId === team.id && iv.status === 'confirmed'));
+  if (near.length < 2) return false; // sem aglomeração → joga
+  const isWeakest = near.every(o => ((o.prize || 0) + placementPoints(o, 4) * 1000) >= eventVal);
+  return isWeakest && Math.random() < 0.7;
+}
+
+/* decide um convite (IA na hora; usuário fica pendente até responder ou estourar o prazo) */
+function decideInvite(t, inv) {
+  const team = teamById(inv.teamId);
+  if (!team) { inv.status = 'declined'; return; }
+  if (team.isUser) {
+    if (t.mandatory) { inv.status = 'confirmed'; return; } // major classificado = obrigatório
+    G.pendingInvite = { eventKey: eventKey(t), tName: t.name, city: t.city, country: t.country, tier: t.tier, major: !!t.major, deadline: inv.deadline };
+    return;
+  }
+  inv.status = aiDeclines(team, t) ? 'declined' : 'confirmed';
+  if (inv.status === 'declined') pushNews('serio', 'Circuito', `${team.name} declinou o convite do ${t.name} (agenda cheia).`);
+}
+
+const inviteAlive = inv => inv.status === 'confirmed' || inv.status === 'pending';
+/* preenche vagas recusadas/não confirmadas com substitutos (5 dias p/ responder) */
+function cascadeFill(t) {
+  let guard = 0;
+  while (t.invites.filter(inviteAlive).length < t.fieldSize && guard++ < 40) {
+    const taken = new Set(t.invites.map(iv => iv.teamId));
+    const ord = eligibleOrder(t, taken);
+    const sub = (t.tier === 3 ? ord.small[0] || ord.big[0] : ord.big[0]);
+    if (!sub) break;
+    const inv = { teamId: sub.id, status: 'pending', deadline: G.date.getTime() + 5 * DAY_MS, sub: true };
+    t.invites.push(inv);
+    pushNews('serio', 'Circuito', `Vaga aberta no ${t.name}: convite estendido a ${sub.name} (5 dias p/ responder).`);
+    decideInvite(t, inv);
+  }
+}
+
+/* tick diário: abre convites a 60 dias, expira prazos, roda cascata, trava field na data */
+function processInvites() {
+  const today = G.date.getTime();
+  G.calendar.forEach(t => {
+    if (G.nextTournamentDone.has(eventKey(t))) return;
+    const start = t.date.getTime();
+    if (t.invites == null && start > today && start - today <= 60 * DAY_MS) openInvites(t);
+    if (t.invites == null) return;
+    t.invites.forEach(inv => {
+      if (inv.status === 'pending' && today >= inv.deadline) {
+        inv.status = 'declined';
+        const tm = teamById(inv.teamId);
+        if (tm && tm.isUser && G.pendingInvite && G.pendingInvite.eventKey === eventKey(t)) {
+          G.pendingInvite = null;
+          pushNews('ruim', 'Circuito', `Prazo de confirmação do ${t.name} expirou — ${tm.name} ficou de fora.`);
+        }
+      }
+    });
+    if (!t.fieldLocked) cascadeFill(t);
+  });
+}
+
+/* confirma/recusa do usuário (chamado pela UI) */
+export function respondInvite(accept) {
+  const pi = G.pendingInvite; if (!pi) return;
+  const t = G.calendar.find(x => eventKey(x) === pi.eventKey);
+  G.pendingInvite = null;
+  if (!t || !t.invites) { saveLocal(); render(); return; }
+  const inv = t.invites.find(iv => teamById(iv.teamId)?.isUser);
+  if (inv) inv.status = accept ? 'confirmed' : 'declined';
+  pushNews(accept ? 'bom' : 'serio', 'Circuito', accept ? `${userTeam().name} confirmou presença no ${t.name}.` : `${userTeam().name} recusou o convite do ${t.name}.`);
+  if (!accept) cascadeFill(t);
+  saveLocal(); render();
+}
+
+/* trava o field final na data do evento (confirmados; completa se faltar) */
+function lockField(t) {
+  if (t.fieldLocked) return;
+  if (t.invites == null) openInvites(t);
+  let ids = t.invites.filter(iv => iv.status === 'confirmed').map(iv => iv.teamId);
+  if (ids.length < t.fieldSize) { // completa com pendentes e depois por ranking
+    t.invites.filter(iv => iv.status === 'pending').forEach(iv => { if (ids.length < t.fieldSize && !ids.includes(iv.teamId)) ids.push(iv.teamId); });
+    const taken = new Set(ids);
+    for (const x of eligibleOrder(t, taken).big) { if (ids.length >= t.fieldSize) break; ids.push(x.id); }
+  }
+  ids = ids.slice(0, t.fieldSize);
+  t.field = ids;
+  t.fieldLocked = true;
+  ids.forEach(id => { const tm = teamById(id);
+    if (tm) { tm.lastPlayedDate = G.date.getTime(); if (t.tier === 3) tm.minorsThisYear = (tm.minorsThisYear || 0) + 1;
+      tm.qualSlots = (tm.qualSlots || []).filter(s => s.eventName !== t.name); } }); // consome a vaga direta
+}
+
+/* concede vagas diretas aos melhores colocados (sortedTeams: do 1º ao último) */
+function grantRewardSlots(t, sortedTeams) {
+  if (!t.rewardSlot) return;
+  const n = t.rewardSlot.places === 'champion' ? 1 : t.rewardSlot.places === 'top2' ? 2 : 4;
+  sortedTeams.slice(0, n).forEach(team => {
+    team.qualSlots = team.qualSlots || [];
+    if (!team.qualSlots.some(s => s.eventName === t.rewardSlot.targetEventName)) {
+      team.qualSlots.push({ eventName: t.rewardSlot.targetEventName, from: t.name });
+      pushNews('bom', 'Circuito', `${team.name} garantiu vaga direta no ${t.rewardSlot.targetEventName} via ${t.name}!`);
+    }
+  });
+}
+
+/* ---------------- TOURNAMENTS — others sim (Fase 1: atalho por força) ----------------
+   Distribui colocações/pontos no field travado por força do time + ruído.
+   (Fase 2 substitui por simulação headless completa do bracket.) */
+/* fórmula ÚNICA de rating (usada em carreira, highlights e fluxo do usuário). Faixa realista de titular. */
+function ratingFromKD(kd, placement) {
+  return +clamp(0.72 + (kd - 1) * 0.55 + (placement <= 2 ? 0.06 : placement >= 5 ? -0.04 : 0), 0.60, 1.40).toFixed(2);
+}
+function egoBaseline(p) { return clamp((p.tr.includes('estrela') ? 70 : p.tr.includes('ego') ? 75 : 45) + (p.ov - 70)); }
+/* sintetiza KDA/rating de cada titular de um time num evento (times não controlados pelo usuário).
+   Deriva de effectiveOv + role + form + colocação + rng. Rating pela fórmula única ratingFromKD. */
+function synthEventStats(team, placement, at) {
+  const advanced = placement <= at.fmt.playoffSize;
+  const baseMaps = at.fmt.playoffSize === 4 ? 4 : 5;
+  const depth = placement === 1 ? rnd(4, 7) : placement <= 4 ? rnd(2, 5) : advanced ? rnd(0, 3) : rnd(-1, 2);
+  const maps = clamp(baseMaps + depth, 2, 30);
+  return startingFive(team).map(p => {
+    const skill = (effectiveOv(p) - 70) / 12;                                  // ~ -2..2
+    const role = (p.roles && p.roles[0]) || '';
+    const roleK = role === 'AWP' ? 1.5 : (role === 'Suporte' || role === 'Support') ? -2 : 0;
+    const kpm = clamp(Math.round(17 + skill * 1.6 + roleK + rnd(-3, 3)), 8, 30);
+    const dpm = clamp(Math.round(16 - skill * 1.1 - (placement <= 2 ? 1 : 0) + rnd(-3, 3)), 8, 24);
+    const apm = clamp(Math.round(4 + (roleK < 0 ? 2 : 0) + rnd(0, 4)), 1, 11);
+    const k = kpm * maps, d = dpm * maps, a = apm * maps;
+    const kd = k / Math.max(1, d);
+    const rating = ratingFromKD(kd, placement);
+    return { p, maps, k, d, a, rating };
+  });
+}
+/* grava a carreira (e atualiza rating/form/ego/valor) dos titulares de um time não-usuário */
+function writeEventCareer(team, placement, at) {
+  synthEventStats(team, placement, at).forEach(({ p, maps, k, d, a, rating }) => {
+    p.career = (p.career || []).concat({ eventId: at.tId, eventName: at.tName, year: at.year, tier: at.tier, placement, maps, k, d, a, rating }).slice(-50);
+    p.recentRatings = (p.recentRatings || []).concat(rating).slice(-3);
+    const avg = p.recentRatings.reduce((s, r) => s + r, 0) / p.recentRatings.length;
+    p.recentForm = clamp((avg - 1.0) * 2, -1, 1);
+    p.ego = clamp(Math.round(p.ego + (rating - 1.0) * 4));
+    p.value = valueOf(p);
+  });
+}
+/* pontos/histórico de um time pela colocação final num evento */
+function awardTeamPlacement(t, at, team, placement) {
+  addTeamResult(team, placementPoints(t, placement));
+  team.lastPlayedDate = G.date.getTime();
+  if (placement === 1) team.history.push({ t: at.tName, year: at.year, result: '🏆', placement: 'Campeão' });
+  else if (placement <= at.fmt.playoffSize) team.history.push({ t: at.tName, year: at.year, result: placement === 2 ? 'Final' : 'Playoff', placement: `${placement}º` });
+}
+/* simula um torneio inteiro (suíço + playoff) headless — eventos que ocorrem sem o usuário.
+   Premia pontos por tier, histórico e carreira sintética de TODOS os times do field. Retorna o campeão. */
+function simulateFullTournament(t) {
+  const fmt = tFormat(t);
+  let fieldTeams = (t.field || []).map(id => findTeamById(id)).filter(Boolean);
+  if (fieldTeams.length < 2) return null;
+  fieldTeams = fieldTeams.slice(0, t.fieldSize);
+  const seeded = fieldTeams.slice().sort((a, b) => teamStrength(b) - teamStrength(a));
+  const rec = {};
+  seeded.forEach((tm, i) => { rec[tm.id] = { w: 0, l: 0, seed: i + 1, oppIds: [] }; });
+  const at = {
+    tName: t.name, tId: eventKey(t), year: t.date.getFullYear(), tier: t.tier, major: !!t.major,
+    t, fmt, fieldIds: seeded.map(x => x.id), rec, stage: 'swiss', swissRound: 0,
+    advanced: [], eliminated: [], placements: {}, pairings: [], po: null
+  };
+  buildSwissRound(at);
+  simSwissToCompletion(at);     // resolve a suíça inteira + monta o playoff
+  simPlayoffsToCompletion(at);  // resolve o playoff (preenche placements, campeão = 1)
+  at.fieldIds.forEach(id => {
+    const tm = findTeamById(id); if (!tm) return;
+    const pl = at.placements[id] || swissOutPlacement(at);
+    awardTeamPlacement(t, at, tm, pl);
+    writeEventCareer(tm, pl, at);
+  });
+  const finalOrder = at.fieldIds.slice().sort((a, b) => (at.placements[a] || 99) - (at.placements[b] || 99)).map(id => findTeamById(id));
+  grantRewardSlots(t, finalOrder);
+  updateRanksWithDelta();
+  return finalOrder[0] || null;
+}
+
+/* ================= TOURNAMENT BRACKET ENGINE — SUÍÇO + PLAYOFF =================
+   swiss16: 16 times, avança com 3 vitórias / cai com 3 derrotas → playoff top 8 (QF/SF/Final)
+   swiss8:  8 times,  avança com 2 vitórias / cai com 2 derrotas → playoff top 4 (SF/Final)
+   Partidas que decidem avanço/eliminação são MD3; demais MD1. Final do major MD5.  */
+function findTeamById(id) { return G.world.find(t => t.id == id); }
+function simMapAI(a, b) {
+  // prob no NÍVEL DE MAPA (não round-a-round): evita o quase-determinismo que matava as zebras.
+  const diff = teamStrength(a) - teamStrength(b) + (Math.random() + Math.random() + Math.random() - 1.5) * 4;
+  const pMap = clamp(1 / (1 + Math.pow(10, -diff / 16)), 0.10, 0.90);   // gap6→~70%, gap10→~80%, teto 90%
+  const aWon = Math.random() < pMap;
+  const dom = Math.abs(pMap - 0.5) * 2;                                  // 0 parelho .. 1 massacre
+  const loser = clamp(Math.round(11 - dom * 7 + rnd(-2, 2)), 2, 11);    // placar do perdedor (vencedor = 13)
+  return { aWon, rd: aWon ? 13 - loser : loser - 13 };
+}
+function simSeriesAI(a, b, bo) { const need = Math.floor(bo / 2) + 1; let aw = 0, bw = 0, rd = 0, g = 0; while (aw < need && bw < need && g++ < 9) { const r = simMapAI(a, b); if (r.aWon) aw++; else bw++; rd += r.rd; } return { aWon: aw > bw, rd }; }
+/* série headless com placar de mapas plausível */
+function simSeriesFull(a, b, bo) {
+  const r = simSeriesAI(a, b, bo); const need = Math.floor(bo / 2) + 1;
+  const ws = need, ls = bo === 1 ? 0 : rnd(0, need - 1);
+  return { winnerId: r.aWon ? a.id : b.id, ws, ls };
+}
+function setMatchResult(m, winnerId, ws, ls) {
+  m.winner = winnerId; m.done = true;
+  m.aScore = winnerId === m.a ? ws : ls; m.bScore = winnerId === m.a ? ls : ws;
+}
+
+function tFormat(t) {
+  const f16 = (t.format || 'swiss16') === 'swiss16';
+  return { format: f16 ? 'swiss16' : 'swiss8', advanceWins: f16 ? 3 : 2, advanceLosses: f16 ? 3 : 2,
+    playoffSize: f16 ? 8 : 4, earlyBo: 1, decBo: 3, finalBo: t.major ? 5 : 3 };
+}
+function startTournament(t, lineupIds) {
   recalcRanking();
   const fmt = tFormat(t);
-  let pool = G.world.filter(x => !x.isUser && x.rank <= Math.max(t.minRank, 8)).sort((a, b) => a.rank - b.rank);
-  if (pool.length < fmt.field - 1) pool = G.world.filter(x => !x.isUser).sort((a, b) => a.rank - b.rank);
-  let others = [];
-  if (pool.length <= fmt.field - 1) others = pool.slice(0, fmt.field - 1);
-  else { const seen = new Set(); for (let i = 0; i < fmt.field - 1; i++) { let idx = Math.round(i * (pool.length - 1) / (fmt.field - 2)); while (seen.has(idx)) idx = (idx + 1) % pool.length; seen.add(idx); others.push(pool[idx]); } }
-  const field = [userTeam(), ...others];
-  const seededArr = field.slice().sort((a, b) => teamStrength(b) - teamStrength(a));
-  const gA = [], gB = []; seededArr.forEach((tm, i) => (i % 2 === 0 ? gA : gB).push(tm));
-  if (!gA.includes(userTeam())) { const sw = gA.find(x => !x.isUser); gA[gA.indexOf(sw)] = userTeam(); gB[gB.indexOf(userTeam())] = sw; }
-  const groupResults = {}; field.forEach(tm => groupResults[tm.id] = { w: 0, l: 0, rd: 0 });
+  if (!t.fieldLocked) lockField(t);
+  let fieldTeams = (t.field || []).map(id => findTeamById(id)).filter(Boolean);
+  if (!fieldTeams.some(x => x.isUser)) fieldTeams.unshift(userTeam());
+  fieldTeams = fieldTeams.slice(0, t.fieldSize);
+  const seeded = fieldTeams.slice().sort((a, b) => teamStrength(b) - teamStrength(a));
+  const rec = {};
+  seeded.forEach((tm, i) => { rec[tm.id] = { w: 0, l: 0, seed: i + 1, oppIds: [] }; });
   G.activeTournament = {
-    tName: t.name, tId: t.name + t.date.getFullYear(), year: t.date.getFullYear(), tier: t.tier, major: !!t.major,
-    prize: t.prize, city: t.city, country: t.country, t,
-    fmt, stage: 'groups', gA: gA.map(x => x.id), gB: gB.map(x => x.id), groupResults,
-    userGroupQueue: gA.filter(x => !x.isUser).map(x => x.id),
-    userMom: 0, placement: null, placementLabel: null, log: [], po: null, poRound: null,
-    userSemiOpp: null, userFinalOpp: null, _currentTask: null, userKDA: {}
+    tName: t.name, tId: eventKey(t), year: t.date.getFullYear(), tier: t.tier, major: !!t.major,
+    prize: t.prize, city: t.city, country: t.country, format: fmt.format, t, fmt,
+    fieldIds: seeded.map(x => x.id), rec, stage: 'swiss', swissRound: 0,
+    advanced: [], eliminated: [], placements: {}, pairings: [], userMatchIdx: -1,
+    po: null, userMom: 0, playerMom: {}, lineupIds: lineupIds || null, placement: null, placementLabel: null, log: [], userKDA: {}, eventLog: []
   };
+  buildSwissRound(G.activeTournament);
 }
-function findTeamById(id) { return G.world.find(t => t.id == id); }
-function nextUserTask() {
-  const at = G.activeTournament; if (!at) return null;
-  if (at.stage === 'groups' && at.userGroupQueue.length) return { kind: 'group', oppId: at.userGroupQueue[0], bo: at.fmt.groupBo, label: 'Fase de Grupos' };
-  if (at.stage === 'playoffs') {
-    if (at.poRound === 'semi' && at.userSemiOpp != null) return { kind: 'po', oppId: at.userSemiOpp, bo: at.fmt.semiBo, label: 'Semifinal' };
-    if (at.poRound === 'final' && at.userFinalOpp != null) return { kind: 'po', oppId: at.userFinalOpp, bo: at.fmt.finalBo, label: 'Grande Final' };
+
+/* ---- Suíço ---- */
+const recKey = r => r.w + '-' + r.l;
+function activeTeams(at) { return at.fieldIds.filter(id => !at.advanced.includes(id) && !at.eliminated.includes(id)); }
+function buchholz(at, id) { return at.rec[id].oppIds.reduce((s, o) => s + (at.rec[o] ? at.rec[o].w : 0), 0); }
+function swissOutPlacement(at) { return at.fmt.playoffSize === 4 ? 6 : 12; }
+function buildSwissRound(at) {
+  at.swissRound++;
+  const active = activeTeams(at);
+  const groups = {};
+  active.forEach(id => { const k = recKey(at.rec[id]); (groups[k] = groups[k] || []).push(id); });
+  const pairings = [];
+  Object.keys(groups).sort((a, b) => Number(b.split('-')[0]) - Number(a.split('-')[0])).forEach(k => {
+    const ids = groups[k].slice().sort((x, y) => buchholz(at, y) - buchholz(at, x) || at.rec[x].seed - at.rec[y].seed);
+    const half = Math.floor(ids.length / 2);
+    const top = ids.slice(0, half), bot = ids.slice(half);
+    const used = new Set();
+    top.forEach(a => {
+      let opp = bot.find(b => !used.has(b) && !at.rec[a].oppIds.includes(b)) || bot.find(b => !used.has(b));
+      if (opp == null) return;
+      used.add(opp);
+      const r = at.rec[a];
+      const decider = (r.w === at.fmt.advanceWins - 1) || (r.l === at.fmt.advanceLosses - 1);
+      pairings.push({ a, b: opp, bo: decider ? at.fmt.decBo : at.fmt.earlyBo, decider, done: false, winner: null, aScore: null, bScore: null });
+    });
+  });
+  at.pairings = pairings;
+  const uid = userTeam().id;
+  at.userMatchIdx = pairings.findIndex(p => p.a === uid || p.b === uid);
+}
+/* feed de mídia escopado ao evento aberto no hub (ignora as sims do resto do mundo) */
+function pushEventNews(at, tone, txt) {
+  if (!at || at !== G.activeTournament) return;
+  (at.eventLog = at.eventLog || []).unshift({ tone, txt, round: at.swissRound || 0 });
+  if (at.eventLog.length > 40) at.eventLog.length = 40;
+}
+function applySwissResult(at, p) {
+  const w = p.winner, l = (p.winner === p.a ? p.b : p.a);
+  at.rec[w].w++; at.rec[l].l++;
+  at.rec[w].oppIds.push(l); at.rec[l].oppIds.push(w);
+  const tw = findTeamById(w), tl = findTeamById(l);
+  if (tw && tl && at.rec[w].seed - at.rec[l].seed >= 5)
+    pushEventNews(at, 'zebra', `🚨 ZEBRA! ${tw.name} (#${at.rec[w].seed}) derrubou ${tl.name} (#${at.rec[l].seed}).`);
+  if (at.rec[w].w >= at.fmt.advanceWins && !at.advanced.includes(w)) { at.advanced.push(w);
+    if (tw) pushEventNews(at, 'bom', `✅ ${tw.name} garantiu vaga no playoff (${at.rec[w].w}-${at.rec[w].l}).`); }
+  if (at.rec[l].l >= at.fmt.advanceLosses && !at.eliminated.includes(l)) { at.eliminated.push(l); at.placements[l] = swissOutPlacement(at);
+    if (tl) pushEventNews(at, 'ruim', `❌ ${tl.name} foi eliminado na fase suíça (${at.rec[l].w}-${at.rec[l].l}).`); }
+}
+function simSwissPairing(at, p) {
+  const r = simSeriesFull(findTeamById(p.a), findTeamById(p.b), p.bo);
+  setMatchResult(p, r.winnerId, r.ws, r.ls); applySwissResult(at, p);
+}
+/* completa o resto da rodada suíça (IA) e segue até definir os classificados */
+function simSwissToCompletion(at) {
+  let guard = 0;
+  while (at.stage === 'swiss' && guard++ < 20) {
+    at.pairings.forEach(p => { if (!p.done) simSwissPairing(at, p); });
+    if (activeTeams(at).length === 0) { buildPlayoffs(at); break; }
+    buildSwissRound(at);
   }
+}
+
+/* ---- Playoff ---- */
+function mkMatch(at, a, b, isFinal) { return { a, b, winner: null, aScore: null, bScore: null, done: false, bo: isFinal ? at.fmt.finalBo : at.fmt.decBo, isFinal: !!isFinal }; }
+function buildPlayoffs(at) {
+  const seeds = at.advanced.slice().sort((x, y) => at.rec[y].w - at.rec[x].w || at.rec[x].l - at.rec[y].l || buchholz(at, y) - buchholz(at, x));
+  const size = seeds.length;
+  const pairs = size === 4 ? [[0, 3], [1, 2]] : [[0, 7], [3, 4], [1, 6], [2, 5]];
+  at.po = { size, seeds, rounds: [pairs.map(([i, j]) => mkMatch(at, seeds[i], seeds[j], size === 2))], roundIdx: 0 };
+  at.stage = 'playoffs';
+}
+function poLoserPlacement(at, roundIdx) { return at.po.size === 8 ? (roundIdx === 0 ? 5 : roundIdx === 1 ? 3 : 2) : (roundIdx === 0 ? 3 : 2); }
+function poRoundLabel(at, roundIdx) {
+  const fromEnd = at.po.rounds.length - 1 - roundIdx; // só confiável quando o round atual é o último criado
+  const total = at.po.size === 8 ? 3 : 2;
+  const fe = total - 1 - roundIdx;
+  return fe === 0 ? 'Grande Final' : fe === 1 ? 'Semifinal' : 'Quartas de final';
+}
+/* resolve o round de playoff (sim das partidas não-usuário) e avança o bracket.
+   Retorna true se o evento terminou. */
+function resolvePlayoffRound(at) {
+  const round = at.po.rounds[at.po.roundIdx];
+  const lbl = poRoundLabel(at, at.po.roundIdx);
+  round.forEach(m => { if (!m.done) { const r = simSeriesFull(findTeamById(m.a), findTeamById(m.b), m.bo); setMatchResult(m, r.winnerId, r.ws, r.ls); } });
+  round.forEach(m => { const loser = m.winner === m.a ? m.b : m.a; if (at.placements[loser] == null) at.placements[loser] = poLoserPlacement(at, at.po.roundIdx);
+    const tw = findTeamById(m.winner), tl = findTeamById(loser);
+    if (tw && tl) pushEventNews(at, 'serio', `🎯 ${tw.name} passou por ${tl.name} (${Math.max(m.aScore, m.bScore)}-${Math.min(m.aScore, m.bScore)}) na ${lbl}.`); });
+  const total = at.po.size === 8 ? 3 : 2;
+  if (at.po.roundIdx >= total - 1) { at.placements[round[0].winner] = 1;
+    const champ = findTeamById(round[0].winner); if (champ) pushEventNews(at, 'bom', `🏆 ${champ.name} é CAMPEÃO do ${at.tName}!`); return true; }
+  const winners = round.map(m => m.winner);
+  const next = []; for (let i = 0; i < winners.length; i += 2) next.push(mkMatch(at, winners[i], winners[i + 1], winners.length === 2));
+  at.po.rounds.push(next); at.po.roundIdx++;
+  return false;
+}
+function simPlayoffsToCompletion(at) { let guard = 0; while (at.stage === 'playoffs' && guard++ < 6) { if (resolvePlayoffRound(at)) break; } }
+
+/* ---- Fluxo do usuário ---- */
+function userMatchInRound(at) {
+  const uid = userTeam().id;
+  if (at.stage === 'swiss') { const i = at.pairings.findIndex(p => (p.a === uid || p.b === uid) && !p.done); return i < 0 ? null : at.pairings[i]; }
+  if (at.stage === 'playoffs') { const round = at.po.rounds[at.po.roundIdx]; return round.find(m => (m.a === uid || m.b === uid) && !m.done) || null; }
   return null;
+}
+function nextUserTask() {
+  const at = G.activeTournament; if (!at || at.stage === 'done') return null;
+  const m = userMatchInRound(at); if (!m) return null;
+  const uid = userTeam().id; const oppId = m.a === uid ? m.b : m.a;
+  if (at.stage === 'swiss') {
+    const r = at.rec[uid]; const lbl = m.decider ? (r.w === at.fmt.advanceWins - 1 ? 'Decisiva (avança)' : 'Eliminatória') : 'Suíça';
+    return { kind: 'swiss', oppId, bo: m.bo, label: `Suíça R${at.swissRound} · ${r.w}-${r.l}`, sub: lbl };
+  }
+  return { kind: 'po', oppId, bo: m.bo, label: poRoundLabel(at, at.po.roundIdx), sub: 'Playoff' };
 }
 export function playNextTournamentMatch() {
   const at = G.activeTournament; const task = nextUserTask(); if (!task) { _notify(); return; }
   at._currentTask = task;
   openMatchSetup(findTeamById(task.oppId), at.t, { stage: task.label, bo: task.bo });
 }
-function simMapAI(a, b) {
-  const sa = teamStrength(a), sb = teamStrength(b); let ua = 0, ub = 0, guard = 0;
-  while (!((ua >= 13 || ub >= 13) && Math.abs(ua - ub) >= 1) && guard++ < 60) {
-    const diff = sa - sb + (Math.random() + Math.random() + Math.random() - 1.5) * 5;
-    const p = clamp(1 / (1 + Math.pow(10, -diff / 22)), 0.15, 0.85);
-    if (Math.random() < p) ua++; else ub++;
-  }
-  return { aWon: ua > ub, rd: ua - ub };
-}
-function simSeriesAI(a, b, bo) { const need = Math.floor(bo / 2) + 1; let aw = 0, bw = 0, rd = 0, g = 0; while (aw < need && bw < need && g++ < 9) { const r = simMapAI(a, b); if (r.aWon) aw++; else bw++; rd += r.rd; } return { aWon: aw > bw, rd }; }
-function bumpGroup(aId, bId, aWon, rd) { const r = G.activeTournament.groupResults; if (aWon) { r[aId].w++; r[bId].l++; } else { r[aId].l++; r[bId].w++; } r[aId].rd += rd; r[bId].rd -= rd; }
-function groupStanding(ids) { return ids.map(id => ({ id, ...G.activeTournament.groupResults[id] })).sort((x, y) => y.w - x.w || y.rd - x.rd || (hash(x.id + '') % 7) - (hash(y.id + '') % 7)); }
-function simGroupAIMatches(ids) { for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) { const a = findTeamById(ids[i]), b = findTeamById(ids[j]); if (a.isUser || b.isUser) continue; const r = simMapAI(a, b); bumpGroup(a.id, b.id, r.aWon, r.rd); } }
 function applySeriesEffects(won) { const u = userTeam(); u.morale = clamp(u.morale + (won ? 4 : -3)); u.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
 function onSeriesComplete(won, usMaps, themMaps) {
-  const at = G.activeTournament; const task = at._currentTask; const opp = findTeamById(task.oppId);
+  const at = G.activeTournament; const task = at._currentTask; const uid = userTeam().id; const opp = findTeamById(task.oppId);
   applySeriesEffects(won);
   at.userMom = clamp(at.userMom + (won ? 2 : -2), -6, 6);
-  if (at.stage === 'groups') {
-    bumpGroup(userTeam().id, opp.id, won, usMaps - themMaps);
-    at.userGroupQueue.shift();
-    at.log.push(`Grupos: ${won ? 'V' : 'D'} vs ${opp.name} (${usMaps}-${themMaps})`);
-    if (at.userGroupQueue.length === 0) finishGroupStage();
-  } else if (at.poRound === 'semi') {
-    at.po.semis[at.userSemiIdx].winner = won ? userTeam().id : opp.id;
-    at.log.push(`Semi: ${won ? 'V' : 'D'} vs ${opp.name} (${usMaps}-${themMaps})`);
-    if (won) {
-      const os = at.po.semis[at.otherSemiIdx]; const w = simSeriesAI(findTeamById(os.a), findTeamById(os.b), at.fmt.semiBo);
-      os.winner = w.aWon ? os.a : os.b;
-      at.po.final = { a: userTeam().id, b: os.winner, winner: null };
-      at.userFinalOpp = os.winner; at.poRound = 'final';
-    } else finishTournament(4, '3º–4º lugar (semifinal)');
-  } else if (at.poRound === 'final') {
-    at.po.final.winner = won ? userTeam().id : opp.id;
-    at.log.push(`Final: ${won ? 'V' : 'D'} (${usMaps}-${themMaps})`);
-    finishTournament(won ? 1 : 2, won ? 'CAMPEÃO 🏆' : 'Vice-campeão');
+  const ws = Math.max(usMaps, themMaps), ls = Math.min(usMaps, themMaps);
+  if (at.stage === 'swiss') {
+    const m = at.pairings[at.userMatchIdx];
+    setMatchResult(m, won ? uid : opp.id, ws, ls); applySwissResult(at, m);
+    at.log.push(`Suíça R${at.swissRound}: ${won ? 'V' : 'D'} vs ${opp.name} (${usMaps}-${themMaps})`);
+    // resolve resto da rodada (IA)
+    at.pairings.forEach(p => { if (!p.done) simSwissPairing(at, p); });
+    if (at.eliminated.includes(uid)) { // usuário caiu na suíça
+      simSwissToCompletion(at); simPlayoffsToCompletion(at);
+      finishTournament(at.placements[uid] || swissOutPlacement(at), `Fase Suíça (${at.rec[uid].w}-${at.rec[uid].l})`);
+    } else if (at.advanced.includes(uid)) { // usuário classificou
+      simSwissToCompletion(at); // completa suíça p/ definir os outros classificados
+      at.log.push(`Classificado para o playoff! (${at.rec[uid].w}-${at.rec[uid].l})`);
+    } else { buildSwissRound(at); } // segue na suíça
+  } else if (at.stage === 'playoffs') {
+    const m = userMatchRef(at, task);
+    setMatchResult(m, won ? uid : opp.id, ws, ls);
+    at.log.push(`${poRoundLabel(at, at.po.roundIdx)}: ${won ? 'V' : 'D'} vs ${opp.name} (${usMaps}-${themMaps})`);
+    if (!won) { const lostRound = at.po.roundIdx; at.placements[uid] = poLoserPlacement(at, lostRound);
+      const lbl = poRoundLabel(at, lostRound); simPlayoffsToCompletion(at);
+      finishTournament(at.placements[uid], lbl === 'Grande Final' ? 'Vice-campeão' : lbl); }
+    else { const ended = resolvePlayoffRound(at);
+      if (ended) { at.placements[uid] = 1; finishTournament(1, 'CAMPEÃO 🏆'); } }
   }
 }
-function finishGroupStage() {
-  const at = G.activeTournament;
-  simGroupAIMatches(at.gA); simGroupAIMatches(at.gB);
-  const sa = groupStanding(at.gA), sb = groupStanding(at.gB);
-  at.standA = sa.map(x => x.id); at.standB = sb.map(x => x.id);
-  const uid = userTeam().id; const uPos = sa.findIndex(x => x.id === uid);
-  if (uPos > 1) { finishTournament(5, `Fase de grupos (${uPos + 1}º do Grupo A)`); return; }
-  const A1 = sa[0].id, A2 = sa[1].id, B1 = sb[0].id, B2 = sb[1].id;
-  at.po = { semis: [{ a: A1, b: B2, winner: null }, { a: A2, b: B1, winner: null }], final: { a: null, b: null, winner: null } };
-  at.stage = 'playoffs'; at.poRound = 'semi';
-  at.userSemiIdx = at.po.semis.findIndex(s => s.a === uid || s.b === uid);
-  const sm = at.po.semis[at.userSemiIdx]; at.userSemiOpp = sm.a === uid ? sm.b : sm.a;
-  at.otherSemiIdx = at.userSemiIdx === 0 ? 1 : 0;
+function userMatchRef(at, task) {
+  const uid = userTeam().id; const round = at.po.rounds[at.po.roundIdx];
+  return round.find(m => m.a === uid || m.b === uid);
 }
 function finishTournament(placement, label) {
   const at = G.activeTournament; const t = at.t; const u = userTeam();
   at.placement = placement; at.placementLabel = label; at.stage = 'done';
-  const base = at.tier === 1 ? 1 : 0.6;
-  const pts = Math.round(({ 1: 240, 2: 160, 4: 100, 5: 55 }[placement] || 40) * base * (at.major ? 1.3 : 1));
-  u.points += pts;
-  const prize = Math.round(at.prize * ({ 1: 0.35, 2: 0.18, 4: 0.09, 5: 0.035 }[placement] || 0.02));
+  const pts = placementPoints(t, placement);
+  addTeamResult(u, pts);
+  const prize = placementPrize(t, placement);
   const cut = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
   const net = Math.round(prize * (1 - Math.min(cut, 60) / 100)); u.budget += net;
+  u.lastPlayedDate = G.date.getTime();
   u.morale = clamp(u.morale + (placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4));
   const kda = at.userKDA || {}; const standouts = [];
   u.roster.forEach(p => { const e = kda[p.id]; if (!e || e.maps === 0) return;
-    const kd = e.k / Math.max(1, e.d); const rating = clamp(0.72 + (kd - 1) * 0.55 + (placement <= 2 ? 0.06 : placement >= 5 ? -0.04 : 0), 0.45, 1.75);
+    const kd = e.k / Math.max(1, e.d); const rating = ratingFromKD(kd, placement);
     p.recentRatings = (p.recentRatings || []).concat(rating).slice(-3);
     const avg = p.recentRatings.reduce((a, b) => a + b, 0) / p.recentRatings.length;
     p.recentForm = clamp((avg - 1.0) * 2, -1, 1);
-    p.ego = clamp(Math.round(p.ego + (rating - 1.0) * 9));
+    p.ego = clamp(Math.round(p.ego + (rating - 1.0) * 5));
     p.value = valueOf(p);
+    p.career = (p.career || []).concat({ eventId: at.tId, eventName: at.tName, year: at.year, tier: at.tier, placement, maps: e.maps, k: e.k, d: e.d, a: e.a || 0, rating: +rating.toFixed(2) }).slice(-50);
     if (rating >= 1.25) standouts.push(p.n + ' (' + rating.toFixed(2) + ')'); });
   if (standouts.length) pushNews('serio', 'Cena', `📈 Destaques do ${at.tName}: ${standouts.join(', ')}. Valor de mercado e ego em alta — fique de olho em pedidos de renovação.`);
-  u.history.push({ t: at.tName, year: at.year, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : 'Grupos', placement: label });
-  const field = at.gA.concat(at.gB).map(id => findTeamById(id)).filter(x => !x.isUser);
-  field.map(tm => ({ tm, s: teamStrength(tm) + rnd(-10, 10) })).sort((a, b) => b.s - a.s).forEach((o, i) => o.tm.points += Math.round((120 - i * 12) * base));
-  recalcRanking();
+  u.history.push({ t: at.tName, year: at.year, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : placement <= 8 ? 'Playoff' : 'Suíça', placement: label });
+  // pontos para todos os outros do field, conforme colocação final (placements preenchidos pela sim)
+  at.fieldIds.forEach(id => { if (id === u.id) return; const tm = findTeamById(id); if (!tm) return;
+    const pl = at.placements[id] || swissOutPlacement(at);
+    awardTeamPlacement(t, at, tm, pl);
+    writeEventCareer(tm, pl, at); });
+  // vagas diretas: ordena field por colocação e concede
+  const finalOrder = at.fieldIds.slice().sort((a, b) => (at.placements[a] || 99) - (at.placements[b] || 99)).map(id => findTeamById(id));
+  grantRewardSlots(t, finalOrder);
+  updateRanksWithDelta();
   G.nextTournamentDone.add(at.tId);
+  const champ = findTeamById(finalOrder[0].id);
   pushNews(placement <= 2 ? 'bom' : placement <= 4 ? 'serio' : 'ruim', 'Resultado', `${at.tName}: ${label}! +${pts} pts · prêmio ${fmtMoney(net)}.`,
-    `Campanha em ${at.city}:\n${at.log.join('\n')}\n\nColocação: ${label}\nValve Ranking: +${pts} pts\nPrêmio líquido: ${fmtMoney(net)}`);
+    `Campanha em ${at.city}:\n${at.log.join('\n')}\n\nColocação: ${label}\nRanking: +${pts} pts\nPrêmio líquido: ${fmtMoney(net)}\nCampeão: ${champ ? champ.name : '—'}`);
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
-  else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos no grupo de novo...', 'faltou atitude', 'ano que vem volta mais forte']));
+  else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
   u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
   G.date = new Date(Math.max(G.date.getTime(), t.end.getTime()));
   scheduleNext();
 }
+function stageLabelT(at) {
+  if (at.stage === 'done') return 'Encerrado';
+  if (at.stage === 'swiss') return `Fase Suíça · Rodada ${at.swissRound}`;
+  return poRoundLabel(at, at.po.roundIdx);
+}
+/* monta a grade suíça por coluna de record (p/ o hub estilo Major) */
+function swissGrid(at) {
+  const cols = {}; // key 'w-l' -> [ids]
+  at.fieldIds.forEach(id => { const r = at.rec[id]; const k = recKey(r); (cols[k] = cols[k] || []).push(id); });
+  return Object.keys(cols).sort((a, b) => Number(b.split('-')[0]) - Number(a.split('-')[0]) || Number(a.split('-')[1]) - Number(b.split('-')[1]))
+    .map(k => ({ key: k, w: Number(k.split('-')[0]), l: Number(k.split('-')[1]),
+      teams: cols[k].map(id => ({ id, team: findTeamById(id), rec: at.rec[id], advanced: at.advanced.includes(id), eliminated: at.eliminated.includes(id) }))
+        .sort((x, y) => buchholz(at, y.id) - buchholz(at, x.id) || x.rec.seed - y.rec.seed) }));
+}
+/* ---- Highlights do evento (times e jogadores quentes/frios) ---- */
+function teamSeedExpect(at, id) {
+  const n = at.fieldIds.length; const seed = at.rec[id].seed;
+  return ((n + 1) / 2 - seed) / Math.max(1, n / 2) * (at.fmt.advanceWins - 0.5);   // top seed espera saldo +, lanterna -
+}
+function teamForm(at, id) { const r = at.rec[id]; return (r.w - r.l) - teamSeedExpect(at, id); }   // >0 acima do esperado
+function seededUnit(seed) { const x = Math.sin(seed) * 10000; return x - Math.floor(x); }
+/* rating do jogador NO evento: real (userKDA) p/ o usuário; síntese estável (OV+forma+ruído fixo) p/ os demais */
+function eventPlayerRating(at, team, p) {
+  if (team.isUser) {
+    const e = at.userKDA && at.userKDA[p.id];
+    if (!e || !e.maps) return null;
+    const kd = e.k / Math.max(1, e.d);
+    return { rating: ratingFromKD(kd, 3), k: e.k, d: e.d, maps: e.maps, real: true };
+  }
+  const r = at.rec[team.id]; const played = r.w + r.l; if (played === 0) return null;
+  const uu = seededUnit(hash(at.tId + '|' + p.id) % 100000);
+  const kd = clamp(1 + (effectiveOv(p) - 76) / 18 + teamForm(at, team.id) * 0.05 + (uu - 0.5) * 0.6, 0.5, 2.2);
+  return { rating: ratingFromKD(kd, 3), maps: played, real: false };   // mesma fórmula/faixa da carreira
+}
+export function getEventHighlights() {
+  const at = G.activeTournament; if (!at) return null;
+  const teams = at.fieldIds.map(id => ({ id, team: findTeamById(id), rec: at.rec[id], form: teamForm(at, id),
+    advanced: at.advanced.includes(id), eliminated: at.eliminated.includes(id) })).filter(t => t.team);
+  const hotTeams = teams.slice().sort((a, b) => b.form - a.form).filter(t => t.form > 0.4).slice(0, 3);
+  const coldTeams = teams.slice().sort((a, b) => a.form - b.form).filter(t => t.form < -0.4).slice(0, 3);
+  const players = [];
+  at.fieldIds.forEach(id => { const team = findTeamById(id); if (!team) return;
+    startingFive(team).forEach(p => { const r = eventPlayerRating(at, team, p); if (r) players.push({ player: p, team, ...r }); }); });
+  const hotPlayers = players.slice().sort((a, b) => b.rating - a.rating).slice(0, 5);
+  const coldPlayers = players.slice().sort((a, b) => a.rating - b.rating).slice(0, 5);
+  return { hotTeams, coldTeams, hotPlayers, coldPlayers };
+}
 export function getTournamentHubData() {
   const at = G.activeTournament; if (!at) return null;
   const task = at.stage === 'done' ? null : nextUserTask();
+  const mapM = m => m ? { a: findTeamById(m.a), b: findTeamById(m.b), aScore: m.aScore, bScore: m.bScore, winner: m.winner != null ? findTeamById(m.winner) : null, bo: m.bo, done: m.done } : null;
   return {
     at, task, stageLabel: stageLabelT(at),
     opp: task ? findTeamById(task.oppId) : null,
-    groupA: groupStanding(at.gA).map(s => ({ ...s, team: findTeamById(s.id) })),
-    groupB: groupStanding(at.gB).map(s => ({ ...s, team: findTeamById(s.id) })),
-    po: at.po ? {
-      semis: at.po.semis.map(s => ({ a: findTeamById(s.a), b: findTeamById(s.b), winner: s.winner != null ? findTeamById(s.winner) : null })),
-      final: { a: at.po.final.a != null ? findTeamById(at.po.final.a) : null, b: at.po.final.b != null ? findTeamById(at.po.final.b) : null, winner: at.po.final.winner != null ? findTeamById(at.po.final.winner) : null }
-    } : null
+    swiss: swissGrid(at),
+    pairings: (at.pairings || []).map(mapM),
+    po: at.po ? { size: at.po.size, rounds: at.po.rounds.map(r => r.map(mapM)), roundIdx: at.po.roundIdx } : null,
+    standings: at.fieldIds.slice().sort((a, b) => (at.placements[a] || 50) - (at.placements[b] || 50) || at.rec[b].w - at.rec[a].w)
+      .map(id => ({ team: findTeamById(id), rec: at.rec[id], placement: at.placements[id] || null, advanced: at.advanced.includes(id), eliminated: at.eliminated.includes(id) })),
+    highlights: getEventHighlights(),
+    media: (at.eventLog || []).slice(0, 20),
   };
 }
+/* jogadores elegíveis a serem registrados (disponíveis = sem lesão) */
+function availableForLineup(team) { return team.roster.filter(p => p.injuredDays <= 0); }
 export function enterTournament() {
-  if (G.matchToday) { if (!G.activeTournament) startTournament(G.matchToday.tournament); saveLocal(); _notify(); }
+  if (!G.matchToday) return;
+  if (G.activeTournament) { saveLocal(); _notify(); return; }   // já dentro: reabre o hub
+  openModal({ type: 'lineup', eventKey: eventKey(G.matchToday.tournament) }); // registro obrigatório de 5
+}
+/* registra o line-up de 5 e inicia o torneio */
+export function confirmTournamentLineup(ids) {
+  if (!G.matchToday || G.activeTournament) return;
+  const t = G.matchToday.tournament;
+  const avail = new Set(availableForLineup(userTeam()).map(p => p.id));
+  const valid = (ids || []).filter(id => avail.has(id));
+  if (valid.length !== 5) { toast('Registre exatamente 5 jogadores disponíveis.'); return; }
+  closeModal();
+  startTournament(t, valid);
+  saveLocal(); _notify();
+}
+/* elenco incompleto: eliminação automática; a vaga vai p/ o próximo elegível e o evento ocorre sem você */
+export function forfeitCurrentTournament() {
+  if (!G.matchToday || G.activeTournament) return;
+  forfeitTournament(G.matchToday.tournament);
+  closeModal(); saveLocal(); _notify();
+}
+function forfeitTournament(t) {
+  const u = userTeam();
+  t.field = (t.field || []).filter(id => id !== u.id);
+  const pool = eligibleOrder(t, new Set([...t.field, u.id]));   // não reoferece a vaga ao próprio usuário
+  const repl = t.tier === 3 ? (pool.small[0] || pool.big[0]) : pool.big[0];
+  if (repl && t.field.length < t.fieldSize) { t.field.push(repl.id); repl.lastPlayedDate = G.date.getTime(); if (t.tier === 3) repl.minorsThisYear = (repl.minorsThisYear || 0) + 1; }
+  pushNews('ruim', 'Circuito', `⛔ ${u.name} foi ELIMINADO do ${t.name}: é obrigatório registrar 5 jogadores e seu elenco tem ${availableForLineup(u).length} disponível(is).${repl ? ` A vaga foi para ${repl.name}.` : ''}`);
+  u.history.push({ t: t.name, year: t.date.getFullYear(), result: 'DNP', placement: 'Eliminado · elenco incompleto' });
+  const champ = simulateFullTournament(t);
+  G.nextTournamentDone.add(eventKey(t));
+  G.matchToday = null;
+  if (champ) pushNews('serio', 'Imprensa', `${t.name} terminou — campeão: ${champ.name}.`);
+  updateRanksWithDelta();
+  scheduleNext();
 }
 export function exitTournament() { M = null; G.matchToday = null; G.activeTournament = null; saveLocal(); _notify(); }
 export function seriesDone() { const s = M.series; const won = s.usMaps > s.themMaps; chemResultShock(userTeam(), won, Math.abs(s.usMaps - s.themMaps)); onSeriesComplete(won, s.usMaps, s.themMaps); M = null; saveLocal(); _notify(); }
+/* hook de QA/headless: resolve a partida atual do usuário sem a tela ao vivo (não usado na UI) */
+export function __devResolveUserMatch(won) {
+  const at = G.activeTournament; const task = nextUserTask(); if (!task) return;
+  at._currentTask = task;
+  const need = Math.floor(task.bo / 2) + 1; const ws = need, ls = rnd(0, need - 1);
+  const usMaps = won ? ws : ls, themMaps = won ? ls : ws;
+  chemResultShock(userTeam(), won, Math.abs(usMaps - themMaps));
+  // grava KDA sintético do quinteto p/ exercitar o caminho de carreira/finish
+  startingFive(userTeam()).forEach(p => { const t = at.userKDA || (at.userKDA = {}); const e = t[p.id] || (t[p.id] = { k: 0, d: 0, a: 0, maps: 0 }); e.k += rnd(12, 22); e.d += rnd(10, 20); e.a += rnd(2, 7); e.maps += ws + ls || 1; });
+  onSeriesComplete(won, usMaps, themMaps);
+}
 
 /* ---------------- MATCH MODE ---------------- */
 function openMatchSetup(opp, t, ctx) {
@@ -1236,7 +1876,7 @@ function openMatchSetup(opp, t, ctx) {
     score: { us: 0, them: 0 }, round: 0, side: Math.random() < .5 ? 'CT' : 'T',
     momentum: 0, history: [], speed: 600,
     tactic: tac.style || 'default', aggression: tac.aggression != null ? tac.aggression : 50,
-    vetoByIGL: tac.vetoByIGL != null ? tac.vetoByIGL : true, map: null, timeoutsLeft: 4, finished: false,
+    vetoByIGL: tac.vetoByIGL != null ? tac.vetoByIGL : true, map: null, timeoutsLeft: 4, pepLeft: 1, finished: false,
     series: { bo: (ctx && ctx.bo) || 1, usMaps: 0, themMaps: 0, maps: [], label: (ctx && ctx.stage) || '' } };
   _notify();
 }
@@ -1274,14 +1914,55 @@ export function scoutData(opp) {
     mapBest: pool.slice(0, 2).map(x => x.m), mapWorst: pool.slice(-2).map(x => x.m)
   };
 }
-function initMatchPlayers(team) { return startingFive(team).map(p => ({ p, k: 0, d: 0, a: 0, tech: rnd(-6, 6), mental: rnd(-6, 6) })); }
+/* Pequena parcela "de fora de quadra": ex-time, renovação recente, moral/frustração.
+   Desloca só a âncora mental — nunca domina o desempenho da partida. */
+function offFieldBias(p, opp) {
+  let b = 0;
+  if (p.exTeamId != null && opp && p.exTeamId === opp.id) b += rnd(-1, 4);              // sangue nos olhos contra ex-time (ou nervoso)
+  if (p.renewedOn && (G.date.getTime() - p.renewedOn) < 45 * 86400000) b += rnd(1, 3);  // renovou há pouco: confiança
+  b += Math.round((p.morale - 65) * 0.06);
+  b -= Math.round((p.frustration || 0) * 0.04);
+  if (p.wantsOut) b -= rnd(0, 3);
+  return clamp(b, -4, 4);
+}
+/* Momentum por jogador (-10..+10) = quanto de "overall" ele ganhou/perdeu dentro das
+   suas capacidades. Carregado entre mapas e entre jogos DENTRO do mesmo torneio. */
+function initMatchPlayers(team, opp) {
+  const at = G.activeTournament;
+  const carry = at ? (at.playerMom || (at.playerMom = {})) : null;
+  return startingFive(team).map(p => {
+    const eo = effectiveOv(p);
+    const qual = clamp((eo - 60) / 40, 0, 1);                        // 0..1: resistência a má fase
+    // 1º mapa do torneio p/ esse jogador: semeia do momentum PERSISTENTE dele,
+    // em grau menor (×0.6) e decaído pela distância em dias até o último jogo (meia-vida ~45d).
+    if (carry && carry[p.id] === undefined) {
+      const days = p.momentumDay ? (G.date.getTime() - p.momentumDay) / 86400000 : 999;
+      carry[p.id] = clamp(Math.round((p.momentum || 0) * 0.6 * Math.exp(-days / 45)), -10, 10);
+    }
+    const cm = carry ? carry[p.id] : 0;                              // momentum carregado (torneio + entre-torneios)
+    const bias = offFieldBias(p, opp);
+    const mentAnchor = clamp(cm + Math.round(bias * 0.5), -10, 10);
+    return { p, k: 0, d: 0, a: 0,
+      tech: clamp(cm + rnd(-2, 2), -10, 10),
+      mental: clamp(mentAnchor + rnd(-2, 2), -10, 10),
+      _techBase: cm, _mentBase: mentAnchor, _qual: qual,
+      _impact: 0, _rk: 0, _rd: 0 };
+  });
+}
+/* Trajetória "crescente": alta persistência (varia devagar), âncora no momentum carregado,
+   e o delta do round por cima. Quedas abaixo da âncora são amortecidas pela qualidade. */
+function nextPerf(cur, base, delta, qual) {
+  let next = base + (cur - base) * 0.90 + delta;
+  if (next < base) next = base + (next - base) * (1 - qual * 0.45);  // bom jogador sofre menos no fundo do poço
+  return clamp(Math.round(next), -10, 10);
+}
 export function beginMatch() {
   M.phase = 'live';
-  M.round = 0; M.score = { us: 0, them: 0 }; M.history = []; M.momentum = 0;
-  M.finished = false; M.usEco = 800; M.themEco = 800; M.talksLeft = 2; M.halfTalk = false; M.lastTalk = '';
+  M.round = 0; M.score = { us: 0, them: 0 }; M.history = []; M.momentum = 0; M.ot = null;
+  M.finished = false; M.usEco = 800; M.themEco = 800; M.talkLeft = 1; M.pepLeft = 1; M.talkOpen = false; M.halfTalk = false; M.lastTalk = '';
   M.tacticFit = +(0.4 + Math.random() * 1.2).toFixed(2);
-  M.usP = initMatchPlayers(userTeam());
-  M.themP = initMatchPlayers(M.opp);
+  M.usP = initMatchPlayers(userTeam(), M.opp);
+  M.themP = initMatchPlayers(M.opp, userTeam());
   _notify();
   M.timer = null;
   playLoop();
@@ -1308,32 +1989,40 @@ function roundWinProb() {
   us += clamp(M.momentum * 0.07, -6, 6); them -= clamp(M.momentum * 0.045, -4, 4);
   us += (M.usEco > 3500 ? 2 : M.usEco < 1200 ? -3 : 0);
   them += (M.themEco > 3500 ? 2 : M.themEco < 1200 ? -3 : 0);
-  us += teamPerf(M.usP) * 0.10; them += teamPerf(M.themP) * 0.10;
+  us += teamPerf(M.usP) * 0.30; them += teamPerf(M.themP) * 0.30;
   const noise = (Math.random() + Math.random() + Math.random() - 1.5) * 5.2;
   const diff = us - them + noise;
   let p = 1 / (1 + Math.pow(10, -diff / 22));
-  return clamp(p, 0.15, 0.85);
+  return clamp(p, 0.38, 0.62);   // round é coinflip: limita o domínio por round p/ permitir zebra ao longo do mapa
 }
 function wpick(items, weightFn) { let tot = 0; const ws = items.map(it => { const w = Math.max(0.05, weightFn(it)); tot += w; return w; }); let r = Math.random() * tot; for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; } return items[items.length - 1]; }
+function driftRow(x, m, momSign) {
+  const p = x.p;
+  const impact = x._impact || 0;                          // (kills - mortes) do round anterior — o grosso vem daqui
+  let dt = impact * 0.9 + rnd(-1, 1);
+  let dm = impact * 0.7 + Math.round(m * 0.012) * momSign + rnd(-1, 1);
+  if (p.tr.includes('inconsistente')) dt += rnd(-2, 2);
+  if (p.tr.includes('cons')) dt = Math.round(dt * 0.6);
+  if (p.tr.includes('pavioCurto') && m * momSign < -25) dm -= 2;
+  if (p.tr.includes('sangueFrio') || p.tr.includes('clutchMinister')) dm = Math.max(dm, -1);
+  x.tech = nextPerf(x.tech, x._techBase, dt, x._qual);
+  x.mental = nextPerf(x.mental, x._mentBase, dm, x._qual);
+}
 function driftPerf() {
-  const m = M.momentum, rev = 0.82;
-  M.usP.forEach(x => { const p = x.p; let dt = rnd(-4, 4), dm = rnd(-4, 4) + Math.round(m * 0.012);
-    if (p.tr.includes('inconsistente')) dt += rnd(-5, 5);
-    if (p.tr.includes('pavioCurto') && m < -25) dm -= 3;
-    if (p.tr.includes('sangueFrio') || p.tr.includes('clutchMinister')) dm = Math.max(dm, -2);
-    if (p.tr.includes('cons')) dt = Math.round(dt * 0.6);
-    x.tech = clamp(Math.round(x.tech * rev) + dt, -30, 30); x.mental = clamp(Math.round(x.mental * rev) + dm, -30, 30); });
-  M.themP.forEach(x => { const p = x.p; let dt = rnd(-4, 4), dm = rnd(-4, 4) - Math.round(m * 0.012); if (p.tr.includes('inconsistente')) dt += rnd(-5, 5); x.tech = clamp(Math.round(x.tech * rev) + dt, -30, 30); x.mental = clamp(Math.round(x.mental * rev) + dm, -30, 30); });
+  const m = M.momentum;
+  M.usP.forEach(x => driftRow(x, m, 1));
+  M.themP.forEach(x => driftRow(x, m, -1));
 }
 function awardRound(winnerArr, loserArr) {
-  [...winnerArr, ...loserArr].forEach(x => x._rk = 0);
+  [...winnerArr, ...loserArr].forEach(x => { x._rk = 0; x._rd = 0; });
   const loserDeaths = rnd(3, 5);
   const winnerDeaths = rnd(0, Math.min(4, loserDeaths - 1));
   const winnerKills = loserDeaths, loserKills = winnerDeaths;
-  for (let i = 0; i < winnerKills; i++) { const x = wpick(winnerArr, it => it.p.attrs.aim + it.tech * 1.2); x.k++; x._rk++; if (Math.random() < 0.3) { const mates = winnerArr.filter(y => y !== x); if (mates.length) { wpick(mates, it => it.p.attrs.util + 10).a++; } } }
-  for (let i = 0; i < loserKills; i++) { const x = wpick(loserArr, it => it.p.attrs.aim + it.tech * 1.2); x.k++; x._rk++; }
-  for (let i = 0; i < loserDeaths; i++) { const x = wpick(loserArr, it => 120 - it.p.attrs.mov - it.mental); x.d++; }
-  for (let i = 0; i < winnerDeaths; i++) { const x = wpick(winnerArr, it => 120 - it.p.attrs.mov - it.mental); x.d++; }
+  for (let i = 0; i < winnerKills; i++) { const x = wpick(winnerArr, it => it.p.attrs.aim + it.tech * 3.5); x.k++; x._rk++; if (Math.random() < 0.3) { const mates = winnerArr.filter(y => y !== x); if (mates.length) { wpick(mates, it => it.p.attrs.util + 10).a++; } } }
+  for (let i = 0; i < loserKills; i++) { const x = wpick(loserArr, it => it.p.attrs.aim + it.tech * 3.5); x.k++; x._rk++; }
+  for (let i = 0; i < loserDeaths; i++) { const x = wpick(loserArr, it => 120 - it.p.attrs.mov - it.mental * 3); x.d++; x._rd++; }
+  for (let i = 0; i < winnerDeaths; i++) { const x = wpick(winnerArr, it => 120 - it.p.attrs.mov - it.mental * 3); x.d++; x._rd++; }
+  [...winnerArr, ...loserArr].forEach(x => { x._impact = (x._rk || 0) - (x._rd || 0); });
   const wTop = winnerArr.slice().sort((a, b) => b._rk - a._rk)[0];
   const lTop = loserArr.slice().sort((a, b) => b._rk - a._rk)[0];
   return { winnerKills, loserKills, winnerDeaths, wTop, lTop, survivors: 5 - winnerDeaths };
@@ -1393,10 +2082,38 @@ function playRound() {
   }
   M.history.unshift({ r: M.round, cls, note, score: `${M.score.us}-${M.score.them}` });
   const total = M.score.us + M.score.them;
-  if ((M.score.us >= 13 || M.score.them >= 13) && Math.abs(M.score.us - M.score.them) >= 1) { endMatch(M.score.us > M.score.them); return; }
+  if (M.ot) { resolveOvertimeRound(win); return; }
+  if (M.score.us === 12 && M.score.them === 12) { enterOvertime(); return; }   // 12-12 → prorrogação
+  if (M.score.us >= 13 || M.score.them >= 13) { endMatch(M.score.us > M.score.them); return; }
   if (total === 12) { M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 800; M.themEco = 800;
     M.history.unshift({ r: '½', cls: '', note: `Troca de lado — agora você joga ${M.side}. Pausado para ajustes.`, score: `${M.score.us}-${M.score.them}` });
-    M.paused = true; M.halfTalk = true; M.talksLeft = 2; M.lastTalk = ''; clearTimeout(M.timer); }
+    M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer); }
+}
+/* Prorrogação MR2: cada período = melhor de 4 (2 de um lado, 2 do outro); vence quem fizer 3.
+   Empate 2-2 dispara novo período até alguém fechar 3 (3-0 encerra antes do 4º round). */
+function otBreak(note) {
+  M.history.unshift({ r: 'OT', cls: '', note, score: `${M.score.us}-${M.score.them}` });
+  M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer);
+}
+function enterOvertime() {
+  M.ot = { us: 0, them: 0, period: 1 };
+  M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
+  otBreak(`12-12! Vai para a PRORROGAÇÃO — você começa ${M.side}. Vence o período quem fizer 3 na melhor de 4; 2-2 joga outra.`);
+}
+function resolveOvertimeRound(win) {
+  const ot = M.ot;
+  if (win) ot.us++; else ot.them++;
+  if (ot.us === 3) { endMatch(true); return; }
+  if (ot.them === 3) { endMatch(false); return; }
+  const played = ot.us + ot.them;
+  if (played === 4) {                                   // 2-2 → novo período
+    ot.period++; ot.us = 0; ot.them = 0;
+    M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
+    otBreak(`Empate 2-2! Prorrogação ${ot.period} — lado trocado, você joga ${M.side}.`);
+  } else if (played === 2) {                            // metade do período: troca 2 CT / 2 TR
+    M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
+    M.history.unshift({ r: 'OT', cls: '', note: `Troca de lado na prorrogação — agora ${M.side}.`, score: `${M.score.us}-${M.score.them}` });
+  }
 }
 function endMatch(won) {
   M.finished = true; clearTimeout(M.timer);
@@ -1405,7 +2122,13 @@ function endMatch(won) {
   if (won) s.usMaps++; else s.themMaps++;
   userTeam().roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25));
   if (G.activeTournament) { const t = G.activeTournament.userKDA || (G.activeTournament.userKDA = {});
-    M.usP.forEach(x => { const e = t[x.p.id] || (t[x.p.id] = { k: 0, d: 0, maps: 0 }); e.k += x.k; e.d += x.d; e.maps++; }); }
+    M.usP.forEach(x => { const e = t[x.p.id] || (t[x.p.id] = { k: 0, d: 0, maps: 0 }); e.k += x.k; e.d += x.d; e.maps++; });
+    // carrega o momentum do jogador pro próximo mapa/jogo do torneio (sticky, com reversão)
+    const pm = G.activeTournament.playerMom || (G.activeTournament.playerMom = {});
+    [...M.usP, ...M.themP].forEach(x => { const prev = pm[x.p.id] || 0;
+      const next = clamp(Math.round(prev * 0.7 + ((x.tech + x.mental) / 2) * 0.3), -10, 10);
+      pm[x.p.id] = next;
+      x.p.momentum = next; x.p.momentumDay = G.date.getTime(); }); }   // persiste p/ carregar entre torneios
   _notify();
 }
 export function startNextMap() {
@@ -1413,22 +2136,23 @@ export function startNextMap() {
   const avail = MAPS.filter(m => !played.includes(m));
   M.map = pick(avail.length ? avail : MAPS);
   M.score = { us: 0, them: 0 }; M.round = 0; M.history = []; M.momentum = 0; M.side = Math.random() < .5 ? 'CT' : 'T';
-  M.timeoutsLeft = 4; M.finished = false; M.paused = false; M.usEco = 800; M.themEco = 800;
+  M.timeoutsLeft = 4; M.pepLeft = 1; M.finished = false; M.paused = false; M.usEco = 800; M.themEco = 800;
   beginMatch();
 }
-function perfLabel(x) { const s = x.tech + x.mental; return s >= 14 ? ['Acima', '#46d178'] : s <= -14 ? ['Abaixo', '#f3564e'] : ['Dentro', '#c9d1d9']; }
+function perfLabel(x) { const s = x.tech + x.mental; return s >= 9 ? ['Acima', '#46d178'] : s <= -9 ? ['Abaixo', '#f3564e'] : ['Dentro', '#c9d1d9']; }
 export { perfLabel };
 export function talkToPlayer(pid, dim) {
-  if (M.talksLeft <= 0) { toast('Sem mais conversas neste intervalo. Peça outro timeout.'); return; }
+  if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return; }
+  if (M.talkLeft <= 0) { toast('Você já conversou com um jogador neste mapa.'); return; }
   const x = M.usP.find(y => y.p.id == pid); if (!x) return;
-  M.talksLeft--;
+  M.talkLeft--;
   const u = userTeam(); const psi = u.infra.psico; const p = x.p;
-  let amt = rnd(6, 12) + (dim === 'mental' ? psi * 3 : Math.round(u.coach.tactic * 0.06));
+  let amt = rnd(2, 4) + (dim === 'mental' ? psi : Math.round(u.coach.tactic * 0.02));
   const roll = Math.random();
-  if (p.tr.includes('pavioCurto') && roll < 0.32) { amt = -rnd(4, 9); M.lastTalk = `⚠️ ${p.n} não curtiu a cobrança e fechou a cara (${amt}).`; }
-  else if (roll < 0.22) { amt = rnd(-1, 2); M.lastTalk = `${p.n} ouviu, mas pouca coisa mudou (${amt >= 0 ? '+' : ''}${amt}).`; }
+  if (p.tr.includes('pavioCurto') && roll < 0.32) { amt = -rnd(1, 3); M.lastTalk = `⚠️ ${p.n} não curtiu a cobrança e fechou a cara (${amt}).`; }
+  else if (roll < 0.22) { amt = rnd(-1, 1); M.lastTalk = `${p.n} ouviu, mas pouca coisa mudou (${amt >= 0 ? '+' : ''}${amt}).`; }
   else M.lastTalk = `${p.n} ${dim === 'mental' ? 'recuperou a confiança 💪' : 'ajustou a leitura 🎯'} (+${amt}).`;
-  if (dim === 'mental') x.mental = clamp(x.mental + amt, -30, 30); else x.tech = clamp(x.tech + amt, -30, 30);
+  if (dim === 'mental') x.mental = clamp(x.mental + amt, -10, 10); else x.tech = clamp(x.tech + amt, -10, 10);
   _notify();
 }
 /* match live controls */
@@ -1436,9 +2160,38 @@ export function setMatchSetup(partial) { Object.assign(M, partial); _notify(); }
 export function startMatchMap() { if (M.vetoByIGL) M.map = chooseMapByIGL(); beginMatch(); }
 export function leaveMatchSetup() { M = null; _notify(); }
 export function setSpeed(v) { M.speed = v; _notify(); }
-export function togglePause() { M.paused = !M.paused; if (!M.paused) { M.halfTalk = false; playLoop(); } _notify(); }
-export function callTimeout() { if (M.timeoutsLeft > 0) { M.timeoutsLeft--; M.momentum = clamp(M.momentum + rnd(-1, 9)); M.tacticFit = clamp(M.tacticFit + (Math.random() * 0.4 - 0.12), 0.3, 1.7); M.paused = true; M.talksLeft = 2; M.halfTalk = false; M.lastTalk = ''; clearTimeout(M.timer); _notify(); } }
-export function pepTalk() { const landed = Math.random() > 0.2; const mo = landed ? (userTeam().infra.psico > 0 ? rnd(6, 14) : rnd(2, 8)) : 0; M.momentum = clamp(M.momentum + mo); if (landed) M.usP.forEach(x => x.mental = clamp(x.mental + rnd(1, 5), -30, 30)); _notify(); return landed; }
+export function togglePause() { M.paused = !M.paused; M.talkOpen = false; if (!M.paused) { M.halfTalk = false; playLoop(); } _notify(); }   // pause tático não abre janela de conversa
+export function callTimeout() {
+  if (M.timeoutsLeft <= 0) return;
+  M.timeoutsLeft--;
+  M.momentum = Math.round(M.momentum * 0.85);                  // atenua levemente o momentum p/ os dois lados (mais perto de zero)
+  M.tacticFit = clamp(M.tacticFit + (Math.random() * 0.4 - 0.12), 0.3, 1.7);
+  M.paused = true; M.talkOpen = true; M.halfTalk = false; M.lastTalk = ''; clearTimeout(M.timer); _notify();
+}
+export function pepTalk() {
+  if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return null; }
+  if (M.pepLeft <= 0) { toast('Você já fez o pep talk neste mapa.'); return null; }
+  M.pepLeft--;
+  const u = userTeam();
+  // receptividade do time a esse tipo de motivação (coach motivador + moral + psicólogo), com ruído
+  const recept = clamp((u.coach.motivation - 40) / 60 * 0.5 + (u.morale - 50) / 50 * 0.3 + (u.infra.psico > 0 ? 0.2 : 0) + (Math.random() * 0.3 - 0.15), 0, 1);
+  // distribuição enviesada pela receptividade, mas sempre imprevisível: pode ser grande p/ cima/baixo, pequeno, ou nada
+  const w = { bigUp: 2 + recept * 4, smallUp: 3 + recept * 2, none: 3, smallDown: 3 + (1 - recept) * 2, bigDown: 2 + (1 - recept) * 4 };
+  const tot = w.bigUp + w.smallUp + w.none + w.smallDown + w.bigDown; let r = Math.random() * tot;
+  const o = (r -= w.bigUp) < 0 ? 'bigUp' : (r -= w.smallUp) < 0 ? 'smallUp' : (r -= w.none) < 0 ? 'none' : (r -= w.smallDown) < 0 ? 'smallDown' : 'bigDown';
+  const eff = {
+    bigUp:    { m: () => rnd(4, 7),   mo: rnd(8, 16),  txt: '🔥 O discurso pegou fogo — o time se levantou!' },
+    smallUp:  { m: () => rnd(1, 3),   mo: rnd(2, 6),   txt: '👍 Deu uma animada leve no time.' },
+    none:     { m: () => 0,           mo: 0,           txt: '😐 O discurso caiu no vazio — sem efeito.' },
+    smallDown:{ m: () => -rnd(1, 3),  mo: -rnd(2, 6),  txt: '😕 Não soou bem; o time ficou meio abalado.' },
+    bigDown:  { m: () => -rnd(4, 7),  mo: -rnd(8, 16), txt: '😬 Saiu pela culatra — o time travou!' },
+  }[o];
+  M.momentum = clamp(M.momentum + eff.mo, -100, 100);
+  M.usP.forEach(x => x.mental = clamp(x.mental + eff.m(), -10, 10));
+  M.lastTalk = eff.txt;
+  _notify();
+  return o;
+}
 export function setLiveTactic(t) { M.tactic = t; _notify(); }
 export function setLiveAgg(v) { M.aggression = v; _notify(); }
 export function seriesNeed() { return Math.floor(M.series.bo / 2) + 1; }
@@ -1501,6 +2254,9 @@ export function submitContract(playerId, fromTeamId, negId, terms) {
   pushNews('serio', 'Mercado', `Proposta de contrato enviada a ${player.n}.`, `Salário ${fmtMoney(terms.salary)}/mês · ${terms.years} anos. Aguardando a decisão do jogador (1–2 dias).`);
   closeModal(); saveLocal(); render();
 }
+/* há uma negociação aguardando a SUA resposta? (libera p/ contrato, contraproposta de clube ou de jogador) */
+function userNegPending() { return (G.negotiations || []).some(n => ['clubAccepted', 'clubCountered', 'playerCountered'].includes(n.stage)); }
+export { userNegPending };
 function resolveNegotiations() {
   if (!G.negotiations) G.negotiations = [];
   G.negotiations.forEach(neg => {
@@ -1532,23 +2288,72 @@ export function acceptClubCounter(negId) {
   pushNews('bom', 'Mercado', `Você aceitou a contraproposta de ${fmtMoney(neg.counterFee)} por ${neg.playerName}.`, `Agora proponha o contrato ao jogador.`);
   saveLocal(); render();
 }
+function teamAvgOv(t) { const f = startingFive(t); return f.length ? f.reduce((a, p) => a + p.ov, 0) / f.length : 60; }
+/* Avalia o PACOTE de contrato pela ótica do jogador. Preferências NÃO são aleatórias:
+   derivam de idade/potencial/ego; e há puxões situacionais (time comprador briga por título,
+   química no time atual segura, qualidade dos futuros companheiros atrai). */
+function evaluateContract(player, terms, u, fromTeam) {
+  const expected = Math.max(8000, Math.round(player.value * 0.013));
+  const young = player.age <= 23 && (player.potential || 0) > player.ov + 4;
+  const vet = player.age >= 29;
+  // pesos por dimensão (determinísticos pelo perfil)
+  const w = { sal: 1.0, yrs: 0.5, prize: 0.45 };
+  if (young) { w.yrs += 0.6; w.prize += 0.35; w.sal -= 0.15; }   // jovem: segurança + projeto
+  if (vet) { w.sal += 0.4; w.prize += 0.3; w.yrs -= 0.3; }        // veterano: dinheiro agora
+  if ((player.ego || 50) > 68) w.sal += 0.35;                     // ego alto: salário/status
+  // quão bem a oferta atende cada dimensão (1.0 = par)
+  const salScore = (terms.salary || 0) / expected;
+  const yrsScore = clamp((terms.years || 2) / 2.5, 0.3, 1.6);
+  const prizeScore = (terms.prize || 0) / 12;
+  const wsum = w.sal + w.yrs + w.prize;
+  const offer = (w.sal * salScore + w.yrs * yrsScore + w.prize * prizeScore) / wsum;
+  // modificadores situacionais
+  let situ = u.rank <= 4 ? 0.18 : u.rank <= 10 ? 0.08 : u.rank > 20 ? -0.10 : 0;   // comprador briga por título?
+  situ += clamp((teamAvgOv(u) - 80) * 0.012, -0.12, 0.18);                          // futuros companheiros fortes atraem
+  let note = '';
+  if (fromTeam) {
+    const chem = computeChemistry(fromTeam);
+    situ -= clamp((chem - 55) * 0.005, 0, 0.22);                                    // química alta no time atual segura
+    situ += clamp((fromTeam.rank - u.rank) * 0.010, -0.18, 0.18);                   // sair p/ time melhor atrai; pior, repele
+    if (chem >= 70) note = `Ele está entrosado no ${fromTeam.name}. `;
+    else if (fromTeam.rank < u.rank) note = `Ele já está num time mais forte (${fromTeam.name}). `;
+  }
+  if (young && u.rank <= 6) situ += 0.08;                                           // jovem ama projeto vencedor
+  const score = offer + situ;
+  // o que ele mais quer = dimensão de maior peso onde está mais aquém
+  const gaps = [
+    { field: 'salary', w: w.sal, score: salScore, value: Math.round(expected * 1.18 / 1000) * 1000, label: `salário de ${fmtMoney(Math.round(expected * 1.18 / 1000) * 1000)}/mês` },
+    { field: 'prize', w: w.prize, score: prizeScore, value: Math.min(35, (terms.prize || 0) + 7), label: `${Math.min(35, (terms.prize || 0) + 7)}% de premiação` },
+    { field: 'years', w: w.yrs, score: yrsScore, value: Math.min(4, (terms.years || 2) + 1), label: `contrato de ${Math.min(4, (terms.years || 2) + 1)} anos` },
+  ];
+  const want = gaps.filter(g => g.score < 1.05).sort((a, b) => (b.w * (1.1 - b.score)) - (a.w * (1.1 - a.score)))[0] || gaps[0];
+  const perfil = young ? 'jovem em ascensão' : vet ? 'veterano' : 'no auge';
+  return { score, want, expected, reason: `${note}Como ${perfil}${u.rank <= 6 ? ' e seu time briga por título' : ''}, ele valoriza ${want.field === 'salary' ? 'salário' : want.field === 'prize' ? 'premiação' : 'estabilidade'}.` };
+}
 function playerDecision(neg) {
   const player = findPlayerById(neg.playerId); const u = userTeam();
   if (!player) { neg.stage = 'failed'; return; }
-  const expected = Math.round(player.value * 0.013);
-  const theirRank = neg.fromTeamId != null ? (findTeamById(neg.fromTeamId)?.rank || 30) : 30;
-  const ambition = u.rank < theirRank ? 0.95 : u.rank > theirRank + 5 ? 1.35 : 1.12;
-  const sal = neg.terms.salary;
-  if (sal >= expected * 1.6 || sal >= expected * ambition) { neg.stage = 'ready'; completeTransfer(neg); }
-  else if (sal >= expected * 0.85) { neg.wantSalary = Math.round(expected * ambition / 1000) * 1000; neg.stage = 'playerCountered';
-    pushNews('serio', 'Mercado', `${player.n} pediu mais: ${fmtMoney(neg.wantSalary)}/mês.`, `O jogador topa vir, mas quer ${fmtMoney(neg.wantSalary)}/mês${u.rank > theirRank ? ' (seu time tem ranking abaixo do atual dele, então cobra prêmio)' : ''}. Aceite ou desista em Negociações.`); }
-  else { neg.stage = 'failed';
-    if (neg.fromTeamId != null && neg.acceptedFee) pushNews('ruim', 'Mercado', `${player.n} recusou o contrato. Negócio cancelado.`, `O salário (${fmtMoney(sal)}) ficou abaixo do que ${player.n} aceita (~${fmtMoney(expected)}). A liberação do clube se perdeu.`);
-    else pushNews('ruim', 'Mercado', `${player.n} recusou sua proposta.`, `Ofereça um salário mais próximo de ${fmtMoney(expected)}/mês (ou acima, para convencer).`); }
+  const fromTeam = neg.fromTeamId != null ? findTeamById(neg.fromTeamId) : null;
+  const ev = evaluateContract(player, neg.terms || {}, u, fromTeam);
+  if (ev.score >= 1.0) { neg.stage = 'ready'; completeTransfer(neg); }
+  else if (ev.score >= 0.82) {
+    neg.counterField = ev.want.field; neg.counterValue = ev.want.value;
+    neg.wantSalary = ev.want.field === 'salary' ? ev.want.value : (neg.terms.salary || ev.expected);
+    neg.stage = 'playerCountered';
+    pushNews('serio', 'Mercado', `${player.n} topa, mas quer ${ev.want.label}.`, `${ev.reason} Aceite a exigência ou desista em Negociações.`);
+  } else {
+    neg.stage = 'failed';
+    const base = `${ev.reason} A proposta não foi convincente.`;
+    if (neg.fromTeamId != null && neg.acceptedFee) pushNews('ruim', 'Mercado', `${player.n} recusou o contrato. Negócio cancelado.`, `${base} A liberação do clube se perdeu.`);
+    else pushNews('ruim', 'Mercado', `${player.n} recusou sua proposta.`, `${base} Melhore o pacote (salário, premiação ou duração — conforme o perfil dele).`);
+  }
 }
 export function acceptPlayerCounter(negId) {
   const neg = G.negotiations.find(n => n.id == negId); if (!neg) return;
-  neg.terms.salary = neg.wantSalary; neg.stage = 'ready'; completeTransfer(neg); saveLocal(); render();
+  if (neg.counterField === 'prize') neg.terms.prize = neg.counterValue;
+  else if (neg.counterField === 'years') neg.terms.years = neg.counterValue;
+  else neg.terms.salary = neg.counterValue || neg.wantSalary;
+  neg.stage = 'ready'; completeTransfer(neg); saveLocal(); render();
 }
 function completeTransfer(neg) {
   const u = userTeam(); const player = findPlayerById(neg.playerId);
@@ -1558,7 +2363,7 @@ function completeTransfer(neg) {
   if (u.roster.length >= 7) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Elenco cheio — não foi possível registrar ${player.n}.`); return; }
   u.budget -= fee;
   const src = neg.fromTeamId != null ? findTeamById(neg.fromTeamId) : null;
-  if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; }
+  if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; player.exTeamId = src.id; }
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
   player.salary = neg.terms.salary; player.contract = neg.terms.years; player.prizeShare = neg.terms.prize; player.profitShare = neg.terms.profit; player.buyout = neg.terms.buyout;
   player.frustration = 0; player.wantsOut = false; player.demandPending = null; player.benched = u.roster.filter(p => !p.benched).length >= 5;
@@ -1610,6 +2415,139 @@ function replenishAITeams() {
   G.world.forEach(t => { if (!t.isUser && t.roster.length < 5) replenishTeam(t); });
   if (G.freeAgents.length < 6) G.freeAgents = G.freeAgents.concat(makeFreeAgents(G.era, 8));
 }
+
+/* ---------------- MERCADO DA IA (janela) ---------------- */
+function aiTransferFee(p) { return Math.round(p.value * (1.0 + Math.random() * 0.45)); }   // 1.0–1.45× o valor (mercado mais caro)
+function bestAiBuyer(player, fromTeam) {
+  return G.world.filter(t => !t.isUser && t !== fromTeam && t.roster.length < 7 && t.budget >= player.value * 0.9)
+    .sort((a, b) => b.budget - a.budget)[0] || null;
+}
+function aiTransfer(player, fromTeam, toTeam) {
+  const fee = aiTransferFee(player);
+  fromTeam.roster = fromTeam.roster.filter(p => p.id !== player.id); fromTeam.budget += fee;
+  toTeam.budget -= fee; player.exTeamId = fromTeam.id;
+  player.frustration = 0; player.wantsOut = false; player.demandPending = null;
+  player.benched = toTeam.roster.filter(p => !p.benched).length >= 5;
+  toTeam.roster.push(player);
+  G.transferLog.unshift({ out: player.n, from: fromTeam.name, to: toTeam.name, price: fee, date: fmtDate(G.date), ai: true });
+  if (player.ov >= 78) pushNews('serio', 'Mercado', `🔁 ${player.n} (OV ${player.ov}) saiu do ${fromTeam.name} para o ${toTeam.name} por ${fmtMoney(fee)}.`);
+  if (fromTeam.roster.length < 5) replenishTeam(fromTeam);
+  computeChemistry(fromTeam); computeChemistry(toTeam);
+}
+function promoteYouthAI(team) {
+  const five = startingFive(team);
+  const vet = five.filter(p => p.age >= (p.declineAge || 32)).sort((a, b) => a.ov - b.ov)[0];
+  const prospect = team.roster.filter(p => p.benched && p.age <= 22 && (p.potential || 0) > p.ov + 4).sort((a, b) => (b.potential || 0) - (a.potential || 0))[0];
+  if (!vet || !prospect) return;
+  vet.benched = true; prospect.benched = false; computeChemistry(team);
+  if (prospect.ov >= 72 || (team.rank || 30) <= 16) pushNews('serio', 'Base', `🌱 ${team.name} promoveu a jovem promessa ${prospect.n} (${prospect.age}a) ao time titular.`);
+}
+/* roda 1×/mês durante a janela: resolve vontades de saída e faz upgrades proativos */
+function aiMarketTick() {
+  if (!isWindowOpen()) return;
+  const ais = () => G.world.filter(t => !t.isUser);
+  let moves = 0; const MAX = 8;
+  // (1) vontades: segura renovando OU vende p/ outro time da IA
+  ais().forEach(team => {
+    team.roster.slice().forEach(p => {
+      if (moves >= MAX) return;
+      if (!p.wantsOut && !(p.demandPending && Math.random() < 0.4)) return;
+      const canRenew = team.budget > p.salary * 12;
+      if (canRenew && Math.random() < 0.5) {
+        p.salary = Math.round(p.salary * 1.2); p.contract = Math.max(p.contract || 1, 2);
+        p.frustration = clamp((p.frustration || 0) - 55, 0, 100); p.wantsOut = false; p.demandPending = null;
+      } else if (team.roster.length > 5) {
+        const buyer = bestAiBuyer(p, team);
+        if (buyer) { aiTransfer(p, team, buyer); moves++; }
+      }
+    });
+  });
+  // (2) upgrades proativos: troca o pior titular por um agente livre melhor, ou promove jovem
+  ais().forEach(team => {
+    if (moves >= MAX || team.roster.length < 5) return;
+    const chance = clamp(0.15 + team.budget / 3000000, 0.15, 0.6);
+    if (Math.random() > chance) return;
+    const weakest = startingFive(team).slice().sort((a, b) => a.ov - b.ov)[0]; if (!weakest) return;
+    const target = G.freeAgents.filter(fp => fp.ov >= weakest.ov + 2 && valueOf(fp) <= team.budget * 0.6).sort((a, b) => b.ov - a.ov)[0];
+    if (!target) { promoteYouthAI(team); return; }
+    G.freeAgents = G.freeAgents.filter(p => p !== target);
+    team.budget -= Math.round(valueOf(target) * 0.9);
+    target.benched = false; target.frustration = 0; target.wantsOut = false; target.demandPending = null;
+    team.roster.push(target); weakest.benched = true;
+    if (team.roster.length > 7) {                          // mantém elenco enxuto
+      const cut = team.roster.filter(p => p.benched).sort((a, b) => a.ov - b.ov)[0] || weakest;
+      team.roster = team.roster.filter(p => p.id !== cut.id); cut.benched = false; G.freeAgents.push(cut);
+    }
+    computeChemistry(team);
+    G.transferLog.unshift({ in: target.n, to: team.name, from: 'Agente livre', price: Math.round(valueOf(target) * 0.9), date: fmtDate(G.date), ai: true });
+    if (target.ov >= 80) pushNews('serio', 'Mercado', `✍️ ${team.name} reforçou com ${target.n} (OV ${target.ov}).`);
+    moves++;
+  });
+  // (3) clubes ricos roubam um titular melhor de um time mais fraco (fluxo realista de estrelas)
+  ais().sort((a, b) => b.budget - a.budget).slice(0, 6).forEach(team => {
+    if (moves >= MAX || team.roster.length >= 7 || Math.random() > 0.5) return;
+    const weakest = startingFive(team).slice().sort((a, b) => a.ov - b.ov)[0]; if (!weakest) return;
+    let best = null, seller = null;
+    ais().forEach(s => {
+      if (s === team || s.roster.length <= 5 || (s.rank || 30) <= (team.rank || 30)) return;
+      startingFive(s).forEach(cand => {
+        if (cand.ov >= weakest.ov + 3 && cand.value <= team.budget * 0.55 && (!best || cand.ov > best.ov)) { best = cand; seller = s; }
+      });
+    });
+    if (!best || !seller) return;
+    aiTransfer(best, seller, team);
+    best.benched = false; weakest.benched = true;                     // entra titular no lugar do pior
+    if (team.roster.length > 7) { const cut = team.roster.filter(p => p.benched).sort((a, b) => a.ov - b.ov)[0]; if (cut) { team.roster = team.roster.filter(p => p.id !== cut.id); cut.benched = false; G.freeAgents.push(cut); } }
+    computeChemistry(team);
+    moves++;
+  });
+  if (G.transferLog.length > 200) G.transferLog = G.transferLog.slice(0, 200);
+}
+/* a IA faz proposta por um jogador SEU quando faz sentido (org rica + upgrade + cabe no caixa).
+   Prioriza quem pediu pra sair. Não é obrigatório; baixa frequência; 1 proposta por vez. */
+function aiBidForUserPlayers() {
+  if (!isWindowOpen() || G.pendingOffer) return;
+  const u = userTeam();
+  if (!u.roster.length) return;                                      // precisa ter alguém pra mirar
+  const sellables = u.roster.filter(p => !p.benched || p.wantsOut);
+  if (!sellables.length) return;
+  const rich = G.world.filter(t => !t.isUser && t.roster.length < 7).sort((a, b) => b.budget - a.budget).slice(0, 4);
+  for (const team of rich) {
+    if (Math.random() > 0.22) continue;
+    const weakest = startingFive(team).slice().sort((a, b) => a.ov - b.ov)[0]; if (!weakest) continue;
+    const target = sellables
+      .filter(p => p.ov >= weakest.ov + 2 && p.value <= team.budget * 0.6)
+      .sort((a, b) => (b.wantsOut ? 1 : 0) - (a.wantsOut ? 1 : 0) || b.ov - a.ov)[0];
+    if (!target) continue;
+    const fee = Math.round(target.value * (1.0 + Math.random() * 0.5));
+    G.pendingOffer = { playerId: target.id, playerName: target.n, ov: target.ov, fromTeamId: team.id, fromTeamName: team.name,
+      fee, salary: Math.round(target.salary * (1.1 + Math.random() * 0.3)), years: rnd(2, 3), wantsOut: !!target.wantsOut };
+    pushNews('serio', 'Mercado', `💰 ${team.name} ofereceu ${fmtMoney(fee)} por ${target.n}${target.wantsOut ? ' (que pediu pra sair)' : ''}. Decida em Início.`);
+    return;
+  }
+}
+export function respondOffer(accept) {
+  const o = G.pendingOffer; if (!o) return;
+  G.pendingOffer = null;
+  const u = userTeam(); const p = u.roster.find(x => x.id === o.playerId); const buyer = findTeamById(o.fromTeamId);
+  if (!p || !buyer) { saveLocal(); render(); return; }
+  if (accept) {
+    u.roster = u.roster.filter(x => x.id !== p.id); u.budget += o.fee;
+    p.exTeamId = u.id; p.salary = o.salary; p.contract = o.years; p.frustration = 0; p.wantsOut = false; p.demandPending = null;
+    p.benched = buyer.roster.filter(x => !x.benched).length >= 5;
+    buyer.budget -= o.fee; buyer.roster.push(p);
+    computeChemistry(u); computeChemistry(buyer);
+    G.transferLog.unshift({ out: p.n, from: u.name, to: buyer.name, price: o.fee, date: fmtDate(G.date) });
+    u.morale = clamp(u.morale - 2);
+    pushNews('serio', 'Mercado', `✍️ ${p.n} foi vendido ao ${buyer.name} por ${fmtMoney(o.fee)}. Caixa reforçado em ${fmtMoney(o.fee)}.`);
+    if (u.roster.length < 5) pushNews('ruim', 'Elenco', `⚠️ ${u.name} ficou com ${u.roster.length} jogador(es). Contrate reforços na janela — entrar em eventos curto de elenco é arriscado.`);
+  } else {
+    pushNews('bom', 'Mercado', `${u.name} recusou a proposta do ${o.fromTeamName} por ${o.playerName}.`);
+    if (o.wantsOut) { p.frustration = clamp((p.frustration || 0) + 18, 0, 100); p.morale = clamp((p.morale || 60) - 6);
+      pushNews('ruim', 'Vestiário', `${p.n} não gostou de ter a saída barrada — a insatisfação aumentou.`); }
+  }
+  saveLocal(); render();
+}
 export function sellQuote(player) {
   const buyers = G.world.filter(t => !t.isUser && t.budget > player.value * 0.8).sort((a, b) => b.budget - a.budget);
   const buyer = buyers[0];
@@ -1621,7 +2559,7 @@ export function doSell(playerId, offer, buyerId) {
   if (!isWindowOpen()) { toast('Venda só na janela (jan/jun/jul).'); return; }
   if (u.roster.length <= 5) { toast('Você precisa de pelo menos 5 jogadores.'); return; }
   const buyer = buyerId != null ? findTeamById(buyerId) : null;
-  u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id);
+  u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id); player.exTeamId = u.id;
   if (buyer) { buyer.budget -= offer; buyer.roster.push(player); } else G.freeAgents.push(player);
   computeChemistry(u);
   G.transferLog.unshift({ out: player.n, to: buyer ? buyer.name : 'Mercado', price: offer, date: fmtDate(G.date) });
@@ -1670,15 +2608,53 @@ export const INFRA = [
   { k: 'fisio', n: 'Fisioterapeuta', max: 3, desc: 'Recuperação de lesões mais rápida.', cost: l => 90000 * l },
   { k: 'midia', n: 'Setor de Mídia', max: 3, desc: 'Aumenta receita de patrocínio e engajamento.', cost: l => 110000 * l },
 ];
+function buildMonths(toLevel) { return Math.round(6 * Math.pow(1.32, toLevel - 1)); }   // ~6 meses (nv1) a ~17 (nv5)
 export function upgradeInfra(k) {
   const u = userTeam(); const item = INFRA.find(x => x.k === k); const lvl = u.infra[k];
+  u.infraBuild = u.infraBuild || {};
+  if (u.infraBuild[k]) { toast('Já há uma obra em andamento nesta instalação.'); return; }
   if (lvl >= item.max) { toast('Nível máximo.'); return; }
   const cost = item.cost(lvl + 1);
   if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
-  u.budget -= cost; u.infra[k]++;
-  pushNews('bom', 'Infraestrutura', `${item.n} melhorado para nível ${u.infra[k]} (${fmtMoney(cost)}).`);
-  if (k === 'psico' || k === 'hq') u.morale = clamp(u.morale + 4);
+  u.budget -= cost;
+  const months = buildMonths(lvl + 1);
+  u.infraBuild[k] = { kind: 'upgrade', monthsLeft: months, to: lvl + 1 };
+  pushNews('serio', 'Infraestrutura', `🏗️ Obra iniciada: ${item.n} → nível ${lvl + 1} (${fmtMoney(cost)}). Conclusão em ~${months} meses.`);
   saveLocal(); render();
+}
+export function maintainInfra(k) {
+  const u = userTeam(); const item = INFRA.find(x => x.k === k); const lvl = u.infra[k];
+  u.infraBuild = u.infraBuild || {}; u.infraWear = u.infraWear || {};
+  if (u.infraBuild[k]) { toast('Já há uma obra em andamento.'); return; }
+  if (lvl <= 0) { toast('Nada para manter aqui.'); return; }
+  const cost = Math.round(item.cost(lvl) * 0.4);
+  if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
+  u.budget -= cost;
+  u.infraBuild[k] = { kind: 'maint', monthsLeft: 2 };
+  pushNews('serio', 'Infraestrutura', `🔧 Manutenção iniciada: ${item.n} (${fmtMoney(cost)}). ~2 meses para renovar.`);
+  saveLocal(); render();
+}
+/* tick mensal: avança obras/manutenções e desgasta as instalações (níveis altos desgastam mais rápido). */
+function tickInfra() {
+  const u = userTeam(); if (!u) return;
+  u.infraBuild = u.infraBuild || {}; u.infraWear = u.infraWear || {};
+  Object.keys(u.infraBuild).forEach(k => {
+    const b = u.infraBuild[k]; const item = INFRA.find(x => x.k === k);
+    if (--b.monthsLeft <= 0) {
+      if (b.kind === 'upgrade') { u.infra[k] = b.to; u.infraWear[k] = 0; if (k === 'psico' || k === 'hq') u.morale = clamp(u.morale + 4);
+        pushNews('bom', 'Infraestrutura', `✅ ${item.n} concluído — agora nível ${u.infra[k]}.`); }
+      else { u.infraWear[k] = 0; pushNews('bom', 'Infraestrutura', `✅ Manutenção concluída: ${item.n} como novo.`); }
+      delete u.infraBuild[k];
+    }
+  });
+  INFRA.forEach(item => {
+    const lvl = u.infra[item.k]; if (lvl <= 0 || u.infraBuild[item.k]) return;
+    u.infraWear[item.k] = (u.infraWear[item.k] || 0) + (1.5 + lvl * 1.1);
+    if (u.infraWear[item.k] >= 100) {
+      u.infra[item.k] = Math.max(0, lvl - 1); u.infraWear[item.k] = 45;
+      pushNews('ruim', 'Infraestrutura', `📉 ${item.n} se deteriorou e caiu para o nível ${u.infra[item.k]}. Faça manutenção para segurar o padrão.`);
+    }
+  });
 }
 
 /* ---------------- contract renewal ---------------- */
@@ -1693,11 +2669,44 @@ export function submitRenew(playerId, years, y1, step, buyout) {
   const avg = y1 + step * (years - 1) / 2;
   if (avg < ask * 0.88) { toast(`${p.n} recusou: a média salarial (${fmtMoney(Math.round(avg))}) ficou abaixo do esperado (~${fmtMoney(ask)}).`); return false; }
   const sched = []; for (let i = 0; i < years; i++) sched.push(y1 + step * i);
-  p.salarySchedule = sched; p.salary = sched[0]; p.contract = years; p.buyout = buyout;
+  p.salarySchedule = sched; p.salary = sched[0]; p.contract = years; p.buyout = buyout; p.renewedOn = G.date.getTime();
   p.frustration = clamp(p.frustration - 40); p.morale = clamp(p.morale + 8); p.wantsOut = false; p.demandPending = null;
   pushNews('bom', 'Vestiário', `${p.n} renovou por ${years} ano(s)! Salário progressivo de ${fmtMoney(sched[0])} a ${fmtMoney(sched[sched.length - 1])}/mês.`, `Progressão acordada: ${sched.map((s, i) => 'Ano ' + (i + 1) + ': ' + fmtMoney(s)).join(' · ')}.`);
   closeModal(); saveLocal(); render(); return true;
 }
+
+/* ---------------- STATE NORMALIZATION (migração / defaults) ----------------
+   Garante que todos os campos novos existam, tanto em jogo novo quanto ao
+   carregar um save antigo. Idempotente. */
+function normalizeState() {
+  if (!G) return;
+  const now = (G.date instanceof Date ? G.date : new Date(G.date)).getTime();
+  if (G.pendingInvite === undefined) G.pendingInvite = null;
+  if (G.pendingOffer === undefined) G.pendingOffer = null;
+  if (G.retiredNames == null) G.retiredNames = [];
+  if (G.marketBaseline == null || G.marketBaseline <= 0) G.marketBaseline = G.world.reduce((s, t) => s + Math.max(0, t.budget || 0), 0);
+  if (G.eventNews === undefined) G.eventNews = [];
+  G.world.forEach(t => {
+    if (t.lastPlayedDate == null) t.lastPlayedDate = now;
+    if (t.qualSlots == null) t.qualSlots = [];
+    if (t.minorsThisYear == null) t.minorsThisYear = 0;
+    if (t.history == null) t.history = [];
+    if (t.results == null) t.results = seedResults(t.rep != null ? t.rep : Math.round((t.points || 100) / 10), now);
+    if (t.rankDelta == null) t.rankDelta = 0;
+    (t.roster || []).forEach(p => { if (p.career == null) p.career = []; });
+  });
+  (G.freeAgents || []).forEach(p => { if (p.career == null) p.career = []; if (p.idleMonths == null) p.idleMonths = 0; });
+  (G.calendar || []).forEach(t => {
+    if (t.fieldSize == null) t.fieldSize = (t.format === 'swiss8' ? 8 : 16);
+    if (t.format == null) t.format = (t.fieldSize === 8 ? 'swiss8' : 'swiss16');
+    if (t.playoffSize == null) t.playoffSize = (t.fieldSize === 8 ? 4 : 8);
+    if (t.mandatory == null) t.mandatory = !!t.major;
+    if (t.invites === undefined) t.invites = null;
+    if (t.fieldLocked === undefined) t.fieldLocked = false;
+  });
+  recalcRanking(); // rank inicial via janela móvel (já popula t.points dos resultados)
+}
+export { normalizeState };
 
 /* ---------------- SAVE / LOAD ---------------- */
 function serialize() {
@@ -1725,6 +2734,7 @@ export function loadFromText(txt, slotName) {
   try { G = deserialize(txt); G.slotName = slotName || 'imported';
     if (!(G.nextTournamentDone instanceof Set)) G.nextTournamentDone = new Set(G.nextTournamentDone || []);
     G.world.forEach(t => { t.roster.forEach(p => { if (!p.attrs) p.attrs = deriveAttrs(p); }); });
+    normalizeState();
     computeChemistry(userTeam()); scheduleNext(); render(); toast('Save carregado!');
   } catch (e) { toast('Arquivo de save inválido.'); }
 }

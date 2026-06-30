@@ -33,7 +33,7 @@ function Negotiations() {
                 {(n.stage === 'clubPending' || n.stage === 'playerPending') && <span className="text-xs text-muted-foreground">~{due}d</span>}
                 {n.stage === 'clubAccepted' && <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>}
                 {n.stage === 'clubCountered' && <Button size="sm" onClick={() => E.acceptClubCounter(n.id)}>Aceitar {fmtMoney(n.counterFee)}</Button>}
-                {n.stage === 'playerCountered' && <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {fmtMoney(n.wantSalary)}/mês</Button>}
+                {n.stage === 'playerCountered' && <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}</Button>}
                 <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.withdrawNegotiation(n.id)}>Desistir</Button>
               </div>
             </div>

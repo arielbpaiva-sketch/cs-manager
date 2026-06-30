@@ -70,7 +70,7 @@ function StatusCard({ label, value, tone }: { label: string; value: React.ReactN
   )
 }
 
-const TABS: [string, string][] = [['geral', 'Visão geral'], ['pessoais', 'Dados Pessoais'], ['desempenho', 'Desempenho'], ['carreira', 'Carreira']]
+const TABS: [string, string][] = [['geral', 'Visão geral'], ['pessoais', 'Dados Pessoais'], ['desempenho', 'Desempenho'], ['carreira', 'Carreira'], ['historico', 'Histórico']]
 
 export default function PlayerCard({ player, initialTab = 'geral' }: { player: any; initialTab?: string }) {
   const [tab, setTab] = useState(initialTab)
@@ -269,6 +269,54 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
             </Col>
           </div>
         )}
+
+        {tab === 'historico' && (() => {
+          const career = (p.career || []).slice().reverse()   // mais recente primeiro
+          if (!career.length) return <p className="text-[13px] text-muted-foreground">Sem histórico de eventos ainda. As estatísticas de KDA e rating aparecem aqui depois que o jogador disputa campeonatos.</p>
+          const sum = (f: (c: any) => number) => career.reduce((s: number, c: any) => s + (f(c) || 0), 0)
+          const maps = sum(c => c.maps), totK = sum(c => c.k), totD = sum(c => c.d)
+          const wMaps = sum(c => c.maps || 1)
+          const avgR = sum(c => (c.rating || 0) * (c.maps || 1)) / Math.max(1, wMaps)
+          const titles = career.filter((c: any) => c.placement === 1).length
+          const rColor = (r: number) => r >= 1.1 ? 'text-grn' : r < 0.95 ? 'text-red2' : ''
+          return (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <StatusCard label="Eventos" value={career.length} />
+                <StatusCard label="Títulos" value={titles} tone={titles > 0 ? 'text-primary' : ''} />
+                <StatusCard label="Mapas" value={maps} />
+                <StatusCard label="K/D" value={(totK / Math.max(1, totD)).toFixed(2)} />
+                <StatusCard label="Rating médio" value={avgR.toFixed(2)} tone={rColor(avgR)} />
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-[12px]">
+                  <thead>
+                    <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      <th className="px-2 py-1.5 text-left">Ano</th>
+                      <th className="px-2 py-1.5 text-left">Evento</th>
+                      <th className="px-2 py-1.5 text-center">Col.</th>
+                      <th className="px-2 py-1.5 text-center">Mapas</th>
+                      <th className="px-2 py-1.5 text-center">K-D-A</th>
+                      <th className="px-2 py-1.5 text-center">Rating</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {career.map((c: any, i: number) => (
+                      <tr key={i} className="border-t border-border/60">
+                        <td className="px-2 py-1.5 font-mono-num text-muted-foreground">{c.year}</td>
+                        <td className="px-2 py-1.5">{c.eventName}{c.tier ? <span className="ml-1 text-[10px] text-muted-foreground">T{c.tier}</span> : null}</td>
+                        <td className="px-2 py-1.5 text-center font-mono-num">{c.placement === 1 ? '🏆' : `${c.placement}º`}</td>
+                        <td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{c.maps}</td>
+                        <td className="px-2 py-1.5 text-center font-mono-num">{c.k}-{c.d}-{c.a}</td>
+                        <td className={cn('px-2 py-1.5 text-center font-mono-num font-bold', rColor(c.rating))}>{(c.rating || 0).toFixed(2)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )
+        })()}
       </div>
 
       {/* Actions */}

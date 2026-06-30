@@ -26,13 +26,18 @@ function Attr({ k, p }: { k: string; p: any }) {
   const v = fmVal(p.attrs[k])
   const disp = owned ? '' + v : band(v, 12, 1, 99)
   const tr = attrTrend(p, k)
+  // atributos-chave da função primária (peso alto no ROLEW) — destacados à la FM
+  const key = ((ROLEW[p.roles[0]] || ROLEW.Rifler)[k] || 0) >= 1.2
   return (
-    <div className="flex items-center justify-between py-[3px] text-[13px]">
-      <span className="text-muted-foreground">{ATTR_LABELS[k]}</span>
+    <div className={cn('flex items-center justify-between rounded py-[3px] pl-1.5 pr-0.5 text-[13px]', key && 'bg-primary/[0.07]')}>
+      <span className="flex items-center gap-1.5">
+        <span className={cn('h-1 w-1 shrink-0 rounded-full', key ? 'bg-primary' : 'bg-transparent')} />
+        <span className={cn(key ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{ATTR_LABELS[k]}</span>
+      </span>
       <span className="flex items-center gap-1">
         {tr === 'up' && <span className="text-[10px] text-grn">▲</span>}
         {tr === 'down' && <span className="text-[10px] text-red2">▼</span>}
-        <b className="font-mono-num" style={{ color: scaleColor(v) }}>{disp}</b>
+        <b className={cn('font-mono-num', key && 'text-[14px]')} style={{ color: scaleColor(v) }}>{disp}</b>
       </span>
     </div>
   )
@@ -195,6 +200,11 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                 </div>
               </Col>
             </div>
+
+            <p className="mt-2 flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+              <span className="inline-block h-1 w-1 rounded-full bg-primary" />
+              atributos-chave da função <b className="text-foreground">{rolesSorted[0]}</b>
+            </p>
 
             {/* Status strip (owned) */}
             {isUserP && (

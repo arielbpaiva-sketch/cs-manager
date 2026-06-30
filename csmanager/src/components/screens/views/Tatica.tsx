@@ -1,5 +1,5 @@
 import { E } from '@/store'
-import { flag, teamMapPool, startingFive } from '@/engine'
+import { flag, teamMapPool, startingFive, styleFamiliarity, scaleColor } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
@@ -34,6 +34,25 @@ export default function Tatica() {
             <Button variant={t.vetoByIGL ? 'default' : 'secondary'} size="sm" onClick={() => { t.vetoByIGL = true; commit() }}>IGL decide</Button>
             <Button variant={!t.vetoByIGL ? 'default' : 'secondary'} size="sm" onClick={() => { t.vetoByIGL = false; commit() }}>Eu decido na hora</Button>
           </div>
+        </div>
+      </Panel>
+
+      <Panel>
+        <SectionTitle icon="🤝">Entrosamento por estilo</SectionTitle>
+        <p className="mb-3 text-xs text-muted-foreground">Quão bem o elenco titular se encaixa em cada filosofia (fit de atributos). O estilo base atual fica destacado.</p>
+        <div className="space-y-1.5">
+          {styleFamiliarity(u).map((s: any) => {
+            const active = s.style === t.style
+            return (
+              <div key={s.style} className={cn('flex items-center gap-3 rounded px-2 py-1.5', active && 'bg-primary/10')}>
+                <span className={cn('w-24 shrink-0 text-[13px]', active ? 'font-bold text-primary' : '')}>{s.label}{active && ' ◂'}</span>
+                <div className="h-[7px] flex-1 overflow-hidden rounded-full bg-foreground/10">
+                  <div className="h-full rounded-full" style={{ width: `${s.value}%`, background: scaleColor(s.value) }} />
+                </div>
+                <b className="w-8 text-right font-mono-num text-[13px]" style={{ color: scaleColor(s.value) }}>{s.value}</b>
+              </div>
+            )
+          })}
         </div>
       </Panel>
 

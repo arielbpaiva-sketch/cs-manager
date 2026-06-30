@@ -1,5 +1,5 @@
 import { E } from '@/store'
-import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate } from '@/engine'
+import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate, boardConfidence } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { StatBar, Trend } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
@@ -159,6 +159,29 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
 
       {/* ===== Right rail ===== */}
       <div className="space-y-4">
+        {/* Confiança da diretoria */}
+        {(() => {
+          const bc = boardConfidence(u)
+          const tone = bc.value >= 80 ? 'hsl(var(--grn))' : bc.value >= 60 ? 'hsl(var(--primary))' : bc.value >= 40 ? 'hsl(var(--primary))' : 'hsl(var(--red))'
+          const txt = bc.value >= 60 ? 'text-grn' : bc.value >= 40 ? 'text-primary' : 'text-red2'
+          return (
+            <Panel className="mb-0">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🏛️ Confiança da diretoria</div>
+              <div className="mb-1 flex items-baseline justify-between">
+                <span className={cn('text-sm font-bold', txt)}>{bc.label}</span>
+                <span className="font-mono-num text-lg font-extrabold" style={{ color: tone }}>{bc.value}</span>
+              </div>
+              <div className="h-[7px] w-full overflow-hidden rounded-full bg-foreground/10">
+                <div className="h-full rounded-full transition-all" style={{ width: `${bc.value}%`, background: tone }} />
+              </div>
+              <div className="mt-2 rounded-lg bg-background/40 px-2.5 py-1.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Objetivo da temporada</div>
+                <div className="text-[13px] font-semibold">🎯 {bc.objective}</div>
+              </div>
+            </Panel>
+          )
+        })()}
+
         {next && (
           <Panel className="mb-0">
             <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🎯 Próximo evento</div>

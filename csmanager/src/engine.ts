@@ -2792,3 +2792,52 @@ export function teamHue(team) {
 /** String HSL "h s% l%" pronta p/ as CSS vars de accent (dark-friendly). */
 export function teamPrimaryHSL(team, l = 56, s = 88) { return `${teamHue(team)} ${s}% ${l}%`; }
 
+/* ---------------- board confidence & familiarity (#9) ----------------
+   Derivações puras (não mutam o estado): confiança da diretoria a partir de
+   rank vs expectativa, finanças, moral e títulos; objetivo de temporada por
+   reputação; entrosamento por estilo a partir do fit do elenco. */
+
+/** Objetivo da temporada cobrado pela diretoria, por reputação. */
+export function seasonObjective(team) {
+  const r = team.rep || 60;
+  if (r >= 90) return 'Vencer um Major';
+  if (r >= 82) return 'Chegar a um playoff de Major';
+  if (r >= 72) return 'Terminar no Top 8 do ranking';
+  if (r >= 62) return 'Top 16 e classificar para Majors';
+  return 'Subir de tier e equilibrar as finanças';
+}
+
+/** Confiança da diretoria 0-100 + rótulo + objetivo. */
+export function boardConfidence(team) {
+  const target = clamp(Math.round((100 - (team.rep || 60)) / 2.2) + 1, 1, 30); // rank "esperado" pela rep
+  const rank = team.rank || 30;
+  let v = 62;
+  v += clamp((target - rank) * 3.2, -30, 30);           // melhor que o esperado sobe; pior desce
+  v += (team.budget || 0) >= 0 ? 4 : -16;               // finanças no vermelho pesam
+  v += clamp(((team.morale || 60) - 60) * 0.3, -10, 10);
+  const titles = (team.history || []).filter(h => h.result === '🏆').length;
+  v += clamp(titles * 4, 0, 16);
+  v = clamp(Math.round(v), 0, 100);
+  const label = v >= 80 ? 'Diretoria confiante' : v >= 60 ? 'Diretoria satisfeita' : v >= 40 ? 'Diretoria preocupada' : 'Sob pressão — emprego em risco';
+  return { value: v, label, objective: seasonObjective(team) };
+}
+
+const STYLE_ATTRS = {
+  default: ['cons', 'qi', 'aim'], aggressive: ['aim', 'react', 'mov'], contact: ['aim', 'spray', 'react'],
+  tactical: ['util', 'qi', 'comm'], anti: ['qi', 'cons', 'comm'], 'eco-heavy': ['clutch', 'util', 'cons'],
+};
+const STYLE_LABEL = { default: 'Padrão', aggressive: 'Agressivo', contact: 'Contato', tactical: 'Tático', anti: 'Anti-strat', 'eco-heavy': 'Econômico' };
+
+/** Entrosamento (fit) do elenco titular por estilo tático, 0-100. */
+export function styleFamiliarity(team) {
+  const five = startingFive(team);
+  if (!five.length) return [];
+  return Object.keys(STYLE_ATTRS).map(style => {
+    const ks = STYLE_ATTRS[style];
+    let s = 0;
+    five.forEach(p => { ks.forEach(k => { s += p.attrs[k] || 0; }); });
+    const avg = s / (five.length * ks.length);          // 20..99
+    return { style, label: STYLE_LABEL[style], value: clamp(Math.round((avg - 20) / 79 * 100), 0, 100) };
+  }).sort((a, b) => b.value - a.value);
+}
+

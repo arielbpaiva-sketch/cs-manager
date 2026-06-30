@@ -62,10 +62,11 @@ export default function Setup() {
   return (
     <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-10">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
-      <div className="mb-1 text-5xl font-extrabold tracking-tighter">
+      <div className="font-deco mb-1 text-5xl font-bold tracking-[0.12em]">
         CS <span className="text-primary">MANAGER</span>
       </div>
-      <p className="mb-8 text-sm text-muted-foreground">Gestão de elenco de Counter-Strike · estilo Football Manager</p>
+      <div className="deco-rule mb-3 w-64"><span className="deco-diamond" /></div>
+      <p className="mb-8 text-sm uppercase tracking-[0.2em] text-muted-foreground">Counter-Strike · estilo Football Manager</p>
 
       <div className="w-full rounded-xl border border-border bg-card/80 p-5 shadow-xl backdrop-blur animate-in-fade">
         <Field label="1 · Era / Temporada">

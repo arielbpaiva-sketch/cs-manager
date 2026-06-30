@@ -4,6 +4,7 @@ import { Panel } from '@/components/game/Panel'
 import { PageHeader, SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { TacticalBoard } from '@/components/game/TacticalBoard'
+import { Swords, Map, Handshake, Drama, Target } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const STYLES: [string, string][] = [['default', 'Padrão'], ['aggressive', 'Agressivo'], ['contact', 'Contato'], ['tactical', 'Tático'], ['anti', 'Anti-strat'], ['eco-heavy', 'Econômico']]
@@ -16,16 +17,16 @@ export default function Tatica() {
 
   return (
     <>
-      <PageHeader icon="♟️" title="Táticas & Mapas" subtitle="Posicionamento, filosofia padrão das partidas, treino de mapas e funções" />
+      <PageHeader icon={<Swords className="h-5 w-5" />} title="Táticas & Mapas" subtitle="Posicionamento, filosofia padrão das partidas, treino de mapas e funções" />
 
       <Panel>
-        <SectionTitle icon="🗺️">Quadro tático · posicionamento</SectionTitle>
+        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Quadro tático · posicionamento</SectionTitle>
         <p className="mb-3 text-xs text-muted-foreground">Defina onde cada titular joga em ataque e defesa. Preenchido automaticamente pela função — ajuste arrastando.</p>
         <TacticalBoard />
       </Panel>
 
       <Panel>
-        <SectionTitle icon="♟️">Filosofia tática (padrão das partidas)</SectionTitle>
+        <SectionTitle icon={<Swords className="h-[18px] w-[18px]" />}>Filosofia tática (padrão das partidas)</SectionTitle>
         <p className="mb-3 text-xs text-muted-foreground">Define como coach + IGL conduzem por padrão — agora pré-configura cada partida (ainda editável antes e durante o jogo).</p>
         <div className="mb-4">
           <label className="mb-1.5 block text-[11px] uppercase tracking-wider text-muted-foreground">Estilo base</label>
@@ -46,7 +47,7 @@ export default function Tatica() {
       </Panel>
 
       <Panel>
-        <SectionTitle icon="🤝">Entrosamento por estilo</SectionTitle>
+        <SectionTitle icon={<Handshake className="h-[18px] w-[18px]" />}>Entrosamento por estilo</SectionTitle>
         <p className="mb-3 text-xs text-muted-foreground">Quão bem o elenco titular se encaixa em cada filosofia (fit de atributos). O estilo base atual fica destacado.</p>
         <div className="space-y-1.5">
           {styleFamiliarity(u).map((s: any) => {
@@ -65,7 +66,7 @@ export default function Tatica() {
       </Panel>
 
       <Panel>
-        <SectionTitle icon="🗺️">Pool de mapas do time</SectionTitle>
+        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Pool de mapas do time</SectionTitle>
         <p className="mb-2 text-xs text-muted-foreground">Soma das preferências dos seus 5 titulares. Mapas fortes valem pontos no veto; treine os fracos (evolução gradual e incerta).</p>
         <div className="space-y-1.5">
           {teamMapPool(u).map((x: any) => {
@@ -73,7 +74,7 @@ export default function Tatica() {
             const trained = u.trainMap === x.m
             return (
               <div key={x.m} className="flex items-center justify-between border-b border-border py-1.5 text-[13px]">
-                <span className="font-semibold">{trained && '🎯 '}{x.m}</span>
+                <span className="flex items-center gap-1.5 font-semibold">{trained && <Target className="h-3.5 w-3.5 text-gold" />}{x.m}</span>
                 <span className="flex items-center gap-3">
                   <b className={cn('font-mono-num', c)}>{x.v >= 0 ? '+' : ''}{x.v.toFixed(1)}</b>
                   <Button size="sm" variant={trained ? 'default' : 'secondary'} onClick={() => { u.trainMap = trained ? null : x.m; commit() }}>{trained ? 'Treinando' : 'Treinar'}</Button>
@@ -88,7 +89,7 @@ export default function Tatica() {
       </Panel>
 
       <Panel>
-        <SectionTitle icon="🎭">Funções no time</SectionTitle>
+        <SectionTitle icon={<Drama className="h-[18px] w-[18px]" />}>Funções no time</SectionTitle>
         <div className="space-y-1">
           {startingFive(u).map((p: any) => (
             <div key={p.id} className="flex items-center justify-between border-b border-border py-1.5 text-[13px]">

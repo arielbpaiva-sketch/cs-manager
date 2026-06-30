@@ -9,7 +9,7 @@ import { StarRating } from './primitives'
 import { PlayerAvatar } from './PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone } from 'lucide-react'
+import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, ThumbsUp, ThumbsDown } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
 
@@ -109,7 +109,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
         ><X className="h-4 w-4" /></button>
         <PlayerAvatar player={p} size={80} rounded="lg" />
         <div>
-          <h2 className="flex items-center gap-2.5 text-2xl font-extrabold">
+          <h2 className="font-display flex items-center gap-2.5 text-2xl font-bold tracking-wide">
             {p.n}
             <span className="rounded bg-[#1d8f4e] px-2 text-[15px] font-extrabold text-white">{p.roles[0] === 'AWP' ? 'AWP' : '#' + (Math.abs(hash(p.n)) % 30 + 1)}</span>
           </h2>
@@ -196,11 +196,11 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                 <div className="my-2"><Radar player={p} size={200} /></div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <h4 className="mb-1 text-[11px] font-semibold uppercase text-muted-foreground">👍 Prós</h4>
+                    <h4 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase text-muted-foreground"><ThumbsUp className="h-3.5 w-3.5 text-grn" /> Prós</h4>
                     <ul className="space-y-0.5 text-[12px]">{pc.pros.length ? pc.pros.map((x: string) => <li key={x} className="text-grn">▲ {x}</li>) : <li className="text-muted-foreground">—</li>}</ul>
                   </div>
                   <div>
-                    <h4 className="mb-1 text-[11px] font-semibold uppercase text-muted-foreground">👎 Contras</h4>
+                    <h4 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase text-muted-foreground"><ThumbsDown className="h-3.5 w-3.5 text-red2" /> Contras</h4>
                     <ul className="space-y-0.5 text-[12px]">{pc.cons.length ? pc.cons.map((x: string) => <li key={x} className="text-red2">▼ {x}</li>) : <li className="text-muted-foreground">—</li>}</ul>
                   </div>
                 </div>

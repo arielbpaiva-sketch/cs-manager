@@ -2,6 +2,7 @@ import { E } from '@/store'
 import { flag, computeChemistry, scaleColor } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, Ring } from '@/components/game/primitives'
+import { Link2 } from 'lucide-react'
 
 export default function Quimica() {
   const u = E.userTeam()
@@ -24,7 +25,7 @@ export default function Quimica() {
 
   return (
     <>
-      <PageHeader icon="🔗" title="Química do time"
+      <PageHeader icon={<Link2 className="h-5 w-5" />} title="Química do time"
         subtitle={`Duplas reais, idioma, nacionalidade, função e ego — e cresce com o tempo de casa (entrosamento médio: ${tenureLabel})`}
         right={<Ring value={u.chemistry} label="geral" size={64} />} />
 

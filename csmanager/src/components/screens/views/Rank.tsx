@@ -3,9 +3,10 @@ import { flag, teamStrength } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, StatBar } from '@/components/game/primitives'
 import { useSort } from '@/hooks/use-sort'
+import { Trophy, Medal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-const MEDAL = ['🥇', '🥈', '🥉']
+const MEDAL_COLOR = ['hsl(var(--gold))', '#c2cad6', '#cd7f47']
 const GRID = 'grid-cols-[44px_1fr_auto_auto] sm:grid-cols-[52px_1fr_140px_90px_70px]'
 
 export default function Rank() {
@@ -27,7 +28,7 @@ export default function Rank() {
 
   return (
     <>
-      <PageHeader icon="🏆" title="Valve Ranking" subtitle={`${G.world.length} organizações · você está em #${u.rank}`} />
+      <PageHeader icon={<Trophy className="h-5 w-5" />} title="Valve Ranking" subtitle={`${G.world.length} organizações · você está em #${u.rank}`} />
       <Panel className="!p-0 overflow-hidden">
         <div className="max-h-[calc(100vh-200px)] overflow-auto">
           <div className={cn('sticky top-0 z-10 grid items-center gap-2 border-b border-border bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground', GRID)}>
@@ -49,7 +50,7 @@ export default function Rank() {
                 )}
               >
                 <div className="flex items-center gap-1.5 font-mono-num font-bold">
-                  {pos <= 3 ? <span className="text-base">{MEDAL[pos - 1]}</span> : <span className="text-muted-foreground">{pos}</span>}
+                  {pos <= 3 ? <Medal className="h-[18px] w-[18px]" style={{ color: MEDAL_COLOR[pos - 1] }} /> : <span className="text-muted-foreground">{pos}</span>}
                   {t.rankDelta ? (
                     <span className={cn('text-[10px] font-bold', t.rankDelta > 0 ? 'text-grn' : 'text-red2')}>
                       {t.rankDelta > 0 ? '▲' : '▼'}{Math.abs(t.rankDelta)}

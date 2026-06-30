@@ -64,11 +64,11 @@ export function StatBar({ value, max = 100 }: { value: number; max?: number }) {
 const FLAGS: Record<string, string> = { fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳' }
 export function flagEmoji(c: string) { return FLAGS[c] || '🏳️' }
 
-export function SectionTitle({ icon, children, right }: { icon?: string; children: React.ReactNode; right?: React.ReactNode }) {
+export function SectionTitle({ icon, children, right }: { icon?: React.ReactNode; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="mb-3 flex items-center gap-2">
-      {icon && <span className="text-base">{icon}</span>}
-      <h2 className="text-[15px] font-bold tracking-tight">{children}</h2>
+      {icon && <span className="flex items-center text-gold">{icon}</span>}
+      <h2 className="deco-cap text-[15px] font-bold tracking-tight">{children}</h2>
       {right && <div className="ml-auto">{right}</div>}
     </div>
   )
@@ -105,15 +105,18 @@ export function Trend({ dir }: { dir: 'up' | 'down' | 'flat' }) {
   return <span className="text-muted-foreground">–</span>
 }
 
-export function PageHeader({ icon, title, subtitle, right }: { icon: string; title: string; subtitle?: string; right?: React.ReactNode }) {
+export function PageHeader({ icon, title, subtitle, right }: { icon?: React.ReactNode; title: string; subtitle?: string; right?: React.ReactNode }) {
   return (
-    <div className="mb-4 flex items-end gap-3 animate-in-fade">
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card/70 text-xl shadow-sm">{icon}</div>
-      <div className="min-w-0 flex-1">
-        <h1 className="text-xl font-extrabold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+    <div className="mb-4 animate-in-fade">
+      <div className="flex items-end gap-3">
+        {icon && <div className="deco-frame flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-border bg-card/70 text-gold shadow-sm">{icon}</div>}
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-2xl font-bold tracking-wide">{title}</h1>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {right}
       </div>
-      {right}
+      <div className="deco-rule mt-2.5"><span className="deco-diamond" /></div>
     </div>
   )
 }

@@ -6,6 +6,7 @@ import { PageHeader, OvBadge, RoleTag, Tag, StatBar } from '@/components/game/pr
 import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { Input } from '@/components/ui/input'
 import { useSort } from '@/hooks/use-sort'
+import { Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** Mini-sparkline do rating dos últimos eventos (cai pro form bar se não houver). */
@@ -87,7 +88,7 @@ export default function Elenco() {
   return (
     <>
       <PageHeader
-        icon="👥"
+        icon={<Users className="h-5 w-5" />}
         title="Elenco"
         subtitle={`${u.roster.length}/7 jogadores · coach ${u.coach.name}`}
         right={<Input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar jogador…" className="h-9 w-44" />}

@@ -2,6 +2,7 @@ import { E } from '@/store'
 import { Panel, Notice } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
+import { Save } from 'lucide-react'
 
 export default function SaveView() {
   const saves = E.listLocalSaves()
@@ -11,7 +12,7 @@ export default function SaveView() {
   }
   return (
     <>
-      <PageHeader icon="💾" title="Saves" subtitle="Baixe um .json para ter vários saves · o jogo também guarda saves rápidos no navegador" />
+      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="Baixe um .json para ter vários saves · o jogo também guarda saves rápidos no navegador" />
 
       <Panel>
         <Notice>Recomendado: <b>baixe o arquivo .json</b> antes de começar um jogo novo ou trocar de máquina — é o seu backup permanente.</Notice>

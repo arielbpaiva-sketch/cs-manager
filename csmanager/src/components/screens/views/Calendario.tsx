@@ -2,6 +2,7 @@ import { E } from '@/store'
 import { fmtMoney, flag, MONTHS, stripTime, findNextStop, eventKey } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
+import { CalendarDays } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export default function Calendario() {
@@ -14,7 +15,7 @@ export default function Calendario() {
 
   return (
     <>
-      <PageHeader icon="📅" title={`Calendário ${G.year}`} subtitle="Convites abrem ~60 dias antes · minors dão palco a times pequenos e podem valer vaga direta · viagens longas geram fadiga" />
+      <PageHeader icon={<CalendarDays className="h-5 w-5" />} title={`Calendário ${G.year}`} subtitle="Convites abrem ~60 dias antes · minors dão palco a times pequenos e podem valer vaga direta · viagens longas geram fadiga" />
 
       <div className="space-y-2">
         {upcoming.map((t: any, i: number) => {

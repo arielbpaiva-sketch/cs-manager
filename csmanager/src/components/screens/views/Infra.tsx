@@ -2,6 +2,7 @@ import { E } from '@/store'
 import { fmtMoney, INFRA } from '@/engine'
 import { PageHeader } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
+import { Building2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const ICONS: Record<string, string> = { hq: '🏠', treino: '🎯', analista: '🔍', psico: '🧠', nutri: '🥗', fisio: '🩹', midia: '📣' }
@@ -10,7 +11,7 @@ export default function Infra() {
   const u = E.userTeam()
   return (
     <>
-      <PageHeader icon="🏢" title="Infraestrutura & Staff" subtitle="Obras levam meses · o tempo desgasta a infra — faça manutenção (🔧) para segurar o nível" />
+      <PageHeader icon={<Building2 className="h-5 w-5" />} title="Infraestrutura & Staff" subtitle="Obras levam meses · o tempo desgasta a infra — use a manutenção para segurar o nível" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {INFRA.map((item: any) => {
           const lvl = u.infra[item.k]

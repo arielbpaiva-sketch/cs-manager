@@ -5,7 +5,8 @@ import { Panel, Notice } from '@/components/game/Panel'
 import { PageHeader, OvBadge, RoleTag } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn } from "@/lib/utils"
+import { ArrowLeftRight } from "lucide-react"
 
 const NEG_LABELS: Record<string, string> = {
   clubPending: '⏳ Aguardando o clube', playerPending: '⏳ Aguardando o jogador', clubCountered: '↩️ Contraproposta do clube',
@@ -95,7 +96,7 @@ export default function Mercado() {
 
   return (
     <>
-      <PageHeader icon="💱" title="Mercado de transferências"
+      <PageHeader icon={<ArrowLeftRight className="h-5 w-5" />} title="Mercado de transferências"
         subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'} />
 
       <Negotiations />

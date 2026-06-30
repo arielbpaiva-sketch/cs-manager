@@ -2068,19 +2068,25 @@ function playRound() {
   driftPerf();
   const p = roundWinProb();
   const win = Math.random() < p;
-  let note = '', cls = win ? 'win' : 'lose';
+  let note = '', cls = win ? 'win' : 'lose', info;
+  const ourSide = M.side, usEcoBefore = M.usEco, themEcoBefore = M.themEco;
   if (win) {
     M.score.us++; M.momentum = clamp(M.momentum + rnd(3, 7), -100, 100);
     M.usEco = Math.min(8000, M.usEco + rnd(2500, 4000)); M.themEco = Math.max(400, M.themEco - rnd(1200, 2200));
-    const info = awardRound(M.usP, M.themP);
+    info = awardRound(M.usP, M.themP);
     note = narrateRound(true, info, { u, opp });
   } else {
     M.score.them++; M.momentum = clamp(M.momentum - rnd(3, 7), -100, 100);
     M.themEco = Math.min(8000, M.themEco + rnd(2500, 4000)); M.usEco = Math.max(400, M.usEco - rnd(1200, 2200));
-    const info = awardRound(M.themP, M.usP);
+    info = awardRound(M.themP, M.usP);
     note = narrateRound(false, info, { u, opp });
   }
-  M.history.unshift({ r: M.round, cls, note, score: `${M.score.us}-${M.score.them}` });
+  // tipo de fim do round (ícone HLTV), do ponto de vista do vencedor
+  const winnerSide = win ? ourSide : (ourSide === 'CT' ? 'T' : 'CT');
+  let end;
+  if (winnerSide === 'T') end = (info && info.survivors >= 3) ? 'bomb' : (Math.random() < 0.55 ? 'bomb' : 'elim');
+  else end = (info && info.loserKills === 0) ? 'elim' : (Math.random() < 0.5 ? 'defuse' : Math.random() < 0.5 ? 'time' : 'elim');
+  M.history.unshift({ r: M.round, cls, note, score: `${M.score.us}-${M.score.them}`, side: ourSide, won: win, end, usEco: usEcoBefore, themEco: themEcoBefore, mom: M.momentum });
   const total = M.score.us + M.score.them;
   if (M.ot) { resolveOvertimeRound(win); return; }
   if (M.score.us === 12 && M.score.them === 12) { enterOvertime(); return; }   // 12-12 → prorrogação

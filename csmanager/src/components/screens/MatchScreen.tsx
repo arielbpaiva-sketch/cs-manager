@@ -1,10 +1,52 @@
 import { useGame, E } from '@/store'
-import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData } from '@/engine'
+import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
 import { OvBadge } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
+
+const END_ICON: Record<string, string> = { bomb: '💣', defuse: '🛡️', time: '⏱️', elim: '💀' }
+const END_LABEL: Record<string, string> = { bomb: 'Bomba explodiu', defuse: 'Bomba desarmada', time: 'Tempo esgotado', elim: 'Eliminação' }
+
+/** Faixa de rounds estilo HLTV: cor por lado (CT azul / TR laranja), ícone por
+ *  tipo de fim, fundo verde/vermelho por vitória/derrota. */
+function RoundTimeline({ history }: { history: any[] }) {
+  const rounds = history.filter((h: any) => typeof h.r === 'number').slice().reverse()
+  if (!rounds.length) return null
+  return (
+    <div className="overflow-x-auto pb-1">
+      <div className="flex gap-1">
+        {rounds.map((h: any, i: number) => (
+          <div key={i} className="flex shrink-0 flex-col items-center gap-0.5" title={`Round ${h.r} · ${h.side} · ${h.won ? 'ganho' : 'perdido'}${h.end ? ' · ' + END_LABEL[h.end] : ''}`}>
+            <div
+              className={cn('flex h-6 w-6 items-center justify-center rounded text-[11px]', h.won ? 'bg-[hsl(var(--grn))]/20' : 'bg-[hsl(var(--red))]/15')}
+              style={{ boxShadow: `inset 0 2.5px 0 ${h.side === 'CT' ? 'hsl(var(--blu))' : 'hsl(var(--primary))'}` }}
+            >
+              {END_ICON[h.end] || (h.won ? '✓' : '✕')}
+            </div>
+            <span className="font-mono-num text-[9px] text-muted-foreground">{h.r}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Mini-gráfico de momentum round a round (−100..100), 0 no centro. */
+function MomGraph({ history }: { history: any[] }) {
+  const moms = history.filter((h: any) => typeof h.r === 'number').slice().reverse().map((h: any) => h.mom ?? 0)
+  if (moms.length < 2) return null
+  const w = Math.max(80, moms.length * 12), h = 30, mid = h / 2
+  const pts = moms.map((m: number, i: number) => `${((i / (moms.length - 1)) * w).toFixed(1)},${(mid - (m / 100) * (mid - 2)).toFixed(1)}`).join(' ')
+  const up = moms[moms.length - 1] >= 0
+  return (
+    <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" height={h} className="mt-1">
+      <line x1="0" y1={mid} x2={w} y2={mid} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" />
+      <polyline points={pts} fill="none" stroke={up ? 'hsl(var(--grn))' : 'hsl(var(--red))'} strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 const TACTICS: [string, string, string][] = [
   ['default', 'Padrão', 'Equilíbrio entre agressão e controle'],
@@ -119,7 +161,7 @@ function Live() {
     <div className="min-h-screen">
       <MatchHead
         left={<><div className="text-base font-bold">{flag(u.country)} {u.name}</div><small className="text-muted-foreground">{M.side} · Eco {fmtMoney(M.usEco)}</small></>}
-        score={<div className="flex items-center gap-5"><span className="font-mono-num text-4xl font-extrabold">{M.score.us}</span></div>}
+        score={<div className="flex items-center gap-5"><span className="font-mono-num text-4xl font-extrabold" style={{ color: `hsl(${teamPrimaryHSL(u.name)})` }}>{M.score.us}</span></div>}
         mid={
           <div>
             <div className="font-bold">{M.map}</div>
@@ -130,13 +172,28 @@ function Live() {
             <small className="text-muted-foreground">Momentum</small>
           </div>
         }
-        scoreR={<span className="font-mono-num text-4xl font-extrabold">{M.score.them}</span>}
+        scoreR={<span className="font-mono-num text-4xl font-extrabold" style={{ color: `hsl(${teamPrimaryHSL(opp.name)})` }}>{M.score.them}</span>}
         right={<><div className="text-base font-bold">{opp.name} {flag(opp.country)}</div><small className="text-muted-foreground">Eco {fmtMoney(M.themEco)}</small></>}
       />
 
       <div className="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[1fr_320px]">
         {/* Left */}
         <div className="lg:order-1 order-2">
+          {/* HLTV-style round timeline + momentum */}
+          {M.history.some((h: any) => typeof h.r === 'number') && (
+            <div className="mb-3 overflow-hidden rounded-xl border border-border bg-card/70">
+              <div className="flex items-center gap-3 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span>🎞️ Histórico de rounds</span>
+                <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-blu" /> CT</span>
+                <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-primary" /> TR</span>
+                <span className="ml-auto normal-case text-muted-foreground/70">💣 desarme 🛡️ tempo ⏱️ elim 💀</span>
+              </div>
+              <div className="px-3 py-2">
+                <RoundTimeline history={M.history} />
+                <MomGraph history={M.history} />
+              </div>
+            </div>
+          )}
           <div className="overflow-hidden rounded-xl border border-border bg-card/70">
             <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📡 Transmissão round a round</div>
             <div className="h-[36vh] overflow-auto">

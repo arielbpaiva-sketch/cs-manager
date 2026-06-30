@@ -85,6 +85,7 @@ export default function Mercado() {
       return next
     })
   }
+  const sArrow = (key: string) => { const s = sort.find(s => s.key === key); return s ? (s.dir === 'asc' ? ' ▲' : ' ▼') : '' }
   const sortBtn = (key: string, lbl: string) => {
     const idx = sort.findIndex(s => s.key === key); const s = idx >= 0 ? sort[idx] : null
     return <Button size="sm" variant={s ? 'default' : 'secondary'} onClick={() => toggleSort(key)}>{lbl}{s && ` ${s.dir === 'asc' ? '▲' : '▼'}${sort.length > 1 ? ` (${idx + 1}º)` : ''}`}</Button>
@@ -136,11 +137,11 @@ export default function Mercado() {
                    : 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_minmax(0,1fr)_48px_minmax(0,1.3fr)_56px_72px_90px_96px]')}>
               <div>Jogador</div>
               {!isFA && <div className="hidden sm:block">Time</div>}
-              <div>Id</div>
+              <div onClick={() => toggleSort('age')} className="cursor-pointer select-none hover:text-foreground">Id{sArrow('age')}</div>
               <div className="hidden sm:block">Funções</div>
-              <div className="hidden sm:block">OV</div>
+              <div onClick={() => toggleSort('ov')} className="hidden cursor-pointer select-none hover:text-foreground sm:block">OV{sArrow('ov')}</div>
               <div className="hidden sm:block">Pot.</div>
-              <div className="text-right sm:text-left">{isFA ? 'Signing' : 'Preço'}</div>
+              <div onClick={() => toggleSort('price')} className="cursor-pointer select-none text-right hover:text-foreground sm:text-left">{isFA ? 'Signing' : 'Preço'}{sArrow('price')}</div>
               <div></div>
             </div>
             {rows.map((p: any) => {

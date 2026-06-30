@@ -9,6 +9,7 @@ import { StarRating } from './primitives'
 import { PlayerAvatar } from './PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
 
@@ -80,6 +81,7 @@ const TABS: [string, string][] = [['geral', 'Visão geral'], ['pessoais', 'Dados
 
 export default function PlayerCard({ player, initialTab = 'geral' }: { player: any; initialTab?: string }) {
   const [tab, setTab] = useState(initialTab)
+  const [swapping, setSwapping] = useState(false)
   const p = player
   const G = E.getState()
   const u = E.userTeam()
@@ -100,6 +102,11 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
       {/* Header */}
       <div className="relative flex flex-wrap items-center gap-4 p-4"
         style={{ background: 'linear-gradient(105deg,#5a5f23 0%,#2c3a2a 38%,#13202b 70%)' }}>
+        <button
+          onClick={() => E.closeModal()}
+          aria-label="Fechar"
+          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white/90 transition hover:bg-black/70 hover:text-white"
+        ><X className="h-4 w-4" /></button>
         <PlayerAvatar player={p} size={80} rounded="lg" />
         <div>
           <h2 className="flex items-center gap-2.5 text-2xl font-extrabold">
@@ -328,20 +335,55 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
         })()}
       </div>
 
+      {/* Swap chooser: ao promover com 5 titulares, escolha quem vai pro banco */}
+      {swapping && (() => {
+        const starters = u.roster.filter((x: any) => !x.benched).slice(0, 5)
+        return (
+          <div className="border-t border-border bg-background/40 p-3">
+            <div className="mb-2 text-[12px] font-semibold">Promover <b className="text-primary">{p.n}</b> — quem vai pro banco?</div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {starters.map((s: any) => (
+                <button
+                  key={s.id}
+                  onClick={() => { E.swapStarter(p.id, s.id); setSwapping(false) }}
+                  className="flex items-center gap-2 rounded-lg border border-border px-2 py-1.5 text-left text-[13px] transition hover:border-primary/60 hover:bg-primary/10"
+                >
+                  <PlayerAvatar player={s} size={26} rounded="full" />
+                  <span className="font-semibold">{flag(s.nat)} {s.n}</span>
+                  <span className="text-muted-foreground">{s.roles[0]}</span>
+                  <ArrowDown className="ml-auto h-4 w-4 text-muted-foreground" />
+                </button>
+              ))}
+            </div>
+            <button className="mt-2 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setSwapping(false)}>Cancelar</button>
+          </div>
+        )
+      })()}
+
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 border-t border-border p-3">
         {isUserP ? (
           <>
             {p.demandPending && (
               <>
-                <span className="flex-1 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-[13px]">📣 {p.demandPending.txt}</span>
+                <span className="flex flex-1 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-[13px]"><Megaphone className="h-4 w-4 shrink-0 text-primary" /> {p.demandPending.txt}</span>
                 <Button size="sm" onClick={() => { E.resolveDemand(p.id, true); E.closeModal() }}>Atender</Button>
                 <Button size="sm" variant="destructive" onClick={() => { E.resolveDemand(p.id, false); E.closeModal() }}>Negar</Button>
               </>
             )}
-            <Button onClick={() => E.openModal({ type: 'renew', playerId: p.id })}>📝 Renovar contrato</Button>
-            <Button variant="secondary" onClick={() => E.toggleBench(p.id)}>{p.benched ? '⬆️ Promover a titular' : '⬇️ Mandar pro banco'}</Button>
-            <Button variant="destructive" onClick={() => E.openModal({ type: 'release', playerId: p.id })}>Dispensar</Button>
+            <Button onClick={() => E.openModal({ type: 'renew', playerId: p.id })}><FileSignature className="mr-1.5 h-4 w-4" /> Renovar contrato</Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (!p.benched) { E.toggleBench(p.id); return }                       // titular → banco: direto
+                const starters = u.roster.filter((x: any) => !x.benched).length
+                if (starters >= 5) setSwapping(true)                                   // banco → titular com 5: escolher quem sai
+                else E.toggleBench(p.id)
+              }}
+            >
+              {p.benched ? <><ArrowUp className="mr-1.5 h-4 w-4" /> Promover a titular</> : <><ArrowDown className="mr-1.5 h-4 w-4" /> Mandar pro banco</>}
+            </Button>
+            <Button variant="destructive" onClick={() => E.openModal({ type: 'release', playerId: p.id })}><UserMinus className="mr-1.5 h-4 w-4" /> Dispensar</Button>
             <Button variant="ghost" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button>
           </>
         ) : (

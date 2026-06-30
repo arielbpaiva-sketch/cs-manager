@@ -4,26 +4,37 @@ import { Panel } from '@/components/game/Panel'
 import { StatBar, Trend } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import {
+  Inbox, Landmark, BarChart3, Trophy, Calendar, Target, Ticket, Coins, Megaphone,
+  Newspaper, Users, CircleCheck, TriangleAlert, Handshake, X, ChevronRight,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 
-/* Metadados de categoria da inbox: ícone + cor + rótulo do remetente. */
-const CAT: Record<string, { icon: string; tone: string; bg: string; label: string }> = {
-  convite: { icon: '✉️', tone: 'text-primary', bg: 'bg-primary/15', label: 'Convite' },
-  proposta: { icon: '💰', tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Proposta' },
-  vestiario: { icon: '📣', tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Vestiário' },
-  serio: { icon: '📰', tone: 'text-blu', bg: 'bg-[hsl(var(--blu))]/15', label: 'Imprensa' },
-  torcida: { icon: '🙌', tone: 'text-primary', bg: 'bg-primary/15', label: 'Torcida' },
-  evento: { icon: '🏆', tone: 'text-pur', bg: 'bg-[hsl(var(--pur))]/15', label: 'Evento' },
-  bom: { icon: '✅', tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Boa' },
-  ruim: { icon: '⚠️', tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Alerta' },
+type Cat = { Icon: LucideIcon; tone: string; bg: string; label: string }
+const CAT: Record<string, Cat> = {
+  convite: { Icon: Ticket, tone: 'text-primary', bg: 'bg-primary/15', label: 'Convite' },
+  proposta: { Icon: Coins, tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Proposta' },
+  negociacao: { Icon: Handshake, tone: 'text-pur', bg: 'bg-[hsl(var(--pur))]/15', label: 'Negociação' },
+  vestiario: { Icon: Megaphone, tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Vestiário' },
+  serio: { Icon: Newspaper, tone: 'text-blu', bg: 'bg-[hsl(var(--blu))]/15', label: 'Imprensa' },
+  torcida: { Icon: Users, tone: 'text-primary', bg: 'bg-primary/15', label: 'Torcida' },
+  evento: { Icon: Trophy, tone: 'text-pur', bg: 'bg-[hsl(var(--pur))]/15', label: 'Evento' },
+  bom: { Icon: CircleCheck, tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Boa' },
+  ruim: { Icon: TriangleAlert, tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Alerta' },
 }
 const catOf = (type: string) => CAT[type] || CAT.serio
 
-function Avatar({ cat }: { cat: { icon: string; bg: string } }) {
-  return <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base', cat.bg)}>{cat.icon}</div>
+function Avatar({ cat }: { cat: Cat }) {
+  return <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', cat.bg)}><cat.Icon className={cn('h-[18px] w-[18px]', cat.tone)} /></div>
+}
+function Chip({ cat }: { cat: Cat }) {
+  return <span className={cn('rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wider', cat.bg, cat.tone)}>{cat.label}</span>
 }
 
-function Chip({ cat }: { cat: { tone: string; bg: string; label: string } }) {
-  return <span className={cn('rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wider', cat.bg, cat.tone)}>{cat.label}</span>
+const NEG_TXT: Record<string, string> = {
+  clubPending: 'Aguardando o clube responder', playerPending: 'Aguardando o jogador',
+  clubCountered: 'O clube fez contraproposta', clubAccepted: 'Clube liberou — proponha o contrato',
+  playerCountered: 'O jogador pede mais',
 }
 
 export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
@@ -32,6 +43,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
   E.recalcRanking()
   const next = findNextStop()
   const demands = u.roster.filter((p: any) => p.demandPending || p.wantsOut)
+  const negs = (G.negotiations || []).filter((n: any) => !['failed', 'done'].includes(n.stage))
   const news = G.news.slice(0, 14)
 
   const top = G.world.slice(0, 8)
@@ -40,7 +52,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
     .sort((a: any, b: any) => a.date - b.date)
     .slice(1, 6)
 
-  const unread = (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + demands.length
+  const unread = (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + demands.length + negs.length
     + news.filter((n: any) => n.detail).length
 
   return (
@@ -49,9 +61,12 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
       <div className="min-w-0">
         <Panel className="!p-0 overflow-hidden">
           <div className="flex items-center gap-2 border-b border-border bg-background/40 px-4 py-2.5">
-            <span className="text-[13px] font-bold">📥 Caixa de entrada</span>
+            <Inbox className="h-4 w-4 text-primary" />
+            <span className="text-[13px] font-bold">Caixa de entrada</span>
             {unread > 0 && <span className="rounded-full bg-primary/20 px-2 py-px text-[11px] font-bold text-primary">{unread}</span>}
-            <span className="ml-auto text-[11px] text-muted-foreground">{u.name}</span>
+            {news.length > 0 && (
+              <button onClick={() => E.clearNews()} className="ml-auto text-[11px] text-muted-foreground hover:text-foreground">limpar notícias</button>
+            )}
           </div>
 
           <div className="divide-y divide-border">
@@ -102,6 +117,31 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
               )
             })()}
 
+            {/* Negociações pendentes — levam à ação direto */}
+            {negs.map((n: any) => {
+              const cat = CAT.negociacao
+              const due = Math.max(0, Math.ceil((n.replyDate - G.date.getTime()) / 86400000))
+              return (
+                <div key={'neg' + n.id} className="flex gap-3 border-l-[3px] border-l-pur bg-[hsl(var(--pur))]/[0.05] px-4 py-3">
+                  <Avatar cat={cat} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-pur" />
+                      <Chip cat={cat} />
+                      <span className="ml-auto text-[11px] text-muted-foreground">{n.fromTeamName}</span>
+                    </div>
+                    <div className="mt-1 text-[14px] font-bold">{flag(n.playerNat)} {n.playerName}</div>
+                    <div className="text-xs text-muted-foreground">{NEG_TXT[n.stage] || n.stage}{(n.stage === 'clubPending' || n.stage === 'playerPending') ? ` · ~${due}d` : ''}</div>
+                    <div className="mt-2 flex gap-2">
+                      {n.stage === 'clubAccepted'
+                        ? <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>
+                        : <Button size="sm" variant="secondary" onClick={() => onNav?.('mercado')}>Abrir negociação <ChevronRight className="ml-1 h-3.5 w-3.5" /></Button>}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+
             {/* Pendências de vestiário */}
             {demands.map((p: any) => {
               const cat = CAT.vestiario
@@ -112,7 +152,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
                     <div className="flex items-center gap-2">
                       <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red2" />
                       <Chip cat={cat} />
-                      <span className="ml-auto text-[11px] text-muted-foreground">{flag(p.nat)} {p.n}{p.wantsOut && ' · quer sair'}</span>
+                      <button onClick={() => E.openModal({ type: 'player', id: p.id, tab: 'geral' })} className="ml-auto text-[11px] text-muted-foreground hover:text-foreground">{flag(p.nat)} {p.n}{p.wantsOut && ' · quer sair'} ›</button>
                     </div>
                     <div className="mt-1 text-[13px]">{p.demandPending?.txt || `${p.n} está insatisfeito e quer sair.`}</div>
                     {p.demandPending && (
@@ -126,14 +166,14 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
               )
             })}
 
-            {/* Notícias / mídia */}
+            {/* Notícias / mídia — clicáveis + dispensáveis */}
             {news.map((n: any) => {
               const cat = catOf(n.type)
               return (
                 <div
                   key={n.id}
                   onClick={() => n.detail && E.openModal({ type: 'news', id: n.id })}
-                  className={cn('flex gap-3 px-4 py-2.5', n.detail && 'cursor-pointer hover:bg-secondary/40')}
+                  className={cn('group flex gap-3 px-4 py-2.5', n.detail && 'cursor-pointer hover:bg-secondary/40')}
                 >
                   <Avatar cat={cat} />
                   <div className="min-w-0 flex-1">
@@ -142,6 +182,11 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
                       <Chip cat={cat} />
                       <span className="truncate text-[11px] text-muted-foreground">{n.who}</span>
                       <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{n.date}</span>
+                      <button
+                        onClick={e => { e.stopPropagation(); E.dismissNews(n.id) }}
+                        aria-label="Dispensar"
+                        className="shrink-0 rounded p-0.5 text-muted-foreground/50 transition hover:bg-foreground/10 hover:text-foreground sm:opacity-0 sm:group-hover:opacity-100"
+                      ><X className="h-3.5 w-3.5" /></button>
                     </div>
                     <div className="mt-0.5 text-[13px] font-semibold leading-snug">{n.txt}</div>
                     {n.detail && <p className="mt-0.5 line-clamp-1 text-[12px] text-muted-foreground">{n.detail.split('\n')[0]} <span className="text-primary">› ler</span></p>}
@@ -150,7 +195,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
               )
             })}
 
-            {news.length === 0 && !demands.length && !G.pendingInvite && !G.pendingOffer && (
+            {news.length === 0 && !demands.length && !negs.length && !G.pendingInvite && !G.pendingOffer && (
               <p className="px-4 py-6 text-center text-sm text-muted-foreground">Caixa de entrada vazia.</p>
             )}
           </div>
@@ -166,7 +211,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
           const txt = bc.value >= 60 ? 'text-grn' : bc.value >= 40 ? 'text-primary' : 'text-red2'
           return (
             <Panel className="mb-0">
-              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🏛️ Confiança da diretoria</div>
+              <RailHeader Icon={Landmark}>Confiança da diretoria</RailHeader>
               <div className="mb-1 flex items-baseline justify-between">
                 <span className={cn('text-sm font-bold', txt)}>{bc.label}</span>
                 <span className="font-mono-num text-lg font-extrabold" style={{ color: tone }}>{bc.value}</span>
@@ -174,9 +219,12 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
               <div className="h-[7px] w-full overflow-hidden rounded-full bg-foreground/10">
                 <div className="h-full rounded-full transition-all" style={{ width: `${bc.value}%`, background: tone }} />
               </div>
-              <div className="mt-2 rounded-lg bg-background/40 px-2.5 py-1.5">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Objetivo da temporada</div>
-                <div className="text-[13px] font-semibold">🎯 {bc.objective}</div>
+              <div className="mt-2 flex items-center gap-2 rounded-lg bg-background/40 px-2.5 py-1.5">
+                <Target className="h-4 w-4 shrink-0 text-primary" />
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Objetivo da temporada</div>
+                  <div className="text-[13px] font-semibold">{bc.objective}</div>
+                </div>
               </div>
             </Panel>
           )
@@ -184,15 +232,15 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
 
         {next && (
           <Panel className="mb-0">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🎯 Próximo evento</div>
+            <RailHeader Icon={Target}>Próximo evento</RailHeader>
             <div className="text-sm font-bold">{next.name}</div>
             <div className="mt-0.5 text-xs text-muted-foreground">{flag(next.country)} {next.city} · {next.date.getDate()} {MONTHS[next.date.getMonth()]} · {fmtMoney(next.prize)}</div>
             <div className="mt-2">
               {(() => {
                 const confirmed = next.field ? next.field.includes(u.id) : (next.invites ? next.invites.some((iv: any) => iv.teamId === u.id && iv.status === 'confirmed') : null)
                 const invited = next.invites ? next.invites.some((iv: any) => iv.teamId === u.id && iv.status !== 'declined') : null
-                if (confirmed) return <span className="inline-block rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 text-xs font-semibold text-grn">✓ Presença confirmada</span>
-                if (invited) return <span className="inline-block rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">✉️ Convidado · responda o convite</span>
+                if (confirmed) return <span className="inline-block rounded-full bg-[hsl(var(--grn))]/15 px-2 py-1 text-xs font-semibold text-grn">Presença confirmada</span>
+                if (invited) return <span className="inline-block rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">Convidado · responda o convite</span>
                 if (next.invites) return <span className="inline-block rounded-full bg-[hsl(var(--red))]/15 px-2 py-1 text-xs font-semibold text-red2">Fora deste evento</span>
                 return <span className="inline-block rounded-full bg-muted/40 px-2 py-1 text-xs font-semibold text-muted-foreground">Convites abrem ~60 dias antes</span>
               })()}
@@ -201,21 +249,21 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
         )}
 
         <Panel className="mb-0">
-          <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 Relatório do time</div>
+          <RailHeader Icon={BarChart3}>Relatório do time</RailHeader>
           <ReportBar label="Moral" value={u.morale} />
           <ReportBar label="Química" value={computeChemistry(u)} />
           <ReportBar label="Força" value={Math.round(teamStrength(u))} />
         </Panel>
 
         <Panel className="mb-0">
-          <button onClick={() => onNav?.('rank')} className="mb-2 flex w-full items-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
-            🏆 Valve Ranking <span className="ml-auto text-primary">ver tudo ›</span>
+          <button onClick={() => onNav?.('rank')} className="mb-2 flex w-full items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
+            <Trophy className="h-3.5 w-3.5" /> Valve Ranking <span className="ml-auto flex items-center text-primary">ver tudo <ChevronRight className="h-3.5 w-3.5" /></span>
           </button>
           <div className="space-y-px">
             {top.map((t: any) => (
               <div key={t.id} className={cn('flex items-center gap-2 rounded px-1.5 py-1 text-[13px]', t.isUser && 'bg-primary/10')}>
                 <span className="w-5 text-right font-mono-num text-muted-foreground">{t.rank}</span>
-                <span className="truncate">{t.isUser && '⭐ '}{flag(t.country)} {t.name}</span>
+                <span className="truncate">{flag(t.country)} {t.name}</span>
                 <span className="ml-auto font-mono-num font-semibold text-primary">{t.points}</span>
               </div>
             ))}
@@ -223,8 +271,8 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
         </Panel>
 
         <Panel className="mb-0">
-          <button onClick={() => onNav?.('calendario')} className="mb-2 flex w-full items-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
-            📅 Próximas partidas <span className="ml-auto text-primary">calendário ›</span>
+          <button onClick={() => onNav?.('calendario')} className="mb-2 flex w-full items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
+            <Calendar className="h-3.5 w-3.5" /> Próximas partidas <span className="ml-auto flex items-center text-primary">calendário <ChevronRight className="h-3.5 w-3.5" /></span>
           </button>
           <div className="space-y-px">
             {fixtures.map((t: any, i: number) => {
@@ -240,6 +288,14 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
           </div>
         </Panel>
       </div>
+    </div>
+  )
+}
+
+function RailHeader({ Icon, children }: { Icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <Icon className="h-3.5 w-3.5" /> {children}
     </div>
   )
 }

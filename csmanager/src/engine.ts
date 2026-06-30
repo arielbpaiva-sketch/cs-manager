@@ -2604,6 +2604,20 @@ export function toggleBench(playerId) {
   p.benched = !p.benched; ensureFiveBench(); computeChemistry(u); saveLocal(); render();
 }
 
+/** Promove um reserva a titular trocando por um titular específico (vai pro banco). */
+export function swapStarter(promoteId, benchId) {
+  const u = userTeam();
+  const pin = u.roster.find(x => x.id == promoteId), pout = u.roster.find(x => x.id == benchId);
+  if (!pin || !pout) return;
+  pin.benched = false; pout.benched = true;
+  ensureFiveBench(); computeChemistry(u); saveLocal(); render();
+}
+
+/** Remove uma notícia da inbox (não afeta convites/propostas/pedidos). */
+export function dismissNews(id) { G.news = G.news.filter(n => n.id !== id); saveLocal(); render(); }
+/** Limpa todas as notícias da inbox. */
+export function clearNews() { G.news = []; saveLocal(); render(); }
+
 /* ---------------- INFRA ---------------- */
 export const INFRA = [
   { k: 'hq', n: 'HQ / Gaming House', max: 5, desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l },

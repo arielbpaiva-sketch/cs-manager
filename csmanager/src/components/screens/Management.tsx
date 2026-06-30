@@ -4,6 +4,7 @@ import {
   fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime,
 } from '@/engine'
 import { cn } from '@/lib/utils'
+import { ChevronLeft, ChevronRight, ChevronsRight, ChevronRight as Caret } from 'lucide-react'
 import { Crest, ThemeToggle } from '@/components/game/primitives'
 import Inicio from './views/Inicio'
 import Elenco from './views/Elenco'
@@ -42,20 +43,14 @@ function StatChip({ label, value, tone }: { label: string; value: React.ReactNod
 
 const NAV_LABEL: Record<string, string> = Object.fromEntries(NAV)
 
+const NAV_KEYS = NAV.map(([k]) => k)
+
 export default function Management() {
   const { G } = useGame()
-  const [hist, setHist] = useState<string[]>(['inicio'])
-  const [idx, setIdx] = useState(0)
-  const view = hist[idx]
-  const setView = (v: string) => {
-    if (v === view) return
-    const h = hist.slice(0, idx + 1)
-    h.push(v)
-    setHist(h)
-    setIdx(h.length - 1)
-  }
-  const canBack = idx > 0
-  const canFwd = idx < hist.length - 1
+  const [view, setView] = useState('inicio')
+  const navIdx = NAV_KEYS.indexOf(view)
+  const canBack = navIdx > 0
+  const canFwd = navIdx >= 0 && navIdx < NAV_KEYS.length - 1
   const u = E.userTeam()
   E.recalcRanking()
 
@@ -70,23 +65,25 @@ export default function Management() {
         <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-3 py-2.5 sm:px-5">
           <div className="flex items-center">
             <button
-              onClick={() => canBack && setIdx(idx - 1)}
+              onClick={() => canBack && setView(NAV_KEYS[navIdx - 1])}
               disabled={!canBack}
-              aria-label="Voltar"
-              className="flex h-8 w-7 items-center justify-center rounded-l-lg border border-border bg-card/60 text-base transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
-            >‹</button>
+              aria-label="Seção anterior"
+              title={canBack ? `Ir para ${NAV_LABEL[NAV_KEYS[navIdx - 1]]}` : undefined}
+              className="flex h-8 w-7 items-center justify-center rounded-l-lg border border-border bg-card/60 transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
+            ><ChevronLeft className="h-4 w-4" /></button>
             <button
-              onClick={() => canFwd && setIdx(idx + 1)}
+              onClick={() => canFwd && setView(NAV_KEYS[navIdx + 1])}
               disabled={!canFwd}
-              aria-label="Avançar (histórico)"
-              className="flex h-8 w-7 items-center justify-center rounded-r-lg border border-l-0 border-border bg-card/60 text-base transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
-            >›</button>
+              aria-label="Próxima seção"
+              title={canFwd ? `Ir para ${NAV_LABEL[NAV_KEYS[navIdx + 1]]}` : undefined}
+              className="flex h-8 w-7 items-center justify-center rounded-r-lg border border-l-0 border-border bg-card/60 transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
+            ><ChevronRight className="h-4 w-4" /></button>
           </div>
           <Crest country={u.country} name={u.name} size={42} />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 truncate text-[15px] font-extrabold leading-tight">
               {u.name}
-              <span className="font-normal text-foreground/35">›</span>
+              <Caret className="h-3.5 w-3.5 text-foreground/35" />
               <span className="font-semibold text-primary">{NAV_LABEL[view]}</span>
             </div>
             <div className="text-[11px] text-foreground/55">{DAYS[G.date.getDay()]}, {fmtDate(G.date)} · Temporada {G.season}</div>
@@ -110,7 +107,7 @@ export default function Management() {
             >
               <span className="hidden truncate sm:inline">{nextStopLabel(G)}</span>
               <span className="sm:hidden">{G.matchToday ? 'Jogar' : G.pendingInvite ? 'Convite' : G.pendingOffer ? 'Proposta' : E.userNegPending() ? 'Negociar' : 'Avançar'}</span>
-              <span>▶▶</span>
+              <ChevronsRight className="h-4 w-4 shrink-0" />
             </button>
           </div>
         </div>

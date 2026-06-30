@@ -2772,3 +2772,23 @@ export function prosCons(p) {
 }
 export function projectedOvOf(p) { return projectedOv(p); }
 
+/* ---------------- team brand colors (#7) ----------------
+   Cor de marca por organização (matiz HSL principal, lightness fixada p/ ler bem no dark).
+   Times sem entrada explícita recebem um matiz determinístico pelo nome. */
+const TEAM_HUE = {
+  'Vitality': 52, 'Spirit': 190, 'Falcons': 150, 'MOUZ': 0, 'Natus Vincere': 47,
+  'NAVI': 47, 'FaZe': 4, 'G2': 354, 'FURIA': 174, 'The MongolZ': 14, 'Astralis': 2,
+  'Liquid': 211, 'Team Liquid': 211, 'Heroic': 50, 'Aurora': 282, 'BetBoom': 40,
+  'Virtus.pro': 28, 'Cloud9': 205, 'GamerLegion': 96, 'paiN': 350, 'Complexity': 222,
+  '9z': 264, 'Fnatic': 24, 'ENCE': 158, 'Eternal Fire': 18, 'MIBR': 130, 'NIP': 36,
+  'Ninjas in Pyjamas': 36, 'SK': 8, 'mousesports': 0,
+};
+/** Matiz (0-360) da marca de um time — explícito ou derivado do nome. */
+export function teamHue(team) {
+  const name = typeof team === 'string' ? team : (team && team.name) || '';
+  if (TEAM_HUE[name] != null) return TEAM_HUE[name];
+  return Math.abs(hash(name)) % 360;
+}
+/** String HSL "h s% l%" pronta p/ as CSS vars de accent (dark-friendly). */
+export function teamPrimaryHSL(team, l = 56, s = 88) { return `${teamHue(team)} ${s}% ${l}%`; }
+

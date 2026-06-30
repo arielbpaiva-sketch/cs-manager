@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
 import { Toaster, toast } from 'sonner'
-import { useGame, bindToast } from '@/store'
+import { useGame, bindToast, E } from '@/store'
+import { applyTeamColor } from '@/theme'
+import { teamPrimaryHSL } from '@/engine'
 import Setup from '@/components/screens/Setup'
 import Management from '@/components/screens/Management'
 import MatchScreen from '@/components/screens/MatchScreen'
@@ -10,6 +12,11 @@ import ModalHost from '@/components/screens/ModalHost'
 export default function App() {
   useEffect(() => { bindToast((m: string) => { if (m) toast(m) }) }, [])
   const { G, M } = useGame()
+
+  const userName: string | null = G ? (E.userTeam()?.name ?? null) : null
+  useEffect(() => {
+    applyTeamColor(userName ? teamPrimaryHSL(userName) : null)
+  }, [userName])
 
   let screen: React.ReactNode
   if (!G) screen = <Setup />
@@ -27,7 +34,7 @@ export default function App() {
         toastOptions={{
           style: {
             background: 'hsl(214 18% 18%)',
-            border: '1px solid hsl(36 91% 55% / 0.5)',
+            border: '1px solid hsl(var(--primary) / 0.5)',
             color: 'hsl(210 25% 92%)',
           },
         }}

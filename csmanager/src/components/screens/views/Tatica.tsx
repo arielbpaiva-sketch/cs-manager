@@ -3,6 +3,7 @@ import { flag, teamMapPool, startingFive, styleFamiliarity, scaleColor } from '@
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
+import { TacticalBoard } from '@/components/game/TacticalBoard'
 import { cn } from '@/lib/utils'
 
 const STYLES: [string, string][] = [['default', 'Padrão'], ['aggressive', 'Agressivo'], ['contact', 'Contato'], ['tactical', 'Tático'], ['anti', 'Anti-strat'], ['eco-heavy', 'Econômico']]
@@ -15,7 +16,14 @@ export default function Tatica() {
 
   return (
     <>
-      <PageHeader icon="♟️" title="Táticas & Mapas" subtitle="Filosofia padrão das partidas, treino de mapas e funções" />
+      <PageHeader icon="♟️" title="Táticas & Mapas" subtitle="Posicionamento, filosofia padrão das partidas, treino de mapas e funções" />
+
+      <Panel>
+        <SectionTitle icon="🗺️">Quadro tático · posicionamento</SectionTitle>
+        <p className="mb-3 text-xs text-muted-foreground">Defina onde cada titular joga em ataque e defesa. Preenchido automaticamente pela função — ajuste arrastando.</p>
+        <TacticalBoard />
+      </Panel>
+
       <Panel>
         <SectionTitle icon="♟️">Filosofia tática (padrão das partidas)</SectionTitle>
         <p className="mb-3 text-xs text-muted-foreground">Define como coach + IGL conduzem por padrão — agora pré-configura cada partida (ainda editável antes e durante o jogo).</p>

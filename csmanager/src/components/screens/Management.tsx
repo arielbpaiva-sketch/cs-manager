@@ -40,20 +40,55 @@ function StatChip({ label, value, tone }: { label: string; value: React.ReactNod
   )
 }
 
+const NAV_LABEL: Record<string, string> = Object.fromEntries(NAV)
+
 export default function Management() {
   const { G } = useGame()
-  const [view, setView] = useState('inicio')
+  const [hist, setHist] = useState<string[]>(['inicio'])
+  const [idx, setIdx] = useState(0)
+  const view = hist[idx]
+  const setView = (v: string) => {
+    if (v === view) return
+    const h = hist.slice(0, idx + 1)
+    h.push(v)
+    setHist(h)
+    setIdx(h.length - 1)
+  }
+  const canBack = idx > 0
+  const canFwd = idx < hist.length - 1
   const u = E.userTeam()
   E.recalcRanking()
+
+  const next = findNextStop()
+  const alerts = u.roster.filter((p: any) => p.demandPending || p.wantsOut).length
+    + (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + (E.userNegPending() ? 1 : 0)
 
   return (
     <div className="flex min-h-screen flex-col">
       {/* ===== Branded top bar ===== */}
       <header className="bar-grad sticky top-0 z-40 border-b border-white/10 shadow-lg">
         <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-3 py-2.5 sm:px-5">
+          <div className="flex items-center">
+            <button
+              onClick={() => canBack && setIdx(idx - 1)}
+              disabled={!canBack}
+              aria-label="Voltar"
+              className="flex h-8 w-7 items-center justify-center rounded-l-lg border border-border bg-card/60 text-base transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
+            >‹</button>
+            <button
+              onClick={() => canFwd && setIdx(idx + 1)}
+              disabled={!canFwd}
+              aria-label="Avançar (histórico)"
+              className="flex h-8 w-7 items-center justify-center rounded-r-lg border border-l-0 border-border bg-card/60 text-base transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
+            >›</button>
+          </div>
           <Crest country={u.country} name={u.name} size={42} />
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-extrabold leading-tight">{u.name}</div>
+            <div className="flex items-center gap-1.5 truncate text-[15px] font-extrabold leading-tight">
+              {u.name}
+              <span className="font-normal text-foreground/35">›</span>
+              <span className="font-semibold text-primary">{NAV_LABEL[view]}</span>
+            </div>
             <div className="text-[11px] text-foreground/55">{DAYS[G.date.getDay()]}, {fmtDate(G.date)} · Temporada {G.season}</div>
           </div>
 
@@ -115,6 +150,28 @@ export default function Management() {
         {view === 'rank' && <Rank />}
         {view === 'save' && <SaveView />}
       </main>
+
+      {/* ===== Bottom status bar ===== */}
+      <footer className="sticky bottom-0 z-30 border-t border-white/10 bg-card/85 backdrop-blur">
+        <div className="mx-auto flex max-w-[1320px] items-center gap-4 px-3 py-1.5 text-[12px] sm:px-5">
+          <span className="flex items-center gap-1.5">
+            <span className="text-foreground/45">Caixa</span>
+            <b className={cn('font-mono-num', u.budget < 0 ? 'text-red2' : 'text-grn')}>{fmtMoney(u.budget)}</b>
+          </span>
+          {next && (
+            <span className="flex items-center gap-1.5 truncate text-foreground/70">
+              <span className="text-foreground/45">Próximo</span>
+              <span className="truncate">{next.name}</span>
+              <span className="shrink-0 text-foreground/45">({Math.max(0, Math.round((stripTime(next.date).getTime() - stripTime(G.date).getTime()) / 86400000))}d)</span>
+            </span>
+          )}
+          <button onClick={() => setView('inicio')} className="ml-auto shrink-0">
+            {alerts > 0
+              ? <span className="rounded-full bg-red2/15 px-2 py-0.5 font-semibold text-red2">{alerts} alerta{alerts > 1 ? 's' : ''}</span>
+              : <span className="text-foreground/45">sem alertas</span>}
+          </button>
+        </div>
+      </footer>
     </div>
   )
 }

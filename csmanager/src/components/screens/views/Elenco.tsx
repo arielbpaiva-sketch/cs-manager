@@ -6,7 +6,7 @@ import { PageHeader, OvBadge, RoleTag, Tag, StatBar } from '@/components/game/pr
 import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { Input } from '@/components/ui/input'
 import { useSort } from '@/hooks/use-sort'
-import { Users } from 'lucide-react'
+import { Users, Bandage, TriangleAlert, Megaphone } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 /** Mini-sparkline do rating dos últimos eventos (cai pro form bar se não houver). */
@@ -40,7 +40,11 @@ function Row({ p, zebra }: { p: any; zebra: boolean }) {
       <td className="px-2 py-2 font-semibold">
         <span className="flex items-center gap-2">
           <PlayerAvatar player={p} size={26} rounded="full" />
-          <span>{flag(p.nat)} {p.n}{p.injuredDays > 0 && ' 🩹'}{p.wantsOut && ' ⚠️'}{p.demandPending && ' 📣'}</span>
+          <span className="flex items-center gap-1">{flag(p.nat)} {p.n}
+            {p.injuredDays > 0 && <Bandage className="h-3.5 w-3.5 text-red2" />}
+            {p.wantsOut && <TriangleAlert className="h-3.5 w-3.5 text-red2" />}
+            {p.demandPending && <Megaphone className="h-3.5 w-3.5 text-primary" />}
+          </span>
         </span>
       </td>
       <td className="px-2 py-2 text-muted-foreground">{p.age}</td>

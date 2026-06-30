@@ -9,7 +9,7 @@ import { StarRating } from './primitives'
 import { PlayerAvatar } from './PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, ThumbsUp, ThumbsDown } from 'lucide-react'
+import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, ThumbsUp, ThumbsDown, TriangleAlert, Trophy } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
 
@@ -180,7 +180,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                 <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Características</h4>
                 <ul className="space-y-1 text-[13px]">
                   {p.tr.length ? p.tr.map((t: string) => (
-                    <li key={t} title={TRAITS[t]?.d}>{TRAITS[t]?.good === false ? '⚠️' : '✦'} {TRAITS[t]?.n || t}</li>
+                    <li key={t} title={TRAITS[t]?.d} className="flex items-center gap-1.5">{TRAITS[t]?.good === false ? <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-red2" /> : <span className="text-gold">✦</span>} {TRAITS[t]?.n || t}</li>
                   )) : <li className="text-muted-foreground">Sem características marcantes.</li>}
                 </ul>
               </Col>
@@ -321,7 +321,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                       <tr key={i} className="border-t border-border/60">
                         <td className="px-2 py-1.5 font-mono-num text-muted-foreground">{c.year}</td>
                         <td className="px-2 py-1.5">{c.eventName}{c.tier ? <span className="ml-1 text-[10px] text-muted-foreground">T{c.tier}</span> : null}</td>
-                        <td className="px-2 py-1.5 text-center font-mono-num">{c.placement === 1 ? '🏆' : `${c.placement}º`}</td>
+                        <td className="px-2 py-1.5 text-center font-mono-num">{c.placement === 1 ? <Trophy className="inline h-4 w-4 text-gold" /> : `${c.placement}º`}</td>
                         <td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{c.maps}</td>
                         <td className="px-2 py-1.5 text-center font-mono-num">{c.k}-{c.d}-{c.a}</td>
                         <td className={cn('px-2 py-1.5 text-center font-mono-num font-bold', rColor(c.rating))}>{(c.rating || 0).toFixed(2)}</td>

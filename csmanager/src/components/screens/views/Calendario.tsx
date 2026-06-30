@@ -2,7 +2,7 @@ import { E } from '@/store'
 import { fmtMoney, flag, MONTHS, stripTime, findNextStop, eventKey } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Ticket } from "lucide-react"
 import { cn } from '@/lib/utils'
 
 export default function Calendario() {
@@ -45,7 +45,7 @@ export default function Calendario() {
                   {t.major && <span className="rounded bg-primary/20 px-1.5 py-px text-[10px] font-bold text-primary">MAJOR</span>}
                   <span className={cn('rounded px-1.5 py-px text-[10px] font-bold', tierCls)}>{tierLabel}</span>
                   <span className="rounded bg-secondary px-1.5 py-px text-[10px] font-bold text-muted-foreground">{t.format === 'swiss8' ? 'Suíço 8' : 'Suíço 16'}</span>
-                  {t.rewardSlot && <span className="rounded bg-blu/20 px-1.5 py-px text-[10px] font-bold text-blu">🎟️ vaga p/ {t.rewardSlot.targetEventName}</span>}
+                  {t.rewardSlot && <span className="rounded bg-blu/20 px-1.5 py-px text-[10px] font-bold text-blu"><Ticket className="mr-0.5 inline h-3 w-3" /> vaga p/ {t.rewardSlot.targetEventName}</span>}
                   {isNext && <span className="rounded bg-primary px-1.5 py-px text-[10px] font-bold text-primary-foreground">PRÓXIMO</span>}
                 </div>
                 <div className="mt-0.5 text-xs text-muted-foreground">{flag(t.country)} {t.city} · prêmio {fmtMoney(t.prize)}</div>

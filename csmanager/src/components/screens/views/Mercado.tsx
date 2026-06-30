@@ -6,11 +6,11 @@ import { PageHeader, OvBadge, RoleTag } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from "@/lib/utils"
-import { ArrowLeftRight } from "lucide-react"
+import { ArrowLeftRight, Handshake } from "lucide-react"
 
 const NEG_LABELS: Record<string, string> = {
-  clubPending: '⏳ Aguardando o clube', playerPending: '⏳ Aguardando o jogador', clubCountered: '↩️ Contraproposta do clube',
-  clubAccepted: '✅ Clube liberou — proponha contrato', playerCountered: '↩️ Jogador pede mais',
+  clubPending: 'Aguardando o clube', playerPending: 'Aguardando o jogador', clubCountered: 'Contraproposta do clube',
+  clubAccepted: 'Clube liberou — proponha contrato', playerCountered: 'Jogador pede mais',
 }
 
 function Negotiations() {
@@ -19,7 +19,7 @@ function Negotiations() {
   if (!negs.length) return null
   return (
     <Panel className="!p-0 overflow-hidden">
-      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🤝 Negociações em andamento</div>
+      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Handshake className="mr-1.5 inline h-3.5 w-3.5" /> Negociações em andamento</div>
       <div>
         {negs.map((n: any) => {
           const due = Math.max(0, Math.ceil((n.replyDate - G.date.getTime()) / 86400000))
@@ -108,7 +108,7 @@ export default function Mercado() {
         ))}
       </div>
 
-      {!open && tab !== 'sell' && <Notice tone="bad">🔴 Janela fechada — compras entre clubes só em <b>jan/jun/jul</b>. Agentes livres podem entrar a qualquer momento.</Notice>}
+      {!open && tab !== 'sell' && <Notice tone="bad">Janela fechada — compras entre clubes só em <b>jan/jun/jul</b>. Agentes livres podem entrar a qualquer momento.</Notice>}
 
       {tab === 'sell' ? (
         <SellPanel />

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { E } from '@/store'
 import { DB, VERSION } from '@/engine'
 import { flagEmoji, ThemeToggle } from '@/components/game/primitives'
+import { Trophy, Sprout, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -79,8 +80,8 @@ export default function Setup() {
 
         <Field label="2 · Como quer começar?">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Opt active={mode === 'real'} onClick={() => setMode('real')}>🏆 Assumir um time real</Opt>
-            <Opt active={mode === 'scratch'} onClick={() => setMode('scratch')}>🌱 Criar organização do zero</Opt>
+            <Opt active={mode === 'real'} onClick={() => setMode('real')}><span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4" /> Assumir um time real</span></Opt>
+            <Opt active={mode === 'scratch'} onClick={() => setMode('scratch')}><span className="inline-flex items-center gap-1.5"><Sprout className="h-4 w-4" /> Criar organização do zero</span></Opt>
           </div>
         </Field>
 
@@ -127,7 +128,7 @@ export default function Setup() {
         <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Continuar de um save</label>
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:border-primary/60">
-            ⬆️ Carregar arquivo (.json)
+            <Upload className="mr-1.5 inline h-4 w-4" /> Carregar arquivo (.json)
             <input type="file" accept=".json" className="hidden" onChange={loadFile} />
           </label>
         </div>

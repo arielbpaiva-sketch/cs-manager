@@ -229,13 +229,13 @@ function Live() {
             <Panel className="text-center">
               {!seriesDone ? (
                 <>
-                  <h2 className="text-[15px] font-bold">{M.score.us > M.score.them ? '✅ Mapa vencido' : '❌ Mapa perdido'} ({M.score.us}-{M.score.them})</h2>
+                  <h2 className="flex items-center justify-center gap-1.5 text-[15px] font-bold">{M.score.us > M.score.them ? <><Check className="h-4 w-4 text-grn" /> Mapa vencido</> : <><X className="h-4 w-4 text-red2" /> Mapa perdido</>} ({M.score.us}-{M.score.them})</h2>
                   <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · MD{M.series.bo} — série <b>{M.series.usMaps}-{M.series.themMaps}</b></p>
                   <Button className="w-full" onClick={() => E.startNextMap()}>Próximo mapa ▶</Button>
                 </>
               ) : (
                 <>
-                  <h2 className="text-[15px] font-bold">{M.series.usMaps > M.series.themMaps ? '🏆 Série vencida!' : '❌ Série perdida'}</h2>
+                  <h2 className="flex items-center justify-center gap-1.5 text-[15px] font-bold">{M.series.usMaps > M.series.themMaps ? <><Trophy className="h-4 w-4 text-gold" /> Série vencida!</> : <><X className="h-4 w-4 text-red2" /> Série perdida</>}</h2>
                   <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · {M.series.usMaps}-{M.series.themMaps} em mapas</p>
                   <Button className="w-full" onClick={() => E.seriesDone()}>Continuar →</Button>
                 </>

@@ -5,8 +5,25 @@ import { StatBar, Trend } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-const NEWS_BORDER: Record<string, string> = {
-  serio: 'border-l-blu', torcida: 'border-l-primary', evento: 'border-l-pur', bom: 'border-l-[hsl(var(--grn))]', ruim: 'border-l-[hsl(var(--red))]',
+/* Metadados de categoria da inbox: ícone + cor + rótulo do remetente. */
+const CAT: Record<string, { icon: string; tone: string; bg: string; label: string }> = {
+  convite: { icon: '✉️', tone: 'text-primary', bg: 'bg-primary/15', label: 'Convite' },
+  proposta: { icon: '💰', tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Proposta' },
+  vestiario: { icon: '📣', tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Vestiário' },
+  serio: { icon: '📰', tone: 'text-blu', bg: 'bg-[hsl(var(--blu))]/15', label: 'Imprensa' },
+  torcida: { icon: '🙌', tone: 'text-primary', bg: 'bg-primary/15', label: 'Torcida' },
+  evento: { icon: '🏆', tone: 'text-pur', bg: 'bg-[hsl(var(--pur))]/15', label: 'Evento' },
+  bom: { icon: '✅', tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Boa' },
+  ruim: { icon: '⚠️', tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Alerta' },
+}
+const catOf = (type: string) => CAT[type] || CAT.serio
+
+function Avatar({ cat }: { cat: { icon: string; bg: string } }) {
+  return <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-base', cat.bg)}>{cat.icon}</div>
+}
+
+function Chip({ cat }: { cat: { tone: string; bg: string; label: string } }) {
+  return <span className={cn('rounded px-1.5 py-px text-[10px] font-bold uppercase tracking-wider', cat.bg, cat.tone)}>{cat.label}</span>
 }
 
 export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
@@ -15,114 +32,133 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
   E.recalcRanking()
   const next = findNextStop()
   const demands = u.roster.filter((p: any) => p.demandPending || p.wantsOut)
-  const feature = G.news.find((n: any) => n.detail) || G.news[0]
-  const rest = G.news.filter((n: any) => n !== feature).slice(0, 12)
+  const news = G.news.slice(0, 14)
 
   const top = G.world.slice(0, 8)
   const fixtures = G.calendar
     .filter((t: any) => t.date >= stripTime(G.date))
     .sort((a: any, b: any) => a.date - b.date)
-    .slice(1, 6) // skip the next event (already shown in "Próximo evento")
+    .slice(1, 6)
+
+  const unread = (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + demands.length
+    + news.filter((n: any) => n.detail).length
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
-      {/* ===== Main column ===== */}
-      <div className="min-w-0 space-y-4">
-        {/* Tournament invite */}
-        {G.pendingInvite && (
-          <Panel className="border-l-[3px] border-l-primary">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary">✉️ Convite de torneio</div>
-            <div className="text-[16px] font-extrabold">{flag(G.pendingInvite.country)} {G.pendingInvite.tName}</div>
-            <div className="text-xs text-muted-foreground">
-              {G.pendingInvite.city} · {G.pendingInvite.major ? 'MAJOR' : G.pendingInvite.tier === 3 ? 'Minor (tier 3)' : `Tier ${G.pendingInvite.tier}`} · confirmar até {fmtDate(new Date(G.pendingInvite.deadline))}
-            </div>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">Confirme a participação. Se recusar (ou perder o prazo), a vaga é oferecida a outro time.</p>
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" onClick={() => E.respondInvite(true)}>Confirmar presença</Button>
-              <Button size="sm" variant="destructive" onClick={() => E.respondInvite(false)}>Recusar</Button>
-            </div>
-          </Panel>
-        )}
-        {/* Incoming transfer offer for one of your players */}
-        {G.pendingOffer && (
-          <Panel className="border-l-[3px] border-l-grn">
-            <div className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-grn">💰 Proposta por jogador</div>
-            <div className="text-[16px] font-extrabold">{G.pendingOffer.fromTeamName} quer {G.pendingOffer.playerName}</div>
-            <div className="text-xs text-muted-foreground">
-              OV {G.pendingOffer.ov} · oferta {fmtMoney(G.pendingOffer.fee)} · salário proposto {fmtMoney(G.pendingOffer.salary)}/mês · {G.pendingOffer.years} anos
-            </div>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">
-              {G.pendingOffer.wantsOut
-                ? 'Ele pediu pra sair — recusar vai aumentar a insatisfação dele.'
-                : 'Aceitar reforça o caixa e abre uma vaga no elenco. Recusar mantém o jogador.'}
-            </p>
-            <div className="mt-2 flex gap-2">
-              <Button size="sm" onClick={() => E.respondOffer(true)}>Aceitar {fmtMoney(G.pendingOffer.fee)}</Button>
-              <Button size="sm" variant="destructive" onClick={() => E.respondOffer(false)}>Recusar</Button>
-            </div>
-          </Panel>
-        )}
-        {/* Featured news */}
-        {feature && (
-          <div
-            onClick={() => feature.detail && E.openModal({ type: 'news', id: feature.id })}
-            className={cn('cursor-pointer overflow-hidden rounded-xl border border-border bg-card/70 shadow-sm panel-hover')}
-          >
-            <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📰 Manchete · {feature.who}</div>
-            <div className="p-4">
-              <div className="text-lg font-extrabold leading-snug">{feature.txt}</div>
-              {feature.detail && <p className="mt-1.5 line-clamp-2 text-[13px] text-muted-foreground">{feature.detail.split('\n')[0]}</p>}
-              <div className="mt-2 text-[11px] text-muted-foreground">{feature.date}{feature.detail && ' · clique para ler'}</div>
-            </div>
+      {/* ===== Inbox ===== */}
+      <div className="min-w-0">
+        <Panel className="!p-0 overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-border bg-background/40 px-4 py-2.5">
+            <span className="text-[13px] font-bold">📥 Caixa de entrada</span>
+            {unread > 0 && <span className="rounded-full bg-primary/20 px-2 py-px text-[11px] font-bold text-primary">{unread}</span>}
+            <span className="ml-auto text-[11px] text-muted-foreground">{u.name}</span>
           </div>
-        )}
 
-        {/* Demands */}
-        {demands.length > 0 && (
-          <Panel className="border-l-[3px] border-l-[hsl(var(--red))]">
-            <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-red2">⚠️ Pendências de vestiário</div>
-            <div className="space-y-2">
-              {demands.map((p: any) => (
-                <div key={p.id} className="rounded-lg bg-background/50 p-2.5">
-                  <div className="text-[11px] text-muted-foreground">{p.n} {p.wantsOut && '· QUER SAIR'}</div>
-                  <div className="text-[13px]">{p.demandPending?.txt}</div>
-                  {p.demandPending && (
-                    <div className="mt-1.5 flex gap-2">
-                      <Button size="sm" onClick={() => E.resolveDemand(p.id, true)}>Atender</Button>
-                      <Button size="sm" variant="destructive" onClick={() => E.resolveDemand(p.id, false)}>Negar</Button>
+          <div className="divide-y divide-border">
+            {/* Convite de torneio */}
+            {G.pendingInvite && (() => {
+              const cat = CAT.convite
+              return (
+                <div className="flex gap-3 border-l-[3px] border-l-primary bg-primary/[0.05] px-4 py-3">
+                  <Avatar cat={cat} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                      <Chip cat={cat} />
+                      <span className="ml-auto text-[11px] text-muted-foreground">confirmar até {fmtDate(new Date(G.pendingInvite.deadline))}</span>
                     </div>
-                  )}
+                    <div className="mt-1 text-[15px] font-extrabold">{flag(G.pendingInvite.country)} {G.pendingInvite.tName}</div>
+                    <div className="text-xs text-muted-foreground">{G.pendingInvite.city} · {G.pendingInvite.major ? 'MAJOR' : G.pendingInvite.tier === 3 ? 'Minor (tier 3)' : `Tier ${G.pendingInvite.tier}`}</div>
+                    <div className="mt-2 flex gap-2">
+                      <Button size="sm" onClick={() => E.respondInvite(true)}>Confirmar presença</Button>
+                      <Button size="sm" variant="destructive" onClick={() => E.respondInvite(false)}>Recusar</Button>
+                    </div>
+                  </div>
                 </div>
-              ))}
-            </div>
-          </Panel>
-        )}
+              )
+            })()}
 
-        {/* News feed */}
-        <Panel>
-          <div className="mb-3 flex items-center gap-2">
-            <h2 className="text-[15px] font-bold">🗞️ Notícias & torcida</h2>
-          </div>
-          <div className="space-y-2">
-            {rest.map((n: any) => (
-              <div
-                key={n.id}
-                onClick={() => n.detail && E.openModal({ type: 'news', id: n.id })}
-                className={cn('rounded-r-lg border-l-[3px] bg-background/40 p-2.5', NEWS_BORDER[n.type] || 'border-l-border', n.detail && 'cursor-pointer hover:bg-background/70')}
-              >
-                {n.detail && <span className="float-right text-xs text-muted-foreground">›</span>}
-                <div className="text-[11px] text-muted-foreground">{n.who} · {n.date}</div>
-                <div className="text-[13px]">{n.txt}</div>
-              </div>
-            ))}
-            {rest.length === 0 && <p className="text-sm text-muted-foreground">Sem novidades.</p>}
+            {/* Proposta por jogador */}
+            {G.pendingOffer && (() => {
+              const cat = CAT.proposta
+              return (
+                <div className="flex gap-3 border-l-[3px] border-l-grn bg-[hsl(var(--grn))]/[0.05] px-4 py-3">
+                  <Avatar cat={cat} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-grn" />
+                      <Chip cat={cat} />
+                      <span className="ml-auto text-[11px] text-muted-foreground">{G.pendingOffer.fromTeamName}</span>
+                    </div>
+                    <div className="mt-1 text-[15px] font-extrabold">{G.pendingOffer.fromTeamName} quer {G.pendingOffer.playerName}</div>
+                    <div className="text-xs text-muted-foreground">OV {G.pendingOffer.ov} · oferta {fmtMoney(G.pendingOffer.fee)} · {fmtMoney(G.pendingOffer.salary)}/mês · {G.pendingOffer.years} anos</div>
+                    {G.pendingOffer.wantsOut && <p className="mt-1 text-[12px] text-red2">Ele pediu pra sair — recusar aumenta a insatisfação.</p>}
+                    <div className="mt-2 flex gap-2">
+                      <Button size="sm" onClick={() => E.respondOffer(true)}>Aceitar {fmtMoney(G.pendingOffer.fee)}</Button>
+                      <Button size="sm" variant="destructive" onClick={() => E.respondOffer(false)}>Recusar</Button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
+
+            {/* Pendências de vestiário */}
+            {demands.map((p: any) => {
+              const cat = CAT.vestiario
+              return (
+                <div key={p.id} className="flex gap-3 border-l-[3px] border-l-red2 bg-[hsl(var(--red))]/[0.04] px-4 py-3">
+                  <Avatar cat={cat} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red2" />
+                      <Chip cat={cat} />
+                      <span className="ml-auto text-[11px] text-muted-foreground">{flag(p.nat)} {p.n}{p.wantsOut && ' · quer sair'}</span>
+                    </div>
+                    <div className="mt-1 text-[13px]">{p.demandPending?.txt || `${p.n} está insatisfeito e quer sair.`}</div>
+                    {p.demandPending && (
+                      <div className="mt-2 flex gap-2">
+                        <Button size="sm" onClick={() => E.resolveDemand(p.id, true)}>Atender</Button>
+                        <Button size="sm" variant="destructive" onClick={() => E.resolveDemand(p.id, false)}>Negar</Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Notícias / mídia */}
+            {news.map((n: any) => {
+              const cat = catOf(n.type)
+              return (
+                <div
+                  key={n.id}
+                  onClick={() => n.detail && E.openModal({ type: 'news', id: n.id })}
+                  className={cn('flex gap-3 px-4 py-2.5', n.detail && 'cursor-pointer hover:bg-secondary/40')}
+                >
+                  <Avatar cat={cat} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      {n.detail && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />}
+                      <Chip cat={cat} />
+                      <span className="truncate text-[11px] text-muted-foreground">{n.who}</span>
+                      <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{n.date}</span>
+                    </div>
+                    <div className="mt-0.5 text-[13px] font-semibold leading-snug">{n.txt}</div>
+                    {n.detail && <p className="mt-0.5 line-clamp-1 text-[12px] text-muted-foreground">{n.detail.split('\n')[0]} <span className="text-primary">› ler</span></p>}
+                  </div>
+                </div>
+              )
+            })}
+
+            {news.length === 0 && !demands.length && !G.pendingInvite && !G.pendingOffer && (
+              <p className="px-4 py-6 text-center text-sm text-muted-foreground">Caixa de entrada vazia.</p>
+            )}
           </div>
         </Panel>
       </div>
 
       {/* ===== Right rail ===== */}
       <div className="space-y-4">
-        {/* Next event */}
         {next && (
           <Panel className="mb-0">
             <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🎯 Próximo evento</div>
@@ -141,7 +177,6 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
           </Panel>
         )}
 
-        {/* Team report */}
         <Panel className="mb-0">
           <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 Relatório do time</div>
           <ReportBar label="Moral" value={u.morale} />
@@ -149,7 +184,6 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
           <ReportBar label="Força" value={Math.round(teamStrength(u))} />
         </Panel>
 
-        {/* Ranking snippet */}
         <Panel className="mb-0">
           <button onClick={() => onNav?.('rank')} className="mb-2 flex w-full items-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
             🏆 Valve Ranking <span className="ml-auto text-primary">ver tudo ›</span>
@@ -165,7 +199,6 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
           </div>
         </Panel>
 
-        {/* Fixtures snippet */}
         <Panel className="mb-0">
           <button onClick={() => onNav?.('calendario')} className="mb-2 flex w-full items-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground">
             📅 Próximas partidas <span className="ml-auto text-primary">calendário ›</span>

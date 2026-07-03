@@ -137,6 +137,15 @@ function Setup() {
           </div>
           <label className="mb-1.5 mt-3 block text-[11px] uppercase text-muted-foreground">Agressividade: <b className="text-primary">{M.aggression}</b></label>
           <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setMatchSetup({ aggression: v[0] })} />
+          {(() => {
+            const pm = E.positionTeamMod(u)
+            return (
+              <div className="mt-3 flex items-center justify-between rounded-lg border border-border bg-background/40 px-3 py-2 text-[12px]">
+                <span className="text-muted-foreground">Encaixe posicional <span className="text-muted-foreground/60">(quadro tático)</span></span>
+                <b className={cn('font-mono-num', pm > 0 ? 'text-grn' : pm < 0 ? 'text-red2' : 'text-muted-foreground')}>{pm > 0 ? '+' : ''}{pm.toFixed(1)} OV</b>
+              </div>
+            )
+          })()}
           <small className="mt-2 block text-muted-foreground">Durante a partida você pode pedir pause, timeout e ajustar tudo. Se não mexer, coach + IGL conduzem.</small>
         </Panel>
 

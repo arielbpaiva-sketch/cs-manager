@@ -21,7 +21,7 @@ export default function Tatica() {
 
       <Panel>
         <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Quadro tático · posicionamento</SectionTitle>
-        <p className="mb-3 text-xs text-muted-foreground">Defina onde cada titular joga em ataque e defesa. Preenchido automaticamente pela função — ajuste arrastando.</p>
+        <p className="mb-3 text-xs text-muted-foreground">Defina a função de cada titular por linha. O encaixe <b>afeta a força do time em partida</b> (−5 a +1 OV): jogador fora da função ideal rende menos.</p>
         <TacticalBoard />
       </Panel>
 

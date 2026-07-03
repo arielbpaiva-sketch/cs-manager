@@ -1980,6 +1980,7 @@ function teamPerf(arr) { return arr.length ? arr.reduce((s, x) => s + x.tech + x
 function roundWinProb() {
   const u = userTeam(); const opp = M.opp;
   let us = teamStrength(u); let them = teamStrength(opp);
+  us += positionTeamMod(u); them += positionTeamMod(opp);   // encaixe do quadro tático (−5..+1)
   const tac = M.tactic; const aggN = M.aggression;
   const sf = styleFit(u, opp, tac, aggN);
   const base = tac === 'default' ? 1.2 : tac === 'eco-heavy' ? (M.usEco < 2000 ? 3 : -1) : 3.2;
@@ -2840,6 +2841,57 @@ export function boardConfidence(team) {
   v = clamp(Math.round(v), 0, 100);
   const label = v >= 80 ? 'Diretoria confiante' : v >= 60 ? 'Diretoria satisfeita' : v >= 40 ? 'Diretoria preocupada' : 'Sob pressão — emprego em risco';
   return { value: v, label, objective: seasonObjective(team) };
+}
+
+/* ---------------- posicionamento tático (quadro) ----------------
+   As posições definidas no quadro tático AFETAM a partida: jogador fora da
+   função ideal rende menos. positionTeamMod entra no roundWinProb (−5..+1). */
+export const POSITION_SLOTS = [
+  { id: 'entry', role: 'Entry', label: 'Entry' },
+  { id: 'lurker', role: 'Lurker', label: 'Lurker' },
+  { id: 'awp', role: 'AWP', label: 'AWP' },
+  { id: 'support', role: 'Support', label: 'Support' },
+  { id: 'igl', role: 'IGL', label: 'IGL' },
+];
+function autoPositions(team) {
+  const five = startingFive(team); const used = new Set(); const res = {};
+  POSITION_SLOTS.forEach(s => { const p = five.find(x => !used.has(x.id) && x.roles[0] === s.role); if (p) { res[s.id] = p.id; used.add(p.id); } });
+  POSITION_SLOTS.forEach(s => {
+    if (res[s.id]) return;
+    const rem = five.filter(x => !used.has(x.id)).sort((a, b) => roleFit(b, s.role) - roleFit(a, s.role));
+    if (rem.length) { res[s.id] = rem[0].id; used.add(rem[0].id); }
+  });
+  return res;
+}
+/** Mapa slot→jogador validado (migra formato antigo por lado; auto-preenche se inválido). */
+export function positionMap(team) {
+  if (!team.tactics) team.tactics = { style: 'default', aggression: 50, vetoByIGL: true, mapPool: {} };
+  let pos = team.tactics.positions;
+  if (pos && (pos.CT || pos.T)) pos = pos.CT || pos.T;                 // formato antigo (por lado)
+  const five = startingFive(team); const valid = new Set(five.map(p => p.id));
+  const ok = pos && POSITION_SLOTS.every(s => pos[s.id] && valid.has(pos[s.id]))
+    && new Set(POSITION_SLOTS.map(s => pos[s.id])).size === POSITION_SLOTS.length;
+  if (!ok) pos = autoPositions(team);
+  team.tactics.positions = pos;
+  return pos;
+}
+/** Encaixe por slot: fit do jogador na função do slot vs a melhor função dele (delta ≤ 0). */
+export function positionFit(team) {
+  const pos = positionMap(team); const five = startingFive(team);
+  return POSITION_SLOTS.map(s => {
+    const p = five.find(x => x.id === pos[s.id]); if (!p) return null;
+    const fit = roleFit(p, s.role);
+    const best = Math.max(...POSITION_SLOTS.map(o => roleFit(p, o.role)));
+    return { slot: s, player: p, fit, delta: fit - best };
+  }).filter(Boolean);
+}
+/** Modificador de força em partida pelo encaixe: −5 (bagunçado) a +1 (ideal). */
+export function positionTeamMod(team) {
+  const info = positionFit(team); if (!info.length) return 0;
+  const avg = info.reduce((s, x) => s + x.delta, 0) / info.length;     // sempre ≤ 0
+  let mod = clamp(avg * 0.45, -5, 0);
+  if (avg > -0.75) mod += 1;                                            // lineup no encaixe ideal
+  return Math.round(mod * 10) / 10;
 }
 
 const STYLE_ATTRS = {

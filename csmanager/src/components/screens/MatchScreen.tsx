@@ -3,6 +3,7 @@ import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLab
 import { Panel, Notice } from '@/components/game/Panel'
 import { OvBadge } from '@/components/game/primitives'
 import { PlayerAvatar } from '@/components/game/PlayerAvatar'
+import { TacticalBoard } from '@/components/game/TacticalBoard'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
@@ -137,16 +138,42 @@ function Setup() {
           </div>
           <label className="mb-1.5 mt-3 block text-[11px] uppercase text-muted-foreground">Agressividade: <b className="text-primary">{M.aggression}</b></label>
           <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setMatchSetup({ aggression: v[0] })} />
+          <small className="mt-2 block text-muted-foreground">Durante a partida você pode pedir pause, timeout e ajustar tudo. Se não mexer, coach + IGL conduzem.</small>
+        </Panel>
+
+        <Panel>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Swords className="h-4 w-4 text-gold" /> Matchup de funções vs {opp.name}</h2>
           {(() => {
-            const pm = E.positionTeamMod(u)
+            const md = E.matchupDetail(u, opp)
+            const fit = E.positionTeamMod(u)
+            const total = Math.round((md.total + fit) * 10) / 10
+            const MATCHUP_TXT: Record<string, string> = {
+              awp: 'Seu AWP vs a entrada deles',
+              entry: 'Sua abertura vs o IGL deles',
+              igl: 'Sua leitura vs o lurker deles',
+              lurker: 'Seu lurker vs a execução deles',
+              support: 'Sua utility vs o AWP deles',
+            }
+            const tone = (v: number) => v > 0 ? 'text-grn' : v < 0 ? 'text-red2' : 'text-muted-foreground'
             return (
-              <div className="mt-3 flex items-center justify-between rounded-lg border border-border bg-background/40 px-3 py-2 text-[12px]">
-                <span className="text-muted-foreground">Encaixe posicional <span className="text-muted-foreground/60">(quadro tático)</span></span>
-                <b className={cn('font-mono-num', pm > 0 ? 'text-grn' : pm < 0 ? 'text-red2' : 'text-muted-foreground')}>{pm > 0 ? '+' : ''}{pm.toFixed(1)} OV</b>
-              </div>
+              <>
+                <div className="mb-3 space-y-px">
+                  {md.rows.map((r: any) => (
+                    <div key={r.from} className="flex items-center justify-between border-b border-border/60 py-1 text-[13px]">
+                      <span className="text-muted-foreground">{MATCHUP_TXT[r.from]}</span>
+                      <b className={cn('font-mono-num', tone(r.value))}>{r.value > 0 ? '+' : ''}{r.value.toFixed(1)}</b>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between py-1.5 text-[13px]">
+                    <span className="font-semibold">Total (matchup {md.total > 0 ? '+' : ''}{md.total.toFixed(1)} · encaixe {fit.toFixed(1)})</span>
+                    <b className={cn('font-mono-num text-sm', tone(total))}>{total > 0 ? '+' : ''}{total.toFixed(1)} OV</b>
+                  </div>
+                </div>
+                <p className="mb-3 text-xs text-muted-foreground">Troque as funções abaixo para buscar um matchup melhor contra este adversário — o que funciona contra um time pode não funcionar contra outro.</p>
+                <TacticalBoard compact />
+              </>
             )
           })()}
-          <small className="mt-2 block text-muted-foreground">Durante a partida você pode pedir pause, timeout e ajustar tudo. Se não mexer, coach + IGL conduzem.</small>
         </Panel>
 
         <div className="flex gap-2">

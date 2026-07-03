@@ -20,8 +20,8 @@ export default function Tatica() {
       <PageHeader icon={<Swords className="h-5 w-5" />} title="Táticas & Mapas" subtitle="Posicionamento, filosofia padrão das partidas, treino de mapas e funções" />
 
       <Panel>
-        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Quadro tático · posicionamento</SectionTitle>
-        <p className="mb-3 text-xs text-muted-foreground">Defina a função de cada titular por linha. O encaixe <b>afeta a força do time em partida</b> (−5 a +1 OV): jogador fora da função ideal rende menos.</p>
+        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Quadro tático · funções</SectionTitle>
+        <p className="mb-3 text-xs text-muted-foreground">Defina a função de cada titular. O encaixe <b>afeta a força em partida</b> em duas camadas: encaixe do jogador na função (−3 a 0) e o <b>matchup contra o perfil do adversário</b> (±4, visto na preparação de cada jogo) — não existe escalação perfeita para todos os rivais.</p>
         <TacticalBoard />
       </Panel>
 

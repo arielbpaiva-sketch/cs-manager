@@ -1980,7 +1980,8 @@ function teamPerf(arr) { return arr.length ? arr.reduce((s, x) => s + x.tech + x
 function roundWinProb() {
   const u = userTeam(); const opp = M.opp;
   let us = teamStrength(u); let them = teamStrength(opp);
-  us += positionTeamMod(u); them += positionTeamMod(opp);   // encaixe do quadro tático (−5..+1)
+  us += positionTeamMod(u) + matchupMod(u, opp);            // encaixe suave + matchup de funções
+  them += positionTeamMod(opp) + matchupMod(opp, u);
   const tac = M.tactic; const aggN = M.aggression;
   const sf = styleFit(u, opp, tac, aggN);
   const base = tac === 'default' ? 1.2 : tac === 'eco-heavy' ? (M.usEco < 2000 ? 3 : -1) : 3.2;
@@ -2885,14 +2886,39 @@ export function positionFit(team) {
     return { slot: s, player: p, fit, delta: fit - best };
   }).filter(Boolean);
 }
-/** Modificador de força em partida pelo encaixe: −5 (bagunçado) a +1 (ideal). */
+/** Encaixe absoluto SUAVE (−3..0): só pune escalações realmente erradas.
+ *  A camada decisiva é o matchup contra o adversário (matchupMod). */
 export function positionTeamMod(team) {
   const info = positionFit(team); if (!info.length) return 0;
   const avg = info.reduce((s, x) => s + x.delta, 0) / info.length;     // sempre ≤ 0
-  let mod = clamp(avg * 0.45, -5, 0);
-  if (avg > -0.75) mod += 1;                                            // lineup no encaixe ideal
-  return Math.round(mod * 10) / 10;
+  return Math.round(clamp(avg * 0.25, -3, 0) * 10) / 10;
 }
+
+/* Matchup tático: ciclo de counters entre funções (pedra-papel-tesoura de 5).
+   AWP segura a Entrada → Entry pressiona o IGL → IGL antecipa o Lurker →
+   Lurker pune o Support → Support cega o AWP. Comparamos o PERFIL (shape) dos
+   dois lineups — fit relativo à própria média — então não existe escalação
+   universalmente ótima: depende de contra quem se joga. */
+export const ROLE_COUNTERS = { awp: 'entry', entry: 'igl', igl: 'lurker', lurker: 'support', support: 'awp' };
+function axisShape(team) {
+  const info = positionFit(team); if (!info.length) return null;
+  const avg = info.reduce((s, x) => s + x.fit, 0) / info.length;
+  const o = {}; info.forEach(x => { o[x.slot.id] = x.fit - avg; });
+  return o;
+}
+/** Detalhe do matchup: contribuição de cada eixo (±0.8) e total (±4). */
+export function matchupDetail(team, opp) {
+  const a = axisShape(team), b = axisShape(opp);
+  if (!a || !b) return { total: 0, rows: [] };
+  const rows = POSITION_SLOTS.map(s => {
+    const against = ROLE_COUNTERS[s.id];
+    const value = Math.round(clamp((a[s.id] - b[against]) * 0.05, -0.8, 0.8) * 10) / 10;
+    return { from: s.id, against, value };
+  });
+  const total = Math.round(rows.reduce((s, r) => s + r.value, 0) * 10) / 10;
+  return { total, rows };
+}
+export function matchupMod(team, opp) { return matchupDetail(team, opp).total; }
 
 const STYLE_ATTRS = {
   default: ['cons', 'qi', 'aim'], aggressive: ['aim', 'react', 'mov'], contact: ['aim', 'spray', 'react'],

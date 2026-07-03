@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, ThumbsUp, ThumbsDown, TriangleAlert, Trophy } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
+/* Todo jogador pontua nas 5 funções — desempenha qualquer uma, melhor ou pior. */
+const ALL_ROLES = ['IGL', 'AWP', 'Entry', 'Support', 'Lurker']
 
 function attrTrend(p: any, k: string): 'up' | 'down' | null {
   if (!isOwned(p)) return null
@@ -155,12 +157,22 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
               {/* Roles + maps (the "pitch" equivalent) */}
               <Col title="Aptidão por função">
-                {rolesSorted.map((r: string, i: number) => (
-                  <div key={r} className={cn('mb-1 flex items-center justify-between rounded-md px-2 py-1.5', i === 0 ? 'bg-primary/10' : '')}>
-                    <span className={cn('text-[13px]', i === 0 && 'font-semibold')}>{r}{i === 0 && <span className="ml-1 rounded bg-primary/20 px-1 text-[9px] font-bold uppercase text-primary">melhor</span>}</span>
-                    <StarRating value={clamp(roleFit(p, r) / 100 * 5, 0.5, 5)} />
-                  </div>
-                ))}
+                {ALL_ROLES.slice().sort((a, b) => roleFit(p, b) - roleFit(p, a)).map((r: string, i: number) => {
+                  const natural = p.roles.includes(r)
+                  return (
+                    <div key={r} className={cn('mb-1 flex items-center justify-between rounded-md px-2 py-1.5', i === 0 ? 'bg-primary/10' : '')}>
+                      <span className={cn('text-[13px]', i === 0 && 'font-semibold', !natural && 'text-muted-foreground')}>
+                        {r}
+                        {i === 0 && <span className="ml-1 rounded bg-primary/20 px-1 text-[9px] font-bold uppercase text-primary">melhor</span>}
+                        {natural && i !== 0 && <span className="ml-1 rounded bg-secondary px-1 text-[9px] font-bold uppercase text-muted-foreground">natural</span>}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <b className="font-mono-num text-[12px]" style={{ color: scaleColor(roleFit(p, r)) }}>{Math.round(roleFit(p, r))}</b>
+                        <StarRating value={clamp(roleFit(p, r) / 99 * 5, 0.5, 5)} />
+                      </span>
+                    </div>
+                  )
+                })}
                 {mapAff.length > 0 && (
                   <>
                     <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Conforto por mapa</h4>

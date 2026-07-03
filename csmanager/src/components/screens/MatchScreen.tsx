@@ -146,7 +146,8 @@ function Setup() {
           {(() => {
             const md = E.matchupDetail(u, opp)
             const fit = E.positionTeamMod(u)
-            const total = Math.round((md.total + fit) * 10) / 10
+            const sy = E.synergyMod(u)
+            const total = Math.round((md.total + fit + sy) * 10) / 10
             const MATCHUP_TXT: Record<string, string> = {
               awp: 'Seu AWP vs a entrada deles',
               entry: 'Sua abertura vs o IGL deles',
@@ -165,7 +166,7 @@ function Setup() {
                     </div>
                   ))}
                   <div className="flex items-center justify-between py-1.5 text-[13px]">
-                    <span className="font-semibold">Total (matchup {md.total > 0 ? '+' : ''}{md.total.toFixed(1)} · encaixe {fit.toFixed(1)})</span>
+                    <span className="font-semibold">Total <span className="font-normal text-muted-foreground">(matchup {md.total > 0 ? '+' : ''}{md.total.toFixed(1)} · encaixe {fit.toFixed(1)} · sinergias {sy > 0 ? '+' : ''}{sy.toFixed(1)})</span></span>
                     <b className={cn('font-mono-num text-sm', tone(total))}>{total > 0 ? '+' : ''}{total.toFixed(1)} OV</b>
                   </div>
                 </div>

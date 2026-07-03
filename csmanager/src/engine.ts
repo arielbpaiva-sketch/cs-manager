@@ -1980,8 +1980,8 @@ function teamPerf(arr) { return arr.length ? arr.reduce((s, x) => s + x.tech + x
 function roundWinProb() {
   const u = userTeam(); const opp = M.opp;
   let us = teamStrength(u); let them = teamStrength(opp);
-  us += positionTeamMod(u) + matchupMod(u, opp);            // encaixe suave + matchup de funções
-  them += positionTeamMod(opp) + matchupMod(opp, u);
+  us += positionTeamMod(u) + matchupMod(u, opp) + synergyMod(u);      // encaixe + matchup + sinergias
+  them += positionTeamMod(opp) + matchupMod(opp, u) + synergyMod(opp);
   const tac = M.tactic; const aggN = M.aggression;
   const sf = styleFit(u, opp, tac, aggN);
   const base = tac === 'default' ? 1.2 : tac === 'eco-heavy' ? (M.usEco < 2000 ? 3 : -1) : 3.2;
@@ -2919,6 +2919,36 @@ export function matchupDetail(team, opp) {
   return { total, rows };
 }
 export function matchupMod(team, opp) { return matchupDetail(team, opp).total; }
+
+/* Sinergias internas: pares de funções que interagem em jogo. O rendimento
+   combina a aptidão dos dois nas funções com a QUÍMICA da dupla (chemPairs —
+   duplas reais, idioma, tempo de casa). Companheiro certo na função certa. */
+export const SYNERGY_PAIRS = [
+  { a: 'entry', b: 'support', label: 'Trade de entrada', desc: 'a flash do support abre espaço pro entry' },
+  { a: 'awp', b: 'igl', label: 'Setups do AWP', desc: 'a leitura do IGL cria as linhas do sniper' },
+  { a: 'lurker', b: 'entry', label: 'Duas frentes', desc: 'abertura de um lado, flanco do outro' },
+];
+function pairChemOf(team, A, B) {
+  const cp = team.chemPairs || {};
+  return cp[A.n + '|' + B.n] ?? cp[B.n + '|' + A.n] ?? 50;
+}
+/** Detalhe das sinergias do lineup: ±0.7 por par, total ±2. */
+export function synergyDetail(team) {
+  computeChemistry(team);                                   // garante chemPairs fresco
+  const pos = positionMap(team); const five = startingFive(team);
+  const roleOf = id => POSITION_SLOTS.find(s => s.id === id).role;
+  const get = id => five.find(p => p.id === pos[id]);
+  const rows = SYNERGY_PAIRS.map(pr => {
+    const A = get(pr.a), B = get(pr.b); if (!A || !B) return null;
+    const fitPart = ((roleFit(A, roleOf(pr.a)) + roleFit(B, roleOf(pr.b))) / 2 - 62) / 45;
+    const chem = pairChemOf(team, A, B);
+    const value = Math.round(clamp(fitPart * 0.5 + (chem - 50) / 100 * 0.6, -0.7, 0.7) * 10) / 10;
+    return { ...pr, A, B, chem, value };
+  }).filter(Boolean);
+  const total = Math.round(clamp(rows.reduce((s, r) => s + r.value, 0), -2, 2) * 10) / 10;
+  return { total, rows };
+}
+export function synergyMod(team) { return synergyDetail(team).total; }
 
 const STYLE_ATTRS = {
   default: ['cons', 'qi', 'aim'], aggressive: ['aim', 'react', 'mov'], contact: ['aim', 'spray', 'react'],

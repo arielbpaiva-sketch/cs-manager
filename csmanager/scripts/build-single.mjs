@@ -1,18 +1,20 @@
 // Gera o cs-manager-redesign.html: arquivo ÚNICO, self-contained, pronto pra
-// mandar por anexo (dois cliques e joga, offline). Embute as fotos dos jogadores
-// como data URIs base64 (senão quebrariam num HTML solto) + inlina CSS/JS.
+// mandar por anexo (dois cliques e joga, offline). Embute fotos dos jogadores E
+// logos das orgs como data URIs base64 (senão quebrariam num HTML solto) + inlina CSS/JS.
 //
 // Uso: node scripts/build-single.mjs   (a partir de csmanager/)
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, copyFileSync, rmSync } from 'node:fs'
 
-const MANIFEST = 'src/player-photos.json'
-const BAK = 'src/player-photos.paths.bak.json'
 const OUT = '../cs-manager-redesign.html'
+const ASSETS = ['src/player-photos.json', 'src/team-logos.json']
 
-function bakePhotos() {
-  copyFileSync(MANIFEST, BAK)
-  const m = JSON.parse(readFileSync(MANIFEST, 'utf8'))
+const mime = ext => ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : ext === 'webp' ? 'image/webp' : 'image/jpeg'
+
+function bake(manifest) {
+  const bak = manifest + '.bak'
+  copyFileSync(manifest, bak)
+  const m = JSON.parse(readFileSync(manifest, 'utf8'))
   let n = 0
   for (const k of Object.keys(m)) {
     const rel = m[k]
@@ -20,21 +22,20 @@ function bakePhotos() {
     const file = 'public/' + rel
     if (!existsSync(file)) { m[k] = null; continue }
     const ext = (rel.split('.').pop() || 'jpg').toLowerCase()
-    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg'
-    m[k] = `data:${mime};base64,${readFileSync(file).toString('base64')}`
+    m[k] = `data:${mime(ext)};base64,${readFileSync(file).toString('base64')}`
     n++
   }
-  writeFileSync(MANIFEST, JSON.stringify(m))
-  console.log(`fotos embutidas como base64: ${n}`)
+  writeFileSync(manifest, JSON.stringify(m))
+  console.log(`${manifest}: ${n} embutidos como base64`)
 }
-function restore() { if (existsSync(BAK)) { copyFileSync(BAK, MANIFEST); rmSync(BAK) } }
+function restore(manifest) { const bak = manifest + '.bak'; if (existsSync(bak)) { copyFileSync(bak, manifest); rmSync(bak) } }
 
 try {
-  bakePhotos()
+  ASSETS.forEach(bake)
   execSync('npx vite build --base ./', { stdio: 'inherit' })
   execSync(`node_modules/.bin/html-inline -i dist/index.html -o ${OUT}`, { stdio: 'inherit' })
   console.log(`\n✓ Arquivo único gerado em ${OUT}`)
 } finally {
-  restore()   // garante que o manifesto do source volta pra versão com caminhos
-  console.log('manifesto restaurado (versão com caminhos)')
+  ASSETS.forEach(restore)   // garante que os manifestos do source voltam com caminhos
+  console.log('manifestos restaurados (versão com caminhos)')
 }

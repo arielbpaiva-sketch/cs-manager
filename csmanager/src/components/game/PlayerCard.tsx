@@ -2,14 +2,14 @@ import { useState } from 'react'
 import { E } from '@/store'
 import {
   fmtMoney, flag, hash, ATTRS, ATTR_LABELS, ROLEW, TRAITS, scaleColor, fmVal, roleFit, personality,
-  reputation, prosCons, potentialLabel, projectedOvOf, ovDisplay, isOwned, band, moneyBand, clamp,
+  reputation, potentialLabel, projectedOvOf, ovDisplay, isOwned, band, moneyBand, clamp,
 } from '@/engine'
 import { Radar } from './Radar'
 import { StarRating } from './primitives'
 import { PlayerAvatar } from './PlayerAvatar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, ThumbsUp, ThumbsDown, TriangleAlert, Trophy } from 'lucide-react'
+import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, Trophy } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
 /* Todo jogador pontua nas 5 funções — desempenha qualquer uma, melhor ou pior. */
@@ -70,6 +70,15 @@ function Bar({ v }: { v: number }) {
   return <div className="mt-1 h-[7px] overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: scaleColor(pct) }} /></div>
 }
 
+function StatusChip({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+  return (
+    <span className="rounded-md border border-border bg-background/40 px-2 py-0.5">
+      {label && <span className="text-muted-foreground">{label} </span>}
+      <b className={cn('font-mono-num', tone)}>{value}</b>
+    </span>
+  )
+}
+
 function StatusCard({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
     <div className="rounded-lg border border-border bg-background/40 px-3 py-2">
@@ -88,7 +97,6 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
   const G = E.getState()
   const u = E.userTeam()
   const isUserP = u.roster.some((x: any) => x.id === p.id)
-  const pc = prosCons(p)
   const phase = p.age < p.peakAge && p.ov < p.potential ? 'Em evolução' : p.age >= p.declineAge ? 'Em declínio' : 'No auge'
   const phaseTone = phase === 'Em evolução' ? 'text-grn' : phase === 'Em declínio' ? 'text-red2' : 'text-primary'
   const projOv = projectedOvOf(p)
@@ -143,6 +151,30 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
         </div>
       </div>
 
+      {/* Características + status — chips numa faixa fina */}
+      {(p.tr.length > 0 || isUserP) && (
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-[#0c1a24] px-5 py-2">
+          {p.tr.map((t: string) => (
+            <span
+              key={t}
+              title={TRAITS[t]?.d}
+              className={cn('rounded-md px-2 py-0.5 text-[11px] font-semibold',
+                TRAITS[t]?.good === false ? 'bg-[hsl(var(--red))]/12 text-red2' : 'bg-[hsl(var(--gold))]/12 text-gold')}
+            >{TRAITS[t]?.n || t}</span>
+          ))}
+          {isUserP && (
+            <span className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">
+              <StatusChip label="Forma" value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
+              <StatusChip label="Moral" value={p.morale} />
+              <StatusChip label="" value={p.injuredDays > 0 ? `Lesão ${p.injuredDays}d` : 'Apto'} tone={p.injuredDays > 0 ? 'text-red2' : 'text-grn'} />
+              <StatusChip label="Contrato" value={`${p.contract}a`} tone={p.contract <= 1 ? 'text-red2' : ''} />
+              {p.ego > 70 && <StatusChip label="Ego" value={p.ego} tone="text-red2" />}
+              {p.frustration > 50 && <StatusChip label="Frustração" value={Math.round(p.frustration)} tone="text-red2" />}
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="flex gap-5 border-b border-border bg-[#0c1a24] px-5 pt-2">
         {TABS.map(([k, l]) => (
@@ -154,10 +186,27 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
       <div className="max-h-[72vh] overflow-auto p-5">
         {tab === 'geral' && (
           <>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
-              {/* Roles + maps (the "pitch" equivalent) */}
-              <Col title="Aptidão por função">
-                {ALL_ROLES.slice().sort((a, b) => roleFit(p, b) - roleFit(p, a)).map((r: string, i: number) => {
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              {/* Atributos — técnicos, mentais e físicos numa coluna só */}
+              <div>
+                <Col title="Técnicos">{ATTRS.filter((a: any) => a[2] === 'tec').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
+                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Mentais</h4>
+                {ATTRS.filter((a: any) => a[2] === 'men').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
+                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Físicos</h4>
+                {ATTRS.filter((a: any) => a[2] === 'fis').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
+                <p className="mt-2 flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
+                  <span className="inline-block h-1 w-1 rounded-full bg-primary" />
+                  atributos-chave da função <b className="text-foreground">{rolesSorted[0]}</b>
+                </p>
+              </div>
+
+              {/* Perfil: radar + aptidão (top 3, só estrelas) */}
+              <Col title="Perfil">
+                <div className="my-1"><Radar player={p} size={230} /></div>
+                <Attr2 label="Personalidade" value={personality(p)} />
+                <Attr2 label="Reputação" value={reputation(p)} />
+                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Aptidão por função</h4>
+                {ALL_ROLES.slice().sort((a, b) => roleFit(p, b) - roleFit(p, a)).slice(0, 3).map((r: string, i: number) => {
                   const natural = p.roles.includes(r)
                   return (
                     <div key={r} className={cn('mb-1 flex items-center justify-between rounded-md px-2 py-1.5', i === 0 ? 'bg-primary/10' : '')}>
@@ -166,75 +215,13 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                         {i === 0 && <span className="ml-1 rounded bg-primary/20 px-1 text-[9px] font-bold uppercase text-primary">melhor</span>}
                         {natural && i !== 0 && <span className="ml-1 rounded bg-secondary px-1 text-[9px] font-bold uppercase text-muted-foreground">natural</span>}
                       </span>
-                      <span className="flex items-center gap-1.5">
-                        <b className="font-mono-num text-[12px]" style={{ color: scaleColor(roleFit(p, r)) }}>{Math.round(roleFit(p, r))}</b>
-                        <StarRating value={clamp(roleFit(p, r) / 99 * 5, 0.5, 5)} />
-                      </span>
+                      <StarRating value={clamp(roleFit(p, r) / 99 * 5, 0.5, 5)} />
                     </div>
                   )
                 })}
-                {mapAff.length > 0 && (
-                  <>
-                    <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Conforto por mapa</h4>
-                    {mapAff.map(([m, v]) => {
-                      const norm = clamp(50 + v * 3.6, 5, 100)
-                      const col = v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))'
-                      return (
-                        <div key={m} className="mb-1.5 flex items-center gap-2 text-[12px]">
-                          <span className="w-16 shrink-0 text-muted-foreground">{m}</span>
-                          <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${norm}%`, background: col }} /></div>
-                          <span className="w-9 text-right font-mono-num" style={{ color: col }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span>
-                        </div>
-                      )
-                    })}
-                  </>
-                )}
-                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Características</h4>
-                <ul className="space-y-1 text-[13px]">
-                  {p.tr.length ? p.tr.map((t: string) => (
-                    <li key={t} title={TRAITS[t]?.d} className="flex items-center gap-1.5">{TRAITS[t]?.good === false ? <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-red2" /> : <span className="text-gold">✦</span>} {TRAITS[t]?.n || t}</li>
-                  )) : <li className="text-muted-foreground">Sem características marcantes.</li>}
-                </ul>
-              </Col>
-              <Col title="Técnicos">{ATTRS.filter((a: any) => a[2] === 'tec').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
-              <Col title="Mentais">
-                {ATTRS.filter((a: any) => a[2] === 'men').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
-                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Físicos</h4>
-                {ATTRS.filter((a: any) => a[2] === 'fis').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
-              </Col>
-              <Col title="Info">
-                <Attr2 label="Personalidade" value={personality(p)} />
-                <Attr2 label="Reputação" value={reputation(p)} />
-                <div className="my-2"><Radar player={p} size={200} /></div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <h4 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase text-muted-foreground"><ThumbsUp className="h-3.5 w-3.5 text-grn" /> Prós</h4>
-                    <ul className="space-y-0.5 text-[12px]">{pc.pros.length ? pc.pros.map((x: string) => <li key={x} className="text-grn">▲ {x}</li>) : <li className="text-muted-foreground">—</li>}</ul>
-                  </div>
-                  <div>
-                    <h4 className="mb-1 flex items-center gap-1 text-[11px] font-semibold uppercase text-muted-foreground"><ThumbsDown className="h-3.5 w-3.5 text-red2" /> Contras</h4>
-                    <ul className="space-y-0.5 text-[12px]">{pc.cons.length ? pc.cons.map((x: string) => <li key={x} className="text-red2">▼ {x}</li>) : <li className="text-muted-foreground">—</li>}</ul>
-                  </div>
-                </div>
+                <p className="mt-1 px-2 text-[11px] text-muted-foreground">Pontos completos das 5 funções no quadro tático (Táticas).</p>
               </Col>
             </div>
-
-            <p className="mt-2 flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-              <span className="inline-block h-1 w-1 rounded-full bg-primary" />
-              atributos-chave da função <b className="text-foreground">{rolesSorted[0]}</b>
-            </p>
-
-            {/* Status strip (owned) */}
-            {isUserP && (
-              <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-                <StatusCard label="Forma" value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
-                <StatusCard label="Moral" value={p.morale} tone={scaleColor(p.morale) === '#46d178' ? 'text-grn' : ''} />
-                <StatusCard label="Condição" value={p.injuredDays > 0 ? `Lesão ${p.injuredDays}d` : 'Apto'} tone={p.injuredDays > 0 ? 'text-red2' : 'text-grn'} />
-                <StatusCard label="Ego" value={p.ego} tone={p.ego > 70 ? 'text-red2' : ''} />
-                <StatusCard label="Frustração" value={Math.round(p.frustration)} tone={p.frustration > 60 ? 'text-red2' : ''} />
-                <StatusCard label="Contrato" value={`${p.contract}a`} tone={p.contract <= 1 ? 'text-red2' : ''} />
-              </div>
-            )}
           </>
         )}
 
@@ -272,7 +259,19 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
               <div className="mt-3"><div className="text-[11px] text-muted-foreground">Forma</div><Bar v={50 + p.form * 2} /></div>
               <div className="mt-2"><div className="text-[11px] text-muted-foreground">Moral</div><Bar v={p.morale} /></div>
             </Col>
-            <Col title="Perfil radar"><Radar player={p} size={240} /></Col>
+            <Col title="Conforto por mapa">
+              {mapAff.length > 0 ? mapAff.map(([m, v]) => {
+                const norm = clamp(50 + v * 3.6, 5, 100)
+                const col = v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))'
+                return (
+                  <div key={m} className="mb-1.5 flex items-center gap-2 text-[12px]">
+                    <span className="w-16 shrink-0 text-muted-foreground">{m}</span>
+                    <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${norm}%`, background: col }} /></div>
+                    <span className="w-9 text-right font-mono-num" style={{ color: col }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span>
+                  </div>
+                )
+              }) : <p className="text-[13px] text-muted-foreground">Disponível só para jogadores do seu elenco.</p>}
+            </Col>
           </div>
         )}
 

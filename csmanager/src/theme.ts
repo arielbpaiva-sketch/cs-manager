@@ -14,3 +14,15 @@ export function toggleTheme(): Theme {
   applyTheme(next)
   return next
 }
+
+/** Aplica a cor de marca da org ativa nas CSS vars de accent (#7).
+ *  hsl no formato "h s% l%". Passe null p/ voltar ao laranja padrão. */
+export function applyTeamColor(hsl: string | null) {
+  const root = document.documentElement
+  const props = ['--primary', '--ring', '--accent']
+  if (!hsl) { props.forEach(p => root.style.removeProperty(p)); return }
+  const hue = hsl.split(' ')[0]
+  root.style.setProperty('--primary', hsl)
+  root.style.setProperty('--ring', hsl)
+  root.style.setProperty('--accent', `${hue} 95% 52%`)
+}

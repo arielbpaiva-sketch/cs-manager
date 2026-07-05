@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { E } from '@/store'
 import { DB, VERSION } from '@/engine'
-import { flagEmoji, ThemeToggle } from '@/components/game/primitives'
+import { flagEmoji, ThemeToggle, OrgLogo } from '@/components/game/primitives'
+import { Trophy, Sprout, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -62,10 +63,11 @@ export default function Setup() {
   return (
     <div className="relative mx-auto flex min-h-screen max-w-3xl flex-col items-center justify-center px-5 py-10">
       <div className="absolute right-4 top-4"><ThemeToggle /></div>
-      <div className="mb-1 text-5xl font-extrabold tracking-tighter">
+      <div className="font-deco mb-1 text-5xl font-bold tracking-[0.12em]">
         CS <span className="text-primary">MANAGER</span>
       </div>
-      <p className="mb-8 text-sm text-muted-foreground">Gestão de elenco de Counter-Strike · estilo Football Manager</p>
+      <div className="deco-rule mb-3 w-64"><span className="deco-diamond" /></div>
+      <p className="mb-8 text-sm uppercase tracking-[0.2em] text-muted-foreground">Counter-Strike · estilo Football Manager</p>
 
       <div className="w-full rounded-xl border border-border bg-card/80 p-5 shadow-xl backdrop-blur animate-in-fade">
         <Field label="1 · Era / Temporada">
@@ -78,17 +80,17 @@ export default function Setup() {
 
         <Field label="2 · Como quer começar?">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Opt active={mode === 'real'} onClick={() => setMode('real')}>🏆 Assumir um time real</Opt>
-            <Opt active={mode === 'scratch'} onClick={() => setMode('scratch')}>🌱 Criar organização do zero</Opt>
+            <Opt active={mode === 'real'} onClick={() => setMode('real')}><span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4" /> Assumir uma org real</span></Opt>
+            <Opt active={mode === 'scratch'} onClick={() => setMode('scratch')}><span className="inline-flex items-center gap-1.5"><Sprout className="h-4 w-4" /> Criar organização do zero</span></Opt>
           </div>
         </Field>
 
         {mode === 'real' && (
-          <Field label="3 · Escolha o time">
+          <Field label="3 · Escolha a organização">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {teams.map((t: any, i: number) => (
                 <Opt key={i} active={teamIdx === i} onClick={() => setTeamIdx(i)}>
-                  {flagEmoji(t.country)} {t.name}
+                  <span className="inline-flex items-center gap-1.5"><OrgLogo name={t.name} size={18} /> {flagEmoji(t.country)} {t.name}</span>
                 </Opt>
               ))}
             </div>
@@ -98,7 +100,7 @@ export default function Setup() {
 
         {mode === 'scratch' && (
           <Field label="3 · Sua nova organização">
-            <Input placeholder="Nome do time" value={clubName} onChange={e => setClubName(e.target.value)} />
+            <Input placeholder="Nome da organização" value={clubName} onChange={e => setClubName(e.target.value)} />
             <div className="mt-2">
               <label className="mb-1 block text-[11px] uppercase text-muted-foreground">País</label>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
@@ -126,7 +128,7 @@ export default function Setup() {
         <label className="mb-2 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Continuar de um save</label>
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:border-primary/60">
-            ⬆️ Carregar arquivo (.json)
+            <Upload className="mr-1.5 inline h-4 w-4" /> Carregar arquivo (.json)
             <input type="file" accept=".json" className="hidden" onChange={loadFile} />
           </label>
         </div>

@@ -2,6 +2,7 @@ import { E } from '@/store'
 import { flag, computeChemistry, scaleColor } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, Ring } from '@/components/game/primitives'
+import { Link2, Heart, HeartCrack } from 'lucide-react'
 
 export default function Quimica() {
   const u = E.userTeam()
@@ -24,7 +25,7 @@ export default function Quimica() {
 
   return (
     <>
-      <PageHeader icon="🔗" title="Química do time"
+      <PageHeader icon={<Link2 className="h-5 w-5" />} title="Química da org"
         subtitle={`Duplas reais, idioma, nacionalidade, função e ego — e cresce com o tempo de casa (entrosamento médio: ${tenureLabel})`}
         right={<Ring value={u.chemistry} label="geral" size={64} />} />
 
@@ -63,13 +64,13 @@ export default function Quimica() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {best && (
           <Panel className="mb-0 border-l-[3px] border-l-[hsl(var(--grn))]">
-            <div className="text-[11px] uppercase text-muted-foreground">💚 Melhor dupla</div>
+            <div className="flex items-center gap-1 text-[11px] uppercase text-muted-foreground"><Heart className="h-3.5 w-3.5 text-grn" /> Melhor dupla</div>
             <div className="mt-1 flex items-center justify-between"><b>{best[0].replace('|', ' + ')}</b><span className="font-mono-num text-lg font-extrabold text-grn">{best[1]}</span></div>
           </Panel>
         )}
         {worst && (
           <Panel className="mb-0 border-l-[3px] border-l-[hsl(var(--red))]">
-            <div className="text-[11px] uppercase text-muted-foreground">💔 Dupla a melhorar</div>
+            <div className="flex items-center gap-1 text-[11px] uppercase text-muted-foreground"><HeartCrack className="h-3.5 w-3.5 text-red2" /> Dupla a melhorar</div>
             <div className="mt-1 flex items-center justify-between"><b>{worst[0].replace('|', ' + ')}</b><span className="font-mono-num text-lg font-extrabold text-red2">{worst[1]}</span></div>
           </Panel>
         )}

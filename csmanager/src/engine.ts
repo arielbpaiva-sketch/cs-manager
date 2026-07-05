@@ -1980,6 +1980,8 @@ function teamPerf(arr) { return arr.length ? arr.reduce((s, x) => s + x.tech + x
 function roundWinProb() {
   const u = userTeam(); const opp = M.opp;
   let us = teamStrength(u); let them = teamStrength(opp);
+  us += positionTeamMod(u) + matchupMod(u, opp) + synergyMod(u);      // encaixe + matchup + sinergias
+  them += positionTeamMod(opp) + matchupMod(opp, u) + synergyMod(opp);
   const tac = M.tactic; const aggN = M.aggression;
   const sf = styleFit(u, opp, tac, aggN);
   const base = tac === 'default' ? 1.2 : tac === 'eco-heavy' ? (M.usEco < 2000 ? 3 : -1) : 3.2;
@@ -2068,19 +2070,25 @@ function playRound() {
   driftPerf();
   const p = roundWinProb();
   const win = Math.random() < p;
-  let note = '', cls = win ? 'win' : 'lose';
+  let note = '', cls = win ? 'win' : 'lose', info;
+  const ourSide = M.side, usEcoBefore = M.usEco, themEcoBefore = M.themEco;
   if (win) {
     M.score.us++; M.momentum = clamp(M.momentum + rnd(3, 7), -100, 100);
     M.usEco = Math.min(8000, M.usEco + rnd(2500, 4000)); M.themEco = Math.max(400, M.themEco - rnd(1200, 2200));
-    const info = awardRound(M.usP, M.themP);
+    info = awardRound(M.usP, M.themP);
     note = narrateRound(true, info, { u, opp });
   } else {
     M.score.them++; M.momentum = clamp(M.momentum - rnd(3, 7), -100, 100);
     M.themEco = Math.min(8000, M.themEco + rnd(2500, 4000)); M.usEco = Math.max(400, M.usEco - rnd(1200, 2200));
-    const info = awardRound(M.themP, M.usP);
+    info = awardRound(M.themP, M.usP);
     note = narrateRound(false, info, { u, opp });
   }
-  M.history.unshift({ r: M.round, cls, note, score: `${M.score.us}-${M.score.them}` });
+  // tipo de fim do round (ícone HLTV), do ponto de vista do vencedor
+  const winnerSide = win ? ourSide : (ourSide === 'CT' ? 'T' : 'CT');
+  let end;
+  if (winnerSide === 'T') end = (info && info.survivors >= 3) ? 'bomb' : (Math.random() < 0.55 ? 'bomb' : 'elim');
+  else end = (info && info.loserKills === 0) ? 'elim' : (Math.random() < 0.5 ? 'defuse' : Math.random() < 0.5 ? 'time' : 'elim');
+  M.history.unshift({ r: M.round, cls, note, score: `${M.score.us}-${M.score.them}`, side: ourSide, won: win, end, usEco: usEcoBefore, themEco: themEcoBefore, mom: M.momentum });
   const total = M.score.us + M.score.them;
   if (M.ot) { resolveOvertimeRound(win); return; }
   if (M.score.us === 12 && M.score.them === 12) { enterOvertime(); return; }   // 12-12 → prorrogação
@@ -2598,6 +2606,20 @@ export function toggleBench(playerId) {
   p.benched = !p.benched; ensureFiveBench(); computeChemistry(u); saveLocal(); render();
 }
 
+/** Promove um reserva a titular trocando por um titular específico (vai pro banco). */
+export function swapStarter(promoteId, benchId) {
+  const u = userTeam();
+  const pin = u.roster.find(x => x.id == promoteId), pout = u.roster.find(x => x.id == benchId);
+  if (!pin || !pout) return;
+  pin.benched = false; pout.benched = true;
+  ensureFiveBench(); computeChemistry(u); saveLocal(); render();
+}
+
+/** Remove uma notícia da inbox (não afeta convites/propostas/pedidos). */
+export function dismissNews(id) { G.news = G.news.filter(n => n.id !== id); saveLocal(); render(); }
+/** Limpa todas as notícias da inbox. */
+export function clearNews() { G.news = []; saveLocal(); render(); }
+
 /* ---------------- INFRA ---------------- */
 export const INFRA = [
   { k: 'hq', n: 'HQ / Gaming House', max: 5, desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l },
@@ -2771,4 +2793,179 @@ export function prosCons(p) {
   return { pros: [...new Set(pros)].slice(0, 7), cons: [...new Set(cons)].slice(0, 6) };
 }
 export function projectedOvOf(p) { return projectedOv(p); }
+
+/* ---------------- team brand colors (#7) ----------------
+   Cor de marca por organização (matiz HSL principal, lightness fixada p/ ler bem no dark).
+   Times sem entrada explícita recebem um matiz determinístico pelo nome. */
+const TEAM_HUE = {
+  'Vitality': 52, 'Spirit': 190, 'Falcons': 150, 'MOUZ': 0, 'Natus Vincere': 47,
+  'NAVI': 47, 'FaZe': 4, 'G2': 354, 'FURIA': 174, 'The MongolZ': 14, 'Astralis': 2,
+  'Liquid': 211, 'Team Liquid': 211, 'Heroic': 50, 'Aurora': 282, 'BetBoom': 40,
+  'Virtus.pro': 28, 'Cloud9': 205, 'GamerLegion': 96, 'paiN': 350, 'Complexity': 222,
+  '9z': 264, 'Fnatic': 24, 'ENCE': 158, 'Eternal Fire': 18, 'MIBR': 130, 'NIP': 36,
+  'Ninjas in Pyjamas': 36, 'SK': 8, 'mousesports': 0,
+};
+/** Matiz (0-360) da marca de um time — explícito ou derivado do nome. */
+export function teamHue(team) {
+  const name = typeof team === 'string' ? team : (team && team.name) || '';
+  if (TEAM_HUE[name] != null) return TEAM_HUE[name];
+  return Math.abs(hash(name)) % 360;
+}
+/** String HSL "h s% l%" pronta p/ as CSS vars de accent (dark-friendly). */
+export function teamPrimaryHSL(team, l = 56, s = 88) { return `${teamHue(team)} ${s}% ${l}%`; }
+
+/* ---------------- board confidence & familiarity (#9) ----------------
+   Derivações puras (não mutam o estado): confiança da diretoria a partir de
+   rank vs expectativa, finanças, moral e títulos; objetivo de temporada por
+   reputação; entrosamento por estilo a partir do fit do elenco. */
+
+/** Objetivo da temporada cobrado pela diretoria, por reputação. */
+export function seasonObjective(team) {
+  const r = team.rep || 60;
+  if (r >= 90) return 'Vencer um Major';
+  if (r >= 82) return 'Chegar a um playoff de Major';
+  if (r >= 72) return 'Terminar no Top 8 do ranking';
+  if (r >= 62) return 'Top 16 e classificar para Majors';
+  return 'Subir de tier e equilibrar as finanças';
+}
+
+/** Confiança da diretoria 0-100 + rótulo + objetivo. */
+export function boardConfidence(team) {
+  const target = clamp(Math.round((100 - (team.rep || 60)) / 2.2) + 1, 1, 30); // rank "esperado" pela rep
+  const rank = team.rank || 30;
+  let v = 62;
+  v += clamp((target - rank) * 3.2, -30, 30);           // melhor que o esperado sobe; pior desce
+  v += (team.budget || 0) >= 0 ? 4 : -16;               // finanças no vermelho pesam
+  v += clamp(((team.morale || 60) - 60) * 0.3, -10, 10);
+  const titles = (team.history || []).filter(h => h.result === '🏆').length;
+  v += clamp(titles * 4, 0, 16);
+  v = clamp(Math.round(v), 0, 100);
+  const label = v >= 80 ? 'Diretoria confiante' : v >= 60 ? 'Diretoria satisfeita' : v >= 40 ? 'Diretoria preocupada' : 'Sob pressão — emprego em risco';
+  return { value: v, label, objective: seasonObjective(team) };
+}
+
+/* ---------------- posicionamento tático (quadro) ----------------
+   As posições definidas no quadro tático AFETAM a partida: jogador fora da
+   função ideal rende menos. positionTeamMod entra no roundWinProb (−5..+1). */
+export const POSITION_SLOTS = [
+  { id: 'entry', role: 'Entry', label: 'Entry' },
+  { id: 'lurker', role: 'Lurker', label: 'Lurker' },
+  { id: 'awp', role: 'AWP', label: 'AWP' },
+  { id: 'support', role: 'Support', label: 'Support' },
+  { id: 'igl', role: 'IGL', label: 'IGL' },
+];
+function autoPositions(team) {
+  const five = startingFive(team); const used = new Set(); const res = {};
+  POSITION_SLOTS.forEach(s => { const p = five.find(x => !used.has(x.id) && x.roles[0] === s.role); if (p) { res[s.id] = p.id; used.add(p.id); } });
+  POSITION_SLOTS.forEach(s => {
+    if (res[s.id]) return;
+    const rem = five.filter(x => !used.has(x.id)).sort((a, b) => roleFit(b, s.role) - roleFit(a, s.role));
+    if (rem.length) { res[s.id] = rem[0].id; used.add(rem[0].id); }
+  });
+  return res;
+}
+/** Mapa slot→jogador validado (migra formato antigo por lado; auto-preenche se inválido). */
+export function positionMap(team) {
+  if (!team.tactics) team.tactics = { style: 'default', aggression: 50, vetoByIGL: true, mapPool: {} };
+  let pos = team.tactics.positions;
+  if (pos && (pos.CT || pos.T)) pos = pos.CT || pos.T;                 // formato antigo (por lado)
+  const five = startingFive(team); const valid = new Set(five.map(p => p.id));
+  const ok = pos && POSITION_SLOTS.every(s => pos[s.id] && valid.has(pos[s.id]))
+    && new Set(POSITION_SLOTS.map(s => pos[s.id])).size === POSITION_SLOTS.length;
+  if (!ok) pos = autoPositions(team);
+  team.tactics.positions = pos;
+  return pos;
+}
+/** Encaixe por slot: fit do jogador na função do slot vs a melhor função dele (delta ≤ 0). */
+export function positionFit(team) {
+  const pos = positionMap(team); const five = startingFive(team);
+  return POSITION_SLOTS.map(s => {
+    const p = five.find(x => x.id === pos[s.id]); if (!p) return null;
+    const fit = roleFit(p, s.role);
+    const best = Math.max(...POSITION_SLOTS.map(o => roleFit(p, o.role)));
+    return { slot: s, player: p, fit, delta: fit - best };
+  }).filter(Boolean);
+}
+/** Encaixe absoluto SUAVE (−3..0): só pune escalações realmente erradas.
+ *  A camada decisiva é o matchup contra o adversário (matchupMod). */
+export function positionTeamMod(team) {
+  const info = positionFit(team); if (!info.length) return 0;
+  const avg = info.reduce((s, x) => s + x.delta, 0) / info.length;     // sempre ≤ 0
+  return Math.round(clamp(avg * 0.25, -3, 0) * 10) / 10;
+}
+
+/* Matchup tático: ciclo de counters entre funções (pedra-papel-tesoura de 5).
+   AWP segura a Entrada → Entry pressiona o IGL → IGL antecipa o Lurker →
+   Lurker pune o Support → Support cega o AWP. Comparamos o PERFIL (shape) dos
+   dois lineups — fit relativo à própria média — então não existe escalação
+   universalmente ótima: depende de contra quem se joga. */
+export const ROLE_COUNTERS = { awp: 'entry', entry: 'igl', igl: 'lurker', lurker: 'support', support: 'awp' };
+function axisShape(team) {
+  const info = positionFit(team); if (!info.length) return null;
+  const avg = info.reduce((s, x) => s + x.fit, 0) / info.length;
+  const o = {}; info.forEach(x => { o[x.slot.id] = x.fit - avg; });
+  return o;
+}
+/** Detalhe do matchup: contribuição de cada eixo (±0.8) e total (±4). */
+export function matchupDetail(team, opp) {
+  const a = axisShape(team), b = axisShape(opp);
+  if (!a || !b) return { total: 0, rows: [] };
+  const rows = POSITION_SLOTS.map(s => {
+    const against = ROLE_COUNTERS[s.id];
+    const value = Math.round(clamp((a[s.id] - b[against]) * 0.05, -0.8, 0.8) * 10) / 10;
+    return { from: s.id, against, value };
+  });
+  const total = Math.round(rows.reduce((s, r) => s + r.value, 0) * 10) / 10;
+  return { total, rows };
+}
+export function matchupMod(team, opp) { return matchupDetail(team, opp).total; }
+
+/* Sinergias internas: pares de funções que interagem em jogo. O rendimento
+   combina a aptidão dos dois nas funções com a QUÍMICA da dupla (chemPairs —
+   duplas reais, idioma, tempo de casa). Companheiro certo na função certa. */
+export const SYNERGY_PAIRS = [
+  { a: 'entry', b: 'support', label: 'Trade de entrada', desc: 'a flash do support abre espaço pro entry' },
+  { a: 'awp', b: 'igl', label: 'Setups do AWP', desc: 'a leitura do IGL cria as linhas do sniper' },
+  { a: 'lurker', b: 'entry', label: 'Duas frentes', desc: 'abertura de um lado, flanco do outro' },
+];
+function pairChemOf(team, A, B) {
+  const cp = team.chemPairs || {};
+  return cp[A.n + '|' + B.n] ?? cp[B.n + '|' + A.n] ?? 50;
+}
+/** Detalhe das sinergias do lineup: ±0.7 por par, total ±2. */
+export function synergyDetail(team) {
+  computeChemistry(team);                                   // garante chemPairs fresco
+  const pos = positionMap(team); const five = startingFive(team);
+  const roleOf = id => POSITION_SLOTS.find(s => s.id === id).role;
+  const get = id => five.find(p => p.id === pos[id]);
+  const rows = SYNERGY_PAIRS.map(pr => {
+    const A = get(pr.a), B = get(pr.b); if (!A || !B) return null;
+    const fitPart = ((roleFit(A, roleOf(pr.a)) + roleFit(B, roleOf(pr.b))) / 2 - 62) / 45;
+    const chem = pairChemOf(team, A, B);
+    const value = Math.round(clamp(fitPart * 0.5 + (chem - 50) / 100 * 0.6, -0.7, 0.7) * 10) / 10;
+    return { ...pr, A, B, chem, value };
+  }).filter(Boolean);
+  const total = Math.round(clamp(rows.reduce((s, r) => s + r.value, 0), -2, 2) * 10) / 10;
+  return { total, rows };
+}
+export function synergyMod(team) { return synergyDetail(team).total; }
+
+const STYLE_ATTRS = {
+  default: ['cons', 'qi', 'aim'], aggressive: ['aim', 'react', 'mov'], contact: ['aim', 'spray', 'react'],
+  tactical: ['util', 'qi', 'comm'], anti: ['qi', 'cons', 'comm'], 'eco-heavy': ['clutch', 'util', 'cons'],
+};
+const STYLE_LABEL = { default: 'Padrão', aggressive: 'Agressivo', contact: 'Contato', tactical: 'Tático', anti: 'Anti-strat', 'eco-heavy': 'Econômico' };
+
+/** Entrosamento (fit) do elenco titular por estilo tático, 0-100. */
+export function styleFamiliarity(team) {
+  const five = startingFive(team);
+  if (!five.length) return [];
+  return Object.keys(STYLE_ATTRS).map(style => {
+    const ks = STYLE_ATTRS[style];
+    let s = 0;
+    five.forEach(p => { ks.forEach(k => { s += p.attrs[k] || 0; }); });
+    const avg = s / (five.length * ks.length);          // 20..99
+    return { style, label: STYLE_LABEL[style], value: clamp(Math.round((avg - 20) / 79 * 100), 0, 100) };
+  }).sort((a, b) => b.value - a.value);
+}
 

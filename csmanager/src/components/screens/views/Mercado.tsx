@@ -5,11 +5,12 @@ import { Panel, Notice } from '@/components/game/Panel'
 import { PageHeader, OvBadge, RoleTag } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { cn } from '@/lib/utils'
+import { cn } from "@/lib/utils"
+import { ArrowLeftRight, Handshake } from "lucide-react"
 
 const NEG_LABELS: Record<string, string> = {
-  clubPending: '⏳ Aguardando o clube', playerPending: '⏳ Aguardando o jogador', clubCountered: '↩️ Contraproposta do clube',
-  clubAccepted: '✅ Clube liberou — proponha contrato', playerCountered: '↩️ Jogador pede mais',
+  clubPending: 'Aguardando a org', playerPending: 'Aguardando o jogador', clubCountered: 'Contraproposta da org',
+  clubAccepted: 'Org liberou — proponha contrato', playerCountered: 'Jogador pede mais',
 }
 
 function Negotiations() {
@@ -18,7 +19,7 @@ function Negotiations() {
   if (!negs.length) return null
   return (
     <Panel className="!p-0 overflow-hidden">
-      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">🤝 Negociações em andamento</div>
+      <div className="border-b border-border bg-background/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Handshake className="mr-1.5 inline h-3.5 w-3.5" /> Negociações em andamento</div>
       <div>
         {negs.map((n: any) => {
           const due = Math.max(0, Math.ceil((n.replyDate - G.date.getTime()) / 86400000))
@@ -85,6 +86,7 @@ export default function Mercado() {
       return next
     })
   }
+  const sArrow = (key: string) => { const s = sort.find(s => s.key === key); return s ? (s.dir === 'asc' ? ' ▲' : ' ▼') : '' }
   const sortBtn = (key: string, lbl: string) => {
     const idx = sort.findIndex(s => s.key === key); const s = idx >= 0 ? sort[idx] : null
     return <Button size="sm" variant={s ? 'default' : 'secondary'} onClick={() => toggleSort(key)}>{lbl}{s && ` ${s.dir === 'asc' ? '▲' : '▼'}${sort.length > 1 ? ` (${idx + 1}º)` : ''}`}</Button>
@@ -94,7 +96,7 @@ export default function Mercado() {
 
   return (
     <>
-      <PageHeader icon="💱" title="Mercado de transferências"
+      <PageHeader icon={<ArrowLeftRight className="h-5 w-5" />} title="Mercado de transferências"
         subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'} />
 
       <Negotiations />
@@ -106,7 +108,7 @@ export default function Mercado() {
         ))}
       </div>
 
-      {!open && tab !== 'sell' && <Notice tone="bad">🔴 Janela fechada — compras entre clubes só em <b>jan/jun/jul</b>. Agentes livres podem entrar a qualquer momento.</Notice>}
+      {!open && tab !== 'sell' && <Notice tone="bad">Janela fechada — compras entre clubes só em <b>jan/jun/jul</b>. Agentes livres podem entrar a qualquer momento.</Notice>}
 
       {tab === 'sell' ? (
         <SellPanel />
@@ -135,12 +137,12 @@ export default function Mercado() {
               isFA ? 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_48px_minmax(0,1.3fr)_56px_72px_90px_96px]'
                    : 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_minmax(0,1fr)_48px_minmax(0,1.3fr)_56px_72px_90px_96px]')}>
               <div>Jogador</div>
-              {!isFA && <div className="hidden sm:block">Time</div>}
-              <div>Id</div>
+              {!isFA && <div className="hidden sm:block">Org</div>}
+              <div onClick={() => toggleSort('age')} className="cursor-pointer select-none hover:text-foreground">Id{sArrow('age')}</div>
               <div className="hidden sm:block">Funções</div>
-              <div className="hidden sm:block">OV</div>
+              <div onClick={() => toggleSort('ov')} className="hidden cursor-pointer select-none hover:text-foreground sm:block">OV{sArrow('ov')}</div>
               <div className="hidden sm:block">Pot.</div>
-              <div className="text-right sm:text-left">{isFA ? 'Signing' : 'Preço'}</div>
+              <div onClick={() => toggleSort('price')} className="cursor-pointer select-none text-right hover:text-foreground sm:text-left">{isFA ? 'Signing' : 'Preço'}{sArrow('price')}</div>
               <div></div>
             </div>
             {rows.map((p: any) => {

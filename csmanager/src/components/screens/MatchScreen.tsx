@@ -1,10 +1,59 @@
 import { useGame, E } from '@/store'
-import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData } from '@/engine'
+import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
 import { OvBadge } from '@/components/game/primitives'
+import { PlayerAvatar } from '@/components/game/PlayerAvatar'
+import { TacticalBoard } from '@/components/game/TacticalBoard'
 import { Button } from '@/components/ui/button'
 import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
+import {
+  Search, TrendingUp, Map as MapIcon, Swords, Radio, BarChart3, MessagesSquare,
+  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+
+const END_ICON: Record<string, LucideIcon> = { bomb: Bomb, defuse: ShieldCheck, time: Clock, elim: Skull }
+const END_LABEL: Record<string, string> = { bomb: 'Bomba explodiu', defuse: 'Bomba desarmada', time: 'Tempo esgotado', elim: 'Eliminação' }
+
+/** Faixa de rounds estilo HLTV: cor por lado (CT azul / TR laranja), ícone por
+ *  tipo de fim, fundo verde/vermelho por vitória/derrota. */
+function RoundTimeline({ history }: { history: any[] }) {
+  const rounds = history.filter((h: any) => typeof h.r === 'number').slice().reverse()
+  if (!rounds.length) return null
+  return (
+    <div className="overflow-x-auto pb-1">
+      <div className="flex gap-1">
+        {rounds.map((h: any, i: number) => (
+          <div key={i} className="flex shrink-0 flex-col items-center gap-0.5" title={`Round ${h.r} · ${h.side} · ${h.won ? 'ganho' : 'perdido'}${h.end ? ' · ' + END_LABEL[h.end] : ''}`}>
+            <div
+              className={cn('flex h-6 w-6 items-center justify-center rounded', h.won ? 'bg-[hsl(var(--grn))]/20 text-grn' : 'bg-[hsl(var(--red))]/15 text-red2')}
+              style={{ boxShadow: `inset 0 2.5px 0 ${h.side === 'CT' ? 'hsl(var(--blu))' : 'hsl(var(--primary))'}` }}
+            >
+              {(() => { const Ic = END_ICON[h.end]; return Ic ? <Ic className="h-3.5 w-3.5" /> : (h.won ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />) })()}
+            </div>
+            <span className="font-mono-num text-[9px] text-muted-foreground">{h.r}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Mini-gráfico de momentum round a round (−100..100), 0 no centro. */
+function MomGraph({ history }: { history: any[] }) {
+  const moms = history.filter((h: any) => typeof h.r === 'number').slice().reverse().map((h: any) => h.mom ?? 0)
+  if (moms.length < 2) return null
+  const w = Math.max(80, moms.length * 12), h = 30, mid = h / 2
+  const pts = moms.map((m: number, i: number) => `${((i / (moms.length - 1)) * w).toFixed(1)},${(mid - (m / 100) * (mid - 2)).toFixed(1)}`).join(' ')
+  const up = moms[moms.length - 1] >= 0
+  return (
+    <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" height={h} className="mt-1">
+      <line x1="0" y1={mid} x2={w} y2={mid} stroke="hsl(var(--border))" strokeWidth="1" strokeDasharray="3 3" />
+      <polyline points={pts} fill="none" stroke={up ? 'hsl(var(--grn))' : 'hsl(var(--red))'} strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 const TACTICS: [string, string, string][] = [
   ['default', 'Padrão', 'Equilíbrio entre agressão e controle'],
@@ -37,7 +86,7 @@ function Setup() {
 
       <div className="mx-auto w-full max-w-[760px] px-5 py-5">
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">🔍 Scouting do adversário</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Search className="h-4 w-4 text-gold" /> Scouting do adversário</h2>
           <div className="text-[13px] leading-relaxed">
             Força estimada: <b>{sd.strength}</b><br />
             {sd.awp && <>• AWPer: <b>{sd.awp.n}</b> (OV {sd.awp.ov})<br /></>}
@@ -45,25 +94,25 @@ function Setup() {
             • Astro: <b>{sd.star.n}</b> (OV {sd.star.ov}) {sd.star.hard && '(hard carry)'}<br />
             {sd.depth && <>• Química ~{sd.chem} · Moral ~{sd.morale}</>}
           </div>
-          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">📈 Eficácia estimada da estratégia (probabilidades)</h4>
+          <h4 className="mb-1 mt-3 flex items-center gap-1.5 text-[11px] uppercase text-muted-foreground"><TrendingUp className="h-3.5 w-3.5" /> Eficácia estimada da estratégia (probabilidades)</h4>
           {sd.fits.map((f: any) => (
             <div key={f.k} className="flex items-center justify-between border-b border-border py-1 text-[13px]">
               <span>{f.l}{M.tactic === f.k && <span className="text-muted-foreground"> (atual)</span>}</span>
               <b style={{ color: f.pct >= 60 ? 'hsl(var(--grn))' : f.pct >= 45 ? 'hsl(var(--primary))' : 'hsl(var(--red))' }}>~{f.pct}%</b>
             </div>
           ))}
-          <h4 className="mb-1 mt-3 text-[11px] uppercase text-muted-foreground">🗺️ Mapas do rival</h4>
+          <h4 className="mb-1 mt-3 flex items-center gap-1.5 text-[11px] uppercase text-muted-foreground"><MapIcon className="h-3.5 w-3.5" /> Mapas do rival</h4>
           <div className="text-[13px]">{sd.depth ? <>Provável forte: <b className="text-grn">{sd.mapBest.join(', ')}</b> · fraco: <b className="text-red2">{sd.mapWorst.join(', ')}</b></> : <span className="text-muted-foreground">Sem analista, o mapa-pool do rival é difícil de ler.</span>}</div>
         </Panel>
 
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">🗺️ Veto de mapas</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><MapIcon className="h-4 w-4 text-gold" /> Veto de mapas</h2>
           <div className="mb-2 flex gap-2">
             <Button size="sm" variant={M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: true, map: null })}>Deixar o IGL decidir</Button>
             <Button size="sm" variant={!M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: false })}>Eu escolho</Button>
           </div>
           {M.vetoByIGL ? (
-            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes do seu time.</small>
+            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes da sua org.</small>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {MAPS.map(mp => { const v = teamMapStrength(u, mp)
@@ -79,7 +128,7 @@ function Setup() {
         </Panel>
 
         <Panel>
-          <h2 className="mb-3 text-[15px] font-bold">♟️ Estratégia da partida</h2>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Swords className="h-4 w-4 text-gold" /> Estratégia da partida</h2>
           <label className="mb-1.5 block text-[11px] uppercase text-muted-foreground">Postura tática</label>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {TACTICS.map(([k, l, d]) => (
@@ -90,6 +139,42 @@ function Setup() {
           <label className="mb-1.5 mt-3 block text-[11px] uppercase text-muted-foreground">Agressividade: <b className="text-primary">{M.aggression}</b></label>
           <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setMatchSetup({ aggression: v[0] })} />
           <small className="mt-2 block text-muted-foreground">Durante a partida você pode pedir pause, timeout e ajustar tudo. Se não mexer, coach + IGL conduzem.</small>
+        </Panel>
+
+        <Panel>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Swords className="h-4 w-4 text-gold" /> Matchup de funções vs {opp.name}</h2>
+          {(() => {
+            const md = E.matchupDetail(u, opp)
+            const fit = E.positionTeamMod(u)
+            const sy = E.synergyMod(u)
+            const total = Math.round((md.total + fit + sy) * 10) / 10
+            const MATCHUP_TXT: Record<string, string> = {
+              awp: 'Seu AWP vs a entrada deles',
+              entry: 'Sua abertura vs o IGL deles',
+              igl: 'Sua leitura vs o lurker deles',
+              lurker: 'Seu lurker vs a execução deles',
+              support: 'Sua utility vs o AWP deles',
+            }
+            const tone = (v: number) => v > 0 ? 'text-grn' : v < 0 ? 'text-red2' : 'text-muted-foreground'
+            return (
+              <>
+                <div className="mb-3 space-y-px">
+                  {md.rows.map((r: any) => (
+                    <div key={r.from} className="flex items-center justify-between border-b border-border/60 py-1 text-[13px]">
+                      <span className="text-muted-foreground">{MATCHUP_TXT[r.from]}</span>
+                      <b className={cn('font-mono-num', tone(r.value))}>{r.value > 0 ? '+' : ''}{r.value.toFixed(1)}</b>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between py-1.5 text-[13px]">
+                    <span className="font-semibold">Total <span className="font-normal text-muted-foreground">(matchup {md.total > 0 ? '+' : ''}{md.total.toFixed(1)} · encaixe {fit.toFixed(1)} · sinergias {sy > 0 ? '+' : ''}{sy.toFixed(1)})</span></span>
+                    <b className={cn('font-mono-num text-sm', tone(total))}>{total > 0 ? '+' : ''}{total.toFixed(1)} OV</b>
+                  </div>
+                </div>
+                <p className="mb-3 text-xs text-muted-foreground">Troque as funções abaixo para buscar um matchup melhor contra este adversário — o que funciona contra uma org pode não funcionar contra outra.</p>
+                <TacticalBoard compact />
+              </>
+            )
+          })()}
         </Panel>
 
         <div className="flex gap-2">
@@ -119,7 +204,7 @@ function Live() {
     <div className="min-h-screen">
       <MatchHead
         left={<><div className="text-base font-bold">{flag(u.country)} {u.name}</div><small className="text-muted-foreground">{M.side} · Eco {fmtMoney(M.usEco)}</small></>}
-        score={<div className="flex items-center gap-5"><span className="font-mono-num text-4xl font-extrabold">{M.score.us}</span></div>}
+        score={<div className="flex items-center gap-5"><span className="font-mono-num text-4xl font-extrabold" style={{ color: `hsl(${teamPrimaryHSL(u.name)})` }}>{M.score.us}</span></div>}
         mid={
           <div>
             <div className="font-bold">{M.map}</div>
@@ -130,15 +215,35 @@ function Live() {
             <small className="text-muted-foreground">Momentum</small>
           </div>
         }
-        scoreR={<span className="font-mono-num text-4xl font-extrabold">{M.score.them}</span>}
+        scoreR={<span className="font-mono-num text-4xl font-extrabold" style={{ color: `hsl(${teamPrimaryHSL(opp.name)})` }}>{M.score.them}</span>}
         right={<><div className="text-base font-bold">{opp.name} {flag(opp.country)}</div><small className="text-muted-foreground">Eco {fmtMoney(M.themEco)}</small></>}
       />
 
       <div className="mx-auto grid w-full max-w-[1100px] grid-cols-1 gap-4 px-4 py-4 lg:grid-cols-[1fr_320px]">
         {/* Left */}
         <div className="lg:order-1 order-2">
+          {/* HLTV-style round timeline + momentum */}
+          {M.history.some((h: any) => typeof h.r === 'number') && (
+            <div className="mb-3 overflow-hidden rounded-xl border border-border bg-card/70">
+              <div className="flex items-center gap-3 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="deco-cap">Histórico de rounds</span>
+                <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-blu" /> CT</span>
+                <span className="flex items-center gap-1 normal-case"><span className="h-2 w-2 rounded-sm bg-primary" /> TR</span>
+                <span className="ml-auto flex items-center gap-2 normal-case text-muted-foreground/70">
+                  <span className="flex items-center gap-0.5"><Bomb className="h-3 w-3" />bomba</span>
+                  <span className="flex items-center gap-0.5"><ShieldCheck className="h-3 w-3" />desarme</span>
+                  <span className="flex items-center gap-0.5"><Clock className="h-3 w-3" />tempo</span>
+                  <span className="flex items-center gap-0.5"><Skull className="h-3 w-3" />elim</span>
+                </span>
+              </div>
+              <div className="px-3 py-2">
+                <RoundTimeline history={M.history} />
+                <MomGraph history={M.history} />
+              </div>
+            </div>
+          )}
           <div className="overflow-hidden rounded-xl border border-border bg-card/70">
-            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📡 Transmissão round a round</div>
+            <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><Radio className="mr-1.5 h-3.5 w-3.5" /> Transmissão round a round</div>
             <div className="h-[36vh] overflow-auto">
               {M.history.length ? M.history.map((h: any, i: number) => (
                 <div key={i} className={cn('flex items-start gap-2.5 border-b border-border px-3 py-2 text-[13px]',
@@ -161,13 +266,13 @@ function Live() {
             <Panel className="text-center">
               {!seriesDone ? (
                 <>
-                  <h2 className="text-[15px] font-bold">{M.score.us > M.score.them ? '✅ Mapa vencido' : '❌ Mapa perdido'} ({M.score.us}-{M.score.them})</h2>
+                  <h2 className="flex items-center justify-center gap-1.5 text-[15px] font-bold">{M.score.us > M.score.them ? <><Check className="h-4 w-4 text-grn" /> Mapa vencido</> : <><X className="h-4 w-4 text-red2" /> Mapa perdido</>} ({M.score.us}-{M.score.them})</h2>
                   <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · MD{M.series.bo} — série <b>{M.series.usMaps}-{M.series.themMaps}</b></p>
                   <Button className="w-full" onClick={() => E.startNextMap()}>Próximo mapa ▶</Button>
                 </>
               ) : (
                 <>
-                  <h2 className="text-[15px] font-bold">{M.series.usMaps > M.series.themMaps ? '🏆 Série vencida!' : '❌ Série perdida'}</h2>
+                  <h2 className="flex items-center justify-center gap-1.5 text-[15px] font-bold">{M.series.usMaps > M.series.themMaps ? <><Trophy className="h-4 w-4 text-gold" /> Série vencida!</> : <><X className="h-4 w-4 text-red2" /> Série perdida</>}</h2>
                   <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · {M.series.usMaps}-{M.series.themMaps} em mapas</p>
                   <Button className="w-full" onClick={() => E.seriesDone()}>Continuar →</Button>
                 </>
@@ -207,7 +312,7 @@ function Live() {
               </Panel>
               {M.paused && (
                 <Panel className="mb-0">
-                  <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">🗣️ Conversar ({M.talkLeft})</h3>
+                  <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase text-muted-foreground"><MessagesSquare className="h-3.5 w-3.5" /> Conversar ({M.talkLeft})</h3>
                   {M.halfTalk && <Notice tone="warn"><span className="text-xs">Intervalo / troca de lado — bom momento para corrigir.</span></Notice>}
                   {!M.talkOpen && <Notice tone="warn"><span className="text-xs">Conversa só durante timeout ou virada de lado.</span></Notice>}
                   {M.lastTalk && <div className="mb-2 mt-2 rounded border border-border bg-background/50 px-2 py-1.5 text-[12px]">{M.lastTalk}</div>}
@@ -215,8 +320,8 @@ function Live() {
                     <div key={x.p.id} className="flex items-center justify-between border-b border-border py-1 text-[12px]">
                       <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{perfLabel(x)[0]}</span></span>
                       <span className="flex gap-1">
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'tech')}>🎯</Button>
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, 'mental')}>🧠</Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "tech")}><Crosshair className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "mental")}><Brain className="h-4 w-4" /></Button>
                       </span>
                     </div>
                   ))}
@@ -225,7 +330,7 @@ function Live() {
             </>
           )}
           <Panel className="mb-0">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Estado do time</h3>
+            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Estado da org</h3>
             <div className="flex items-center justify-between py-1 text-[13px]"><span>Técnico <span className="text-muted-foreground">mira/leitura</span></span><b style={{ color: tL[1] }}>{tL[0]}</b></div>
             <div className="flex items-center justify-between py-1 text-[13px]"><span>Mental <span className="text-muted-foreground">confiança</span></span><b style={{ color: mL[1] }}>{mL[0]}</b></div>
           </Panel>
@@ -233,7 +338,10 @@ function Live() {
             <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Seu lineup</h3>
             {M.usP.map((x: any) => (
               <div key={x.p.id} className="flex items-center justify-between py-1 text-[13px]">
-                <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{x.p.roles[0]}</span></span>
+                <span className="flex items-center gap-2">
+                  <PlayerAvatar player={x.p} size={24} rounded="full" />
+                  {flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{x.p.roles[0]}</span>
+                </span>
                 <b style={{ color: scaleColor(Math.round(effectiveOv(x.p))) }}>{Math.round(effectiveOv(x.p))}</b>
               </div>
             ))}
@@ -249,7 +357,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
   const topK = Math.max(...arr.map((x: any) => x.k))
   return (
     <Panel className="mt-3 !p-0 overflow-hidden">
-      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">📊 {title}</div>
+      <div className="flex items-center gap-2 border-b border-border bg-background/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"><BarChart3 className="mr-1.5 h-3.5 w-3.5" /> {title}</div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[13px]">
           <thead>
@@ -263,7 +371,7 @@ function KdaTable({ title, arr, mine }: { title: string; arr: any[]; mine?: bool
               return (
                 <tr key={x.p.id} className="border-b border-border transition-colors hover:bg-secondary/40">
                   <td className="px-3 py-1.5">
-                    {isTop && <span className="mr-1" title="destaque em abates">⭐</span>}
+                    {isTop && <Star className="mr-1 inline h-3.5 w-3.5 text-gold" />}
                     <button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: x.p.id, tab: 'geral' })}>{flag(x.p.nat)} {x.p.n}</button>
                     <span className="ml-1 text-muted-foreground">{x.p.roles[0]}</span>
                   </td>

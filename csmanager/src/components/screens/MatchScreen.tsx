@@ -9,7 +9,7 @@ import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 import {
   Search, TrendingUp, Map as MapIcon, Swords, Radio, BarChart3, MessagesSquare,
-  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X,
+  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 

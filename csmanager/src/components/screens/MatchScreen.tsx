@@ -112,7 +112,7 @@ function Setup() {
             <Button size="sm" variant={!M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: false })}>Eu escolho</Button>
           </div>
           {M.vetoByIGL ? (
-            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes do seu time.</small>
+            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes da sua org.</small>
           ) : (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {MAPS.map(mp => { const v = teamMapStrength(u, mp)
@@ -170,7 +170,7 @@ function Setup() {
                     <b className={cn('font-mono-num text-sm', tone(total))}>{total > 0 ? '+' : ''}{total.toFixed(1)} OV</b>
                   </div>
                 </div>
-                <p className="mb-3 text-xs text-muted-foreground">Troque as funções abaixo para buscar um matchup melhor contra este adversário — o que funciona contra um time pode não funcionar contra outro.</p>
+                <p className="mb-3 text-xs text-muted-foreground">Troque as funções abaixo para buscar um matchup melhor contra este adversário — o que funciona contra uma org pode não funcionar contra outra.</p>
                 <TacticalBoard compact />
               </>
             )
@@ -330,7 +330,7 @@ function Live() {
             </>
           )}
           <Panel className="mb-0">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Estado do time</h3>
+            <h3 className="mb-2 text-[11px] font-semibold uppercase text-muted-foreground">Estado da org</h3>
             <div className="flex items-center justify-between py-1 text-[13px]"><span>Técnico <span className="text-muted-foreground">mira/leitura</span></span><b style={{ color: tL[1] }}>{tL[0]}</b></div>
             <div className="flex items-center justify-between py-1 text-[13px]"><span>Mental <span className="text-muted-foreground">confiança</span></span><b style={{ color: mL[1] }}>{mL[0]}</b></div>
           </Panel>

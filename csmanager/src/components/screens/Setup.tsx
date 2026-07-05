@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { E } from '@/store'
 import { DB, VERSION } from '@/engine'
-import { flagEmoji, ThemeToggle } from '@/components/game/primitives'
+import { flagEmoji, ThemeToggle, OrgLogo } from '@/components/game/primitives'
 import { Trophy, Sprout, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -80,17 +80,17 @@ export default function Setup() {
 
         <Field label="2 · Como quer começar?">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Opt active={mode === 'real'} onClick={() => setMode('real')}><span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4" /> Assumir um time real</span></Opt>
+            <Opt active={mode === 'real'} onClick={() => setMode('real')}><span className="inline-flex items-center gap-1.5"><Trophy className="h-4 w-4" /> Assumir uma org real</span></Opt>
             <Opt active={mode === 'scratch'} onClick={() => setMode('scratch')}><span className="inline-flex items-center gap-1.5"><Sprout className="h-4 w-4" /> Criar organização do zero</span></Opt>
           </div>
         </Field>
 
         {mode === 'real' && (
-          <Field label="3 · Escolha o time">
+          <Field label="3 · Escolha a organização">
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {teams.map((t: any, i: number) => (
                 <Opt key={i} active={teamIdx === i} onClick={() => setTeamIdx(i)}>
-                  {flagEmoji(t.country)} {t.name}
+                  <span className="inline-flex items-center gap-1.5"><OrgLogo name={t.name} size={18} /> {flagEmoji(t.country)} {t.name}</span>
                 </Opt>
               ))}
             </div>
@@ -100,7 +100,7 @@ export default function Setup() {
 
         {mode === 'scratch' && (
           <Field label="3 · Sua nova organização">
-            <Input placeholder="Nome do time" value={clubName} onChange={e => setClubName(e.target.value)} />
+            <Input placeholder="Nome da organização" value={clubName} onChange={e => setClubName(e.target.value)} />
             <div className="mt-2">
               <label className="mb-1 block text-[11px] uppercase text-muted-foreground">País</label>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">

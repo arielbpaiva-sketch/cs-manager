@@ -1,7 +1,7 @@
 import { E } from '@/store'
 import { flag, teamStrength } from '@/engine'
 import { Panel } from '@/components/game/Panel'
-import { PageHeader, StatBar } from '@/components/game/primitives'
+import { PageHeader, StatBar, OrgLogo } from '@/components/game/primitives'
 import { useSort } from '@/hooks/use-sort'
 import { Trophy, Medal } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -33,7 +33,7 @@ export default function Rank() {
         <div className="max-h-[calc(100vh-200px)] overflow-auto">
           <div className={cn('sticky top-0 z-10 grid items-center gap-2 border-b border-border bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground', GRID)}>
             <HCell k="rank">#</HCell>
-            <HCell k="name">Time</HCell>
+            <HCell k="name">Organização</HCell>
             <HCell k="str" cls="hidden sm:block">Força</HCell>
             <HCell k="points" cls="text-right">Pontos</HCell>
             <HCell k="country" cls="text-right">País</HCell>
@@ -59,6 +59,7 @@ export default function Rank() {
                 </div>
                 <div className="flex items-center gap-2 truncate font-semibold">
                   {t.isUser && <span className="rounded bg-primary/20 px-1.5 py-px text-[10px] font-bold text-primary">VOCÊ</span>}
+                  <OrgLogo name={t.name} size={20} />
                   <span className="truncate">{flag(t.country)} {t.name}</span>
                 </div>
                 <div className="hidden items-center gap-2 sm:flex">

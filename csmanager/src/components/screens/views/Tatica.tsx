@@ -66,7 +66,7 @@ export default function Tatica() {
       </Panel>
 
       <Panel>
-        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Pool de mapas do time</SectionTitle>
+        <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Pool de mapas da org</SectionTitle>
         <p className="mb-2 text-xs text-muted-foreground">Soma das preferências dos seus 5 titulares. Mapas fortes valem pontos no veto; treine os fracos (evolução gradual e incerta).</p>
         <div className="space-y-1.5">
           {teamMapPool(u).map((x: any) => {
@@ -84,12 +84,12 @@ export default function Tatica() {
           })}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          {u.trainMap ? <>Foco atual: <b>{u.trainMap}</b>. Ganhos chegam aos poucos e nem todo jogador responde igual.</> : 'Selecione um mapa para focar o treino do time.'}
+          {u.trainMap ? <>Foco atual: <b>{u.trainMap}</b>. Ganhos chegam aos poucos e nem todo jogador responde igual.</> : 'Selecione um mapa para focar o treino da org.'}
         </p>
       </Panel>
 
       <Panel>
-        <SectionTitle icon={<Drama className="h-[18px] w-[18px]" />}>Funções no time</SectionTitle>
+        <SectionTitle icon={<Drama className="h-[18px] w-[18px]" />}>Funções na org</SectionTitle>
         <div className="space-y-1">
           {startingFive(u).map((p: any) => (
             <div key={p.id} className="flex items-center justify-between border-b border-border py-1.5 text-[13px]">

@@ -187,7 +187,7 @@ export default function TournamentHub() {
         {/* Highlights + Media */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_1fr_360px]">
           <Panel className="mb-0">
-            <SectionTitle Icon={BarChart3}>Times</SectionTitle>
+            <SectionTitle Icon={BarChart3}>Organizações</SectionTitle>
             <div className="space-y-3">
               <TeamHL title="Surpresas (acima do esperado)" teams={hl.hotTeams} good />
               <TeamHL title="Decepções (abaixo do esperado)" teams={hl.coldTeams} good={false} />

@@ -32,8 +32,8 @@ function Chip({ cat }: { cat: Cat }) {
 }
 
 const NEG_TXT: Record<string, string> = {
-  clubPending: 'Aguardando o clube responder', playerPending: 'Aguardando o jogador',
-  clubCountered: 'O clube fez contraproposta', clubAccepted: 'Clube liberou — proponha o contrato',
+  clubPending: 'Aguardando a organização responder', playerPending: 'Aguardando o jogador',
+  clubCountered: 'A organização fez contraproposta', clubAccepted: 'Organização liberou — proponha o contrato',
   playerCountered: 'O jogador pede mais',
 }
 
@@ -249,7 +249,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
         )}
 
         <Panel className="mb-0">
-          <RailHeader Icon={BarChart3}>Relatório do time</RailHeader>
+          <RailHeader Icon={BarChart3}>Relatório da org</RailHeader>
           <ReportBar label="Moral" value={u.morale} />
           <ReportBar label="Química" value={computeChemistry(u)} />
           <ReportBar label="Força" value={Math.round(teamStrength(u))} />

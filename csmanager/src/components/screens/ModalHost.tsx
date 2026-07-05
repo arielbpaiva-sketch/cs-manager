@@ -238,7 +238,7 @@ function ClubOfferModal({ playerId, teamId }: { playerId: number; teamId: number
             Vendedor: <b>{team.name}</b> (caixa {fmtMoney(team.budget)}).{' '}
             {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtMoney(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
           </p>
-          <Field label="Valor da sua proposta ($)" hint="A resposta do clube leva 1–2 dias."><Input type="number" value={fee} onChange={e => setFee(+e.target.value)} /></Field>
+          <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1–2 dias."><Input type="number" value={fee} onChange={e => setFee(+e.target.value)} /></Field>
           <Summary rows={[['Seu caixa', fmtMoney(u.budget)], ['Cláusula (liberação imediata)', fmtMoney(player.buyout)]]} />
         </div>
         <Foot>

@@ -127,7 +127,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
           <div className="text-xs text-[#d7e0c0]">{flag(p.nat)} {p.nat.toUpperCase()} · {p.age} anos · <span className={cn('font-semibold', phaseTone)}>{phase}</span></div>
         </div>
         <div className="flex flex-col gap-px text-xs text-[#cdd6c4]">
-          <span>Clube</span><b className="text-white">{isUserP ? u.name : ownerName()}</b>
+          <span>Organização</span><b className="text-white">{isUserP ? u.name : ownerName()}</b>
           <span className="mt-1">{isUserP ? reputation(p) : 'dados de scouting'}</span>
         </div>
         <div className="flex flex-col gap-px text-xs text-[#cdd6c4]">
@@ -278,7 +278,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
         {tab === 'carreira' && (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Col title="Trajetória de carreira">
-              <Attr2 label="Clube atual" value={isUserP ? u.name : ownerName()} />
+              <Attr2 label="Organização atual" value={isUserP ? u.name : ownerName()} />
               <Attr2 label="Overall atual" value={ovDisplay(p)} />
               <Attr2 label="Teto projetado" value={potentialLabel(p)} valueClass="text-primary" />
               <Attr2 label="Idade de pico" value={isUserP ? `${p.peakAge} anos` : `${band(p.peakAge, 3, 17, 34)} anos`} />

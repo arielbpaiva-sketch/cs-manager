@@ -2,6 +2,19 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 import { scaleColor } from '@/engine'
 import { getTheme, toggleTheme } from '@/theme'
+import teamLogos from '@/team-logos.json'
+
+const LOGOS = teamLogos as Record<string, string | null>
+/** Caminho do logo da organização (Liquipedia, self-hosted) ou null. */
+export function teamLogo(name: string): string | null { return LOGOS[name] || null }
+
+/** Logo inline da org (nada se não houver — some sem quebrar o layout). */
+export function OrgLogo({ name, size = 18, className }: { name: string; size?: number; className?: string }) {
+  const logo = teamLogo(name)
+  const [broken, setBroken] = useState(false)
+  if (!logo || broken) return null
+  return <img src={logo} alt="" onError={() => setBroken(true)} className={cn('inline-block shrink-0 object-contain align-middle', className)} style={{ width: size, height: size }} />
+}
 
 export function ThemeToggle({ className }: { className?: string }) {
   const [theme, setTheme] = useState(getTheme())
@@ -75,13 +88,17 @@ export function SectionTitle({ icon, children, right }: { icon?: React.ReactNode
 }
 
 export function Crest({ country, name, size = 40 }: { country: string; name: string; size?: number }) {
+  const logo = teamLogo(name)
+  const [broken, setBroken] = useState(false)
   const initials = name.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
   return (
     <div
       className="crest-ring relative flex shrink-0 items-center justify-center rounded-full"
       style={{ width: size, height: size, background: 'radial-gradient(circle at 30% 25%, hsl(214 22% 22%), hsl(214 30% 12%))' }}
     >
-      <span className="font-extrabold tracking-tight text-foreground/90" style={{ fontSize: size * 0.34 }}>{initials}</span>
+      {logo && !broken
+        ? <img src={logo} alt={name} onError={() => setBroken(true)} className="object-contain" style={{ width: size * 0.72, height: size * 0.72 }} />
+        : <span className="font-extrabold tracking-tight text-foreground/90" style={{ fontSize: size * 0.34 }}>{initials}</span>}
       <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[10px] leading-none">{flagEmoji(country)}</span>
     </div>
   )

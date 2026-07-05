@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils"
 import { ArrowLeftRight, Handshake } from "lucide-react"
 
 const NEG_LABELS: Record<string, string> = {
-  clubPending: 'Aguardando o clube', playerPending: 'Aguardando o jogador', clubCountered: 'Contraproposta do clube',
-  clubAccepted: 'Clube liberou — proponha contrato', playerCountered: 'Jogador pede mais',
+  clubPending: 'Aguardando a org', playerPending: 'Aguardando o jogador', clubCountered: 'Contraproposta da org',
+  clubAccepted: 'Org liberou — proponha contrato', playerCountered: 'Jogador pede mais',
 }
 
 function Negotiations() {
@@ -137,7 +137,7 @@ export default function Mercado() {
               isFA ? 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_48px_minmax(0,1.3fr)_56px_72px_90px_96px]'
                    : 'grid-cols-[1fr_44px_64px_88px] sm:grid-cols-[1.6fr_minmax(0,1fr)_48px_minmax(0,1.3fr)_56px_72px_90px_96px]')}>
               <div>Jogador</div>
-              {!isFA && <div className="hidden sm:block">Time</div>}
+              {!isFA && <div className="hidden sm:block">Org</div>}
               <div onClick={() => toggleSort('age')} className="cursor-pointer select-none hover:text-foreground">Id{sArrow('age')}</div>
               <div className="hidden sm:block">Funções</div>
               <div onClick={() => toggleSort('ov')} className="hidden cursor-pointer select-none hover:text-foreground sm:block">OV{sArrow('ov')}</div>

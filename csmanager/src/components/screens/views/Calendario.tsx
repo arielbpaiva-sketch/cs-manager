@@ -15,7 +15,7 @@ export default function Calendario() {
 
   return (
     <>
-      <PageHeader icon={<CalendarDays className="h-5 w-5" />} title={`Calendário ${G.year}`} subtitle="Convites abrem ~60 dias antes · minors dão palco a times pequenos e podem valer vaga direta · viagens longas geram fadiga" />
+      <PageHeader icon={<CalendarDays className="h-5 w-5" />} title={`Calendário ${G.year}`} subtitle="Convites abrem ~60 dias antes · minors dão palco a orgs pequenas e podem valer vaga direta · viagens longas geram fadiga" />
 
       <div className="space-y-2">
         {upcoming.map((t: any, i: number) => {

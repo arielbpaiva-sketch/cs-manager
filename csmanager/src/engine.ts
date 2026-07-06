@@ -26,7 +26,7 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; }; }
 const fmtMoney = v => { const a = Math.abs(v); let s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0); return (v < 0 ? '-' : '') + '$' + s; };
-const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
+const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', at: '🇦🇹', nl: '🇳🇱', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
 export { fmtMoney, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
@@ -359,6 +359,13 @@ export const DB = {
      { n: 'Macho', nat: 'cn', age: 22, sk: 72, roles: ['Support', 'Rifler'], tr: [] },
      { n: 'nodios', nat: 'cn', age: 24, sk: 71, roles: ['IGL', 'Support'], tr: ['igl'] },
    ] },
+   { name: 'MIBR', country: 'br', rep: 68, budget: 4000000, players: [
+     { n: 'insani', nat: 'br', age: 24, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
+     { n: 'brnz4n', nat: 'br', age: 21, sk: 76, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
+     { n: 'kl1m', nat: 'ru', age: 22, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
+     { n: 'venomzera', nat: 'br', age: 20, sk: 74, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
+     { n: 'LNZ', nat: 'se', age: 25, sk: 73, roles: ['IGL', 'Rifler'], tr: ['igl'] },
+   ] },
   ]
  },
  '2019': {
@@ -464,7 +471,7 @@ export const FA_NAMES = {
    - fieldSize / bigTeamSlots: nos minors, quantos times do top-16 entram (2-4); resto = times pequenos
    - mandatory: majors — se classificado, participação obrigatória
    - rewardSlot: { targetEventName, places } — vaga direta num evento grande futuro                    */
-const BIG_EVENTS = [
+const BIG_EVENTS_2025 = [
    { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 5, len: 9, tier: 1, prize: 1000000, minRank: 16 },
    { name: 'ESL Pro League S1', city: 'Malta', country: 'es', m: 3, d: 8, len: 14, tier: 1, prize: 850000, minRank: 16 },
    { name: 'PGL Major (Spring)', city: 'Copenhagen', country: 'dk', m: 4, d: 20, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
@@ -480,7 +487,7 @@ const BIG_EVENTS = [
 /* Minors tier-3 (suíço de 8) espalhados pelo ano. Alguns dão vaga direta a um evento grande.
    bigTeamSlots = quantos top-16 entram; o resto do field é composto de times pequenos (rank>16),
    priorizando quem jogou menos minors no ano (garante >=4 minors/ano por time pequeno). */
-const MINORS = [
+const MINORS_2025 = [
    { name: 'CCT South Europe', city: 'Lisbon', country: 'pt', m: 0, d: 18, len: 5, prize: 70000, bigTeamSlots: 2 },
    { name: 'Elisa Invitational', city: 'Helsinki', country: 'fi', m: 1, d: 10, len: 5, prize: 100000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST Spring Final', places: 'champion' } },
    { name: 'Thunderpick Cup', city: 'Valletta', country: 'es', m: 1, d: 26, len: 5, prize: 75000, bigTeamSlots: 2 },
@@ -496,9 +503,45 @@ const MINORS = [
    { name: 'CCT Global Finals', city: 'Riga', country: 'lv', m: 10, d: 18, len: 5, prize: 95000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST World Final', places: 'champion' } },
    { name: 'Lone Star Clash', city: 'Austin', country: 'us', m: 11, d: 14, len: 5, prize: 70000, bigTeamSlots: 2 },
 ];
-function buildCalendar(year) {
-  const big = BIG_EVENTS.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
-  const minors = MINORS.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
+/* Circuito REAL de 2019 (CS:GO): 2 majors (IEM Katowice + StarLadder Berlin, $1M cada),
+   S/A-tier reais com datas/cidades/premiações históricas. Referências: HLTV / Liquipedia. */
+const BIG_EVENTS_2019 = [
+   { name: 'IEM Katowice 2019', city: 'Katowice', country: 'pl', m: 1, d: 13, len: 18, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
+   { name: 'StarSeries i-League S7', city: 'Xangai', country: 'cn', m: 2, d: 30, len: 8, tier: 2, prize: 500000, minRank: 16 },
+   { name: 'IEM Sydney 2019', city: 'Sydney', country: 'au', m: 3, d: 30, len: 6, tier: 1, prize: 250000, minRank: 16 },
+   { name: 'DreamHack Masters Dallas', city: 'Dallas', country: 'us', m: 4, d: 28, len: 6, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'ESL Pro League S9', city: 'Montpellier', country: 'fr', m: 5, d: 18, len: 6, tier: 1, prize: 600000, minRank: 16 },
+   { name: 'ESL One Cologne 2019', city: 'Colônia', country: 'de', m: 6, d: 2, len: 6, tier: 1, prize: 300000, minRank: 16 },
+   { name: 'StarLadder Major Berlin', city: 'Berlim', country: 'de', m: 7, d: 23, len: 17, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
+   { name: 'ESL One New York 2019', city: 'Nova York', country: 'us', m: 8, d: 26, len: 4, tier: 1, prize: 500000, minRank: 16 },
+   { name: 'DreamHack Masters Malmö', city: 'Malmö', country: 'se', m: 9, d: 1, len: 6, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'IEM Beijing 2019', city: 'Pequim', country: 'cn', m: 10, d: 7, len: 4, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'EPICENTER 2019', city: 'Moscou', country: 'ru', m: 11, d: 17, len: 6, tier: 1, prize: 500000, minRank: 16 },
+];
+const MINORS_2019 = [
+   { name: 'GG.Bet Ice Challenge', city: 'Viena', country: 'at', m: 1, d: 13, len: 5, prize: 90000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro São Paulo', city: 'São Paulo', country: 'br', m: 2, d: 22, len: 3, prize: 90000, bigTeamSlots: 3 },
+   { name: 'BLAST Pro Miami', city: 'Miami', country: 'us', m: 3, d: 12, len: 3, prize: 85000, bigTeamSlots: 2 },
+   { name: 'DreamHack Open Tours', city: 'Tours', country: 'fr', m: 4, d: 17, len: 4, prize: 100000, bigTeamSlots: 2 },
+   { name: 'cs_summit 4', city: 'Los Angeles', country: 'us', m: 5, d: 20, len: 5, prize: 90000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One Cologne 2019', places: 'champion' } },
+   { name: 'DreamHack Open Valência', city: 'Valência', country: 'es', m: 6, d: 4, len: 4, prize: 80000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro Los Angeles', city: 'Los Angeles', country: 'us', m: 6, d: 24, len: 3, prize: 85000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One New York 2019', places: 'top2' } },
+   { name: 'ESEA Global Challenge', city: 'Dallas', country: 'us', m: 7, d: 7, len: 5, prize: 80000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro Chicago', city: 'Chicago', country: 'us', m: 8, d: 5, len: 3, prize: 90000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'DreamHack Masters Malmö', places: 'champion' } },
+   { name: 'DreamHack Open Rotterdam', city: 'Rotterdam', country: 'nl', m: 9, d: 18, len: 4, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Beijing 2019', places: 'top2' } },
+   { name: 'StarSeries i-League S8', city: 'Belek', country: 'tr', m: 9, d: 21, len: 6, prize: 110000, bigTeamSlots: 3 },
+   { name: 'BLAST Pro Copenhagen', city: 'Copenhague', country: 'dk', m: 10, d: 1, len: 3, prize: 90000, bigTeamSlots: 3 },
+   { name: 'CS:GO Asia Championships', city: 'Xangai', country: 'cn', m: 10, d: 20, len: 5, prize: 95000, bigTeamSlots: 2 },
+   { name: 'DreamHack Open Sevilha', city: 'Sevilha', country: 'es', m: 11, d: 5, len: 4, prize: 70000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'EPICENTER 2019', places: 'champion' } },
+];
+const CIRCUITS = {
+  '2025': { big: BIG_EVENTS_2025, minors: MINORS_2025 },
+  '2019': { big: BIG_EVENTS_2019, minors: MINORS_2019 },
+};
+function buildCalendar(year, eraKey) {
+  const c = CIRCUITS[eraKey] || CIRCUITS['2025'];
+  const big = c.big.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
+  const minors = c.minors.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
     .sort((a, b) => a.date - b.date);
 }
@@ -628,7 +671,7 @@ const REAL_BUDGETS_2025 = {
   Falcons: 40, Liquid: 26, 'Natus Vincere': 24, G2: 24, Vitality: 22, FaZe: 22, MOUZ: 14, Cloud9: 14,
   Astralis: 12, FURIA: 10, Fnatic: 9, Complexity: 9, Heroic: 7, ENCE: 6, 'Virtus.pro': 6, BetBoom: 6, Spirit: 6,
   'The MongolZ': 5, Aurora: 5, 'paiN': 5, '9z': 4, Imperial: 4, TYLOO: 3, 'Eternal Fire': 3, GamerLegion: 2.5,
-  M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2,
+  M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2, MIBR: 4,
 };
 function repBudgetM(rep) { return 0.6 + Math.pow(Math.max(0, (rep - 55)) / 42, 2.5) * 30; }   // curva não-linear (M)
 function budgetFor(name, rep) {
@@ -658,7 +701,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash) {
   G = {
     era: eraKey, year: startY, date: new Date(startY, 0, 2),
     diff, world, userId: userTeamObj.id,
-    calendar: buildCalendar(startY),
+    calendar: buildCalendar(startY, eraKey),
     freeAgents: [],
     marketBaseline: world.reduce((s, t) => s + (t.budget || 0), 0),   // total de caixa do mundo na largada (ref. p/ inflação de mercado)
     news: [], chemistry: {}, pendingEvent: null, retiredNames: [],
@@ -1010,7 +1053,7 @@ function stepOneDay() {
   G.date = new Date(G.date.getTime() + 86400000);
   if (G.date.getMonth() === 0 && G.date.getDate() === 1) {
     G.year = G.date.getFullYear();
-    G.calendar = G.calendar.concat(buildCalendar(G.year));
+    G.calendar = G.calendar.concat(buildCalendar(G.year, G.era));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);

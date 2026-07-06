@@ -1,4 +1,4 @@
-// Gera o cs-manager-redesign.html: arquivo ÚNICO, self-contained, pronto pra
+// Gera o cs-manager-v<VERSION>.html: arquivo ÚNICO, self-contained, pronto pra
 // mandar por anexo (dois cliques e joga, offline). Embute fotos dos jogadores E
 // logos das orgs como data URIs base64 (senão quebrariam num HTML solto) + inlina CSS/JS.
 //
@@ -6,7 +6,9 @@
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, copyFileSync, rmSync } from 'node:fs'
 
-const OUT = '../cs-manager-redesign.html'
+// nome do arquivo segue a versão do jogo (src/engine.ts) — bumpa sozinho a cada release
+const VERSION = (readFileSync('src/engine.ts', 'utf8').match(/VERSION\s*=\s*'([^']+)'/) || [])[1] || 'dev'
+const OUT = `../cs-manager-v${VERSION}.html`
 const ASSETS = ['src/player-photos.json', 'src/team-logos.json']
 
 const mime = ext => ext === 'png' ? 'image/png' : ext === 'svg' ? 'image/svg+xml' : ext === 'webp' ? 'image/webp' : 'image/jpeg'

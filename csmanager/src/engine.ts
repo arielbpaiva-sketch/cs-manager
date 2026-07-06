@@ -506,21 +506,21 @@ function buildCalendar(year) {
    (scratch / rep baixa) que senão esperariam meses pelo 1º jogo (um scratch só jogava
    ~dia 212). Field travado com 7 adversários de força parecida — debut competitivo,
    casado com o tutorial (aprende os controles jogando algo que dá pra vencer). */
-function injectDebutEvent(u, startY) {
-  const uStr = teamStrength(u);
+function injectDebutEvent(u, startY, day) {
+  const uStr = teamStrength(u);   // roster vazio (scratch) → 30 → adversários mais fracos
   const opps = G.world.filter(t => t.id !== u.id)
     .sort((a, b) => Math.abs(teamStrength(a) - uStr) - Math.abs(teamStrength(b) - uStr))
     .slice(0, 7);
   if (opps.length < 7) return;
+  const date = new Date(startY, 0, day), end = new Date(startY, 0, day + 4);
   G.calendar.push({
     name: 'Copa de Estreia', city: 'Online', country: u.country,
-    m: 0, d: 14, len: 4, tier: 3, prize: 40000, format: 'swiss8', fieldSize: 8, playoffSize: 4,
+    m: date.getMonth(), d: date.getDate(), len: 4, tier: 3, prize: 40000, format: 'swiss8', fieldSize: 8, playoffSize: 4,
     minRank: 99, mandatory: false, bigTeamSlots: 0, welcome: true,
-    date: new Date(startY, 0, 14), end: new Date(startY, 0, 18),
-    field: [u.id, ...opps.map(o => o.id)], fieldLocked: true, invites: [],
+    date, end, field: [u.id, ...opps.map(o => o.id)], fieldLocked: true, invites: [],
   });
   G.calendar.sort((a, b) => a.date - b.date);
-  pushNews('bom', 'Circuito', `Estreia marcada: a Copa de Estreia começa em 14 de janeiro e ${u.name} já está no field. Monte o quinteto e mostre serviço!`);
+  pushNews('bom', 'Circuito', `Estreia marcada: a Copa de Estreia é em ${fmtDate(date)} e ${u.name} já está no field. ${u.roster.length ? 'Monte o quinteto titular' : 'Contrate pelo menos 5 jogadores no mercado'} e mostre serviço!`);
 }
 
 /* ---------- GAME STATE ---------- */
@@ -635,7 +635,7 @@ function budgetFor(name, rep) {
   const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
   return Math.round(m * 1e6);
 }
-export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
+export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash) {
   const era = DB[eraKey];
   const startY = era.startYear;
   const world = era.teams.map((t, i) => {
@@ -647,11 +647,9 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   let userTeamObj;
   if (teamIdx >= 0) { userTeamObj = world[teamIdx]; userTeamObj.isUser = true; if (clubName) userTeamObj.name = clubName; }
   else {
-    const budgets = { facil: 1100000, normal: 650000, dificil: 300000 };
-    const fa = makeFreeAgents(eraKey, 12);
-    const roster = fa.sort((a, b) => overall(b) - overall(a)).slice(0, 5);
+    // Do zero: SEM elenco — o usuário contrata todo mundo no mercado. Caixa inicial escolhida no setup.
     userTeamObj = { id: world.length, name: clubName || 'Nova Org', country: G_scratchCountry || 'br', rep: 40,
-      budget: budgets[diff] || 1500000, roster, coach: makeCoach('staff'),
+      budget: Math.max(300000, Math.round(startCash || 3000000)), roster: [], coach: makeCoach('staff'),
       infra: { hq: 1, treino: 0, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 }, morale: 60, points: 120, isUser: true, history: [] };
     world.push(userTeamObj);
   }
@@ -667,10 +665,11 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
     season: 1, nextTournamentDone: new Set(),
     transferLog: [], seenEasterEggs: [], negotiations: []
   };
-  G.freeAgents = makeFreeAgents(eraKey, 16);            // só agora que G/world existem (nomes únicos vs DB)
+  G.freeAgents = makeFreeAgents(eraKey, teamIdx < 0 ? 26 : 16);  // scratch tem mercado mais rico p/ montar o time do zero
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   normalizeState();
-  if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY); // base (rep<72) espera 90-210d p/ o 1º jogo → estreia garantida
+  if (teamIdx < 0) injectDebutEvent(userTeamObj, startY, 45);            // scratch: ~1,5 mês p/ montar o elenco antes de estrear
+  else if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY, 14); // base com elenco: estreia rápida
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();
@@ -679,6 +678,27 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   render();
 }
 export function setScratchCountry(c) { G_scratchCountry = c; }
+
+/* Referências mostradas no setup "criar do zero" (números fiéis às fórmulas do jogo). */
+export function priceReference() {
+  const val = ov => Math.max(40000, Math.round(150000 * Math.pow(2, (ov - 60) / 6) / 10000) * 10000);
+  const sal = v => Math.round((v * 0.011 + 8000) / 1000) * 1000;
+  return [
+    { ov: 85, label: 'Craque', desc: 'top mundial', value: val(85), salary: sal(val(85)) },
+    { ov: 72, label: 'Mediano', desc: 'titular sólido', value: val(72), salary: sal(val(72)) },
+    { ov: 60, label: 'Base', desc: 'reserva / promessa', value: val(60), salary: sal(val(60)) },
+  ];
+}
+/* Caixa inicial de times reais por nível (base: orçamentos 2025). */
+export function budgetReference() {
+  return [
+    { label: 'Elite', team: 'Falcons', cash: 40000000 },
+    { label: 'Top', team: 'Vitality', cash: 22000000 },
+    { label: 'Consolidado', team: 'FURIA', cash: 10000000 },
+    { label: 'Base', team: 'paiN', cash: 5000000 },
+    { label: 'Entrante', team: 'Wildcard', cash: 1200000 },
+  ];
+}
 
 function rollMapAff(name) {
   const r = seeded(hash(name + 'maps'));

@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import { E } from '@/store'
-import { DB, VERSION } from '@/engine'
+import { DB, VERSION, fmtMoney, priceReference, budgetReference } from '@/engine'
 import { flagEmoji, ThemeToggle, OrgLogo } from '@/components/game/primitives'
 import { Trophy, Sprout, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Slider } from '@/components/ui/slider'
+
+const cashLabel = (v: number) =>
+  v < 1500000 ? 'Do zero absoluto' : v < 4000000 ? 'Modesto' : v < 9000000 ? 'Confortável' : v < 16000000 ? 'Bem financiado' : 'Investidor pesado'
 
 const DIFFS: [string, string][] = [['facil', 'Fácil · caixa +'], ['normal', 'Normal'], ['dificil', 'Difícil · caixa −']]
 const SCRATCH_COUNTRIES = ['br', 'us', 'fr', 'dk', 'se', 'ru', 'ua', 'de', 'fi', 'pl', 'tr', 'mn']
@@ -43,6 +47,7 @@ export default function Setup() {
   const [clubName, setClubName] = useState('')
   const [country, setCountry] = useState('br')
   const [diff, setDiff] = useState('normal')
+  const [startCash, setStartCash] = useState(3000000)
 
   const saves = E.listLocalSaves()
 
@@ -50,7 +55,7 @@ export default function Setup() {
     if (!mode) return
     E.setScratchCountry(country)
     if (mode === 'real') E.newGameFromTeam(era, teamIdx, clubName, diff)
-    else { if (!clubName) return; E.newGameFromTeam(era, -1, clubName, diff) }
+    else { if (!clubName) return; E.newGameFromTeam(era, -1, clubName, diff, startCash) }
   }
 
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -109,15 +114,49 @@ export default function Setup() {
                 ))}
               </div>
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">Começa com elenco fraco e caixa conforme a dificuldade. Suba do Tier 2 ao topo.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Você começa <b className="text-foreground">sem elenco</b> — contrata todo mundo no mercado. Suba do zero ao topo.</p>
           </Field>
         )}
 
-        <Field label="4 · Dificuldade">
-          <div className="grid grid-cols-3 gap-2">
-            {DIFFS.map(([k, l]) => <Opt key={k} active={diff === k} onClick={() => setDiff(k)}>{l}</Opt>)}
-          </div>
-        </Field>
+        {mode === 'scratch' && (
+          <Field label="4 · Caixa inicial">
+            <div className="flex items-baseline justify-between">
+              <span className="font-mono-num text-2xl font-extrabold text-primary">{fmtMoney(startCash)}</span>
+              <span className="text-xs font-semibold text-muted-foreground">{cashLabel(startCash)}</span>
+            </div>
+            <Slider value={[startCash]} min={500000} max={25000000} step={250000} onValueChange={v => setStartCash(v[0])} className="my-3" />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border border-border bg-background/40 p-2.5">
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Caixa por nível (times reais)</div>
+                {budgetReference().map((b: any) => (
+                  <button key={b.team} type="button" onClick={() => setStartCash(Math.min(25000000, b.cash))}
+                    className="flex w-full items-center justify-between rounded py-0.5 text-[12px] hover:bg-secondary/50">
+                    <span className="text-muted-foreground">{b.label} <span className="text-foreground/45">· {b.team}</span></span>
+                    <span className="font-mono-num font-semibold">{fmtMoney(b.cash)}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="rounded-lg border border-border bg-background/40 p-2.5">
+                <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Quanto custa um jogador</div>
+                {priceReference().map((p: any) => (
+                  <div key={p.ov} className="flex items-center justify-between py-0.5 text-[12px]">
+                    <span className="text-muted-foreground">{p.label} <span className="text-foreground/45">OV {p.ov}</span></span>
+                    <span className="font-mono-num font-semibold">{fmtMoney(p.value)} <span className="font-normal text-foreground/45">· {fmtMoney(p.salary)}/mês</span></span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">Comprar de um clube custa o <b className="text-foreground">valor</b> (fee). Agente livre não tem fee — você paga só o <b className="text-foreground">salário/mês</b>. Mais caixa = começo mais fácil.</p>
+          </Field>
+        )}
+
+        {mode === 'real' && (
+          <Field label="4 · Dificuldade">
+            <div className="grid grid-cols-3 gap-2">
+              {DIFFS.map(([k, l]) => <Opt key={k} active={diff === k} onClick={() => setDiff(k)}>{l}</Opt>)}
+            </div>
+          </Field>
+        )}
 
         <Button className="w-full font-bold" size="lg" disabled={!mode || (mode === 'scratch' && !clubName)} onClick={start}>
           Começar carreira ▶

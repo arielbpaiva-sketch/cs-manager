@@ -7,7 +7,7 @@ Jogo de gestão de elenco de Counter-Strike, estilo Football Manager.
 | Arquivo | O que é |
 |---|---|
 | `cs-manager-v1.7.0 copy.html` | **Versão original** — jogo completo em um único HTML (vanilla JS). Referência. |
-| `cs-manager-redesign.html` | **Novo redesign** — mesmo jogo, UI reconstruída (React + Tailwind + shadcn/ui), tema dark esports/FM refinado. Arquivo único, é só abrir no navegador. |
+| `cs-manager-v1.8.0.html` | **Novo redesign** — mesmo jogo, UI reconstruída (React + Tailwind + shadcn/ui), tema dark esports/FM refinado. Arquivo único, é só abrir no navegador. |
 | `csmanager/` | Código-fonte do redesign (projeto Vite/React/TS). |
 
 ## O redesign (branch `redesign-ui`)
@@ -20,7 +20,7 @@ A lógica do jogo foi **portada praticamente verbatim** do HTML original para `c
 
 ## Rodar o redesign
 
-Pronto para usar (sem build): abra **`cs-manager-redesign.html`** direto no navegador.
+Pronto para usar (sem build): abra **`cs-manager-v1.8.0.html`** direto no navegador.
 
 Para desenvolver:
 
@@ -41,12 +41,12 @@ Para gerar o HTML único pronto pra distribuir:
 
 ```bash
 cd csmanager
-npm run build:single   # gera ../cs-manager-redesign.html (bundle único, offline)
+npm run build:single   # gera ../cs-manager-v<VERSÃO>.html (bundle único, offline; nome segue o VERSION do engine)
 ```
 
 ## Distribuir para os amigos
 
-Mande o arquivo **`cs-manager-redesign.html`** (é self-contained: fotos, logos, CSS e JS
+Mande o arquivo **`cs-manager-v1.8.0.html`** (é self-contained: fotos, logos, CSS e JS
 embutidos; funciona offline, dois cliques e joga). Pontos a saber:
 
 - **Saves:** o jogo salva sozinho no `localStorage` do navegador de cada jogador (chave

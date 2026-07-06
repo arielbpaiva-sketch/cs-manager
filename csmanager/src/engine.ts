@@ -1868,6 +1868,48 @@ export function __devResolveUserMatch(won) {
   onSeriesComplete(won, usMaps, themMaps);
 }
 
+/* Resolve UMA série do usuário de forma JUSTA (mesma sim usada pela IA), sem jogar
+   round-a-round. Gera placar plausível e KDA sintético dos titulares p/ a carreira. */
+function _simUserSeriesOnce() {
+  const at = G.activeTournament; if (!at || at.stage === 'done') return false;
+  const task = nextUserTask(); if (!task) return false;
+  at._currentTask = task;
+  const u = userTeam(); const opp = findTeamById(task.oppId); if (!opp) return false;
+  const res = simSeriesFull(u, opp, task.bo);
+  const won = res.winnerId === u.id;
+  const usMaps = won ? res.ws : res.ls, themMaps = won ? res.ls : res.ws;
+  const maps = usMaps + themMaps || 1;
+  chemResultShock(u, won, Math.abs(usMaps - themMaps));
+  const kda = at.userKDA || (at.userKDA = {});
+  startingFive(u).forEach(p => {
+    const skill = (effectiveOv(p) - 70) / 12;                                    // ~ -2..2
+    const role = (p.roles && p.roles[0]) || '';
+    const roleK = role === 'AWP' ? 1.5 : (role === 'Suporte' || role === 'Support') ? -2 : 0;
+    const kpm = clamp(Math.round(17 + skill * 1.6 + roleK + (won ? 1 : -1) + rnd(-3, 3)), 8, 30);
+    const dpm = clamp(Math.round(16 - skill * 1.1 + (won ? -1 : 1) + rnd(-3, 3)), 8, 24);
+    const apm = clamp(Math.round(4 + (roleK < 0 ? 2 : 0) + rnd(0, 4)), 1, 11);
+    const e = kda[p.id] || (kda[p.id] = { k: 0, d: 0, a: 0, maps: 0 });
+    e.k += kpm * maps; e.d += dpm * maps; e.a += apm * maps; e.maps += maps;
+  });
+  onSeriesComplete(won, usMaps, themMaps);
+  return true;
+}
+/* Simula a próxima partida do usuário no torneio ativo (botão "Simular" no hub). */
+export function simulateUserMatch() { const ok = _simUserSeriesOnce(); if (ok) { saveLocal(); _notify(); } return ok; }
+/* Simula TODAS as partidas restantes do usuário no torneio de uma vez. */
+export function simulateRestOfTournament() {
+  let g = 0, any = false;
+  while (G.activeTournament && G.activeTournament.stage !== 'done' && g++ < 40) { if (!_simUserSeriesOnce()) break; any = true; }
+  if (any) { saveLocal(); _notify(); }
+}
+/* Abandona a tela de partida (setup) e resolve a série por simulação. Só no início da série. */
+export function simulateCurrentMatch() {
+  if (!G.activeTournament || !M) return;
+  if ((M.series.usMaps + M.series.themMaps) > 0) return;   // série já começou — sem simular
+  M = null;
+  simulateUserMatch();
+}
+
 /* ---------------- MATCH MODE ---------------- */
 function openMatchSetup(opp, t, ctx) {
   // pre-fill from the team's tactical philosophy (Táticas screen), still editable in setup

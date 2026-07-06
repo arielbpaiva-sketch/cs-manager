@@ -177,8 +177,11 @@ function Setup() {
           })()}
         </Panel>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => E.leaveMatchSetup()}>← Voltar à chave</Button>
+          {mapNo === 1 && (
+            <Button variant="secondary" onClick={() => E.simulateCurrentMatch()}>Simular resultado</Button>
+          )}
           <Button className="flex-1 font-bold" onClick={() => E.startMatchMap()}>Iniciar mapa {mapNo} ▶</Button>
         </div>
       </div>

@@ -212,7 +212,7 @@ export const DB = {
      { n: 'siuhy', nat: 'pl', age: 22, sk: 78, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
    ] },
    { name: 'Heroic', country: 'dk', rep: 78, budget: 3500000, players: [
-     { n: 'LNZ', nat: 'se', age: 22, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
+     { n: 'cadiaN', nat: 'dk', age: 28, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
      { n: 'SunPayus', nat: 'es', age: 26, sk: 85, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 86 },
      { n: 'xfl0ud', nat: 'tr', age: 22, sk: 82, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
      { n: 'yxngstxr', nat: 'se', age: 21, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
@@ -335,7 +335,7 @@ export const DB = {
      { n: 'woro2k', nat: 'ua', age: 24, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
      { n: 'DemQQ', nat: 'ua', age: 26, sk: 74, roles: ['IGL', 'Support'], tr: ['igl'] },
      { n: 'Krad', nat: 'ua', age: 21, sk: 77, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 79 },
-     { n: 'brnz4n', nat: 'ua', age: 22, sk: 76, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
+     { n: 'kensor', nat: 'ua', age: 22, sk: 76, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
      { n: 'leky', nat: 'sk', age: 23, sk: 73, roles: ['Support', 'Rifler'], tr: [] },
    ] },
    { name: 'B8', country: 'ua', rep: 66, budget: 1700000, players: [
@@ -442,7 +442,7 @@ export const DB = {
      { n: 'JW', nat: 'se', age: 24, sk: 80, roles: ['AWP', 'Entry'], tr: ['inconsistente', 'hardcarry'], ov_awp: 83 },
    ] },
    { name: 'NRG/100T', country: 'us', rep: 78, budget: 2300000, players: [
-     { n: 'nitr0', nat: 'us', age: 25, sk: 78, roles: ['IGL', 'Support'], tr: ['igl'] },
+     { n: 'koosta', nat: 'us', age: 27, sk: 78, roles: ['AWP', 'Rifler'], tr: [], ov_awp: 79 },
      { n: 'daps', nat: 'ca', age: 27, sk: 72, roles: ['IGL', 'Support'], tr: ['cerebro'] },
      { n: 'FugLy', nat: 'us', age: 22, sk: 75, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
      { n: 'nahtE', nat: 'us', age: 21, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
@@ -791,13 +791,15 @@ function usedNames() {
   (G && G.freeAgents || []).forEach(p => s.add(p.n));
   return s;
 }
+/* nome com sufixo GARANTIDAMENTE único (incrementa até não colidir com `used`) */
+function uniqueSuffix(base, used, sep) { let k = 2, nm = base + sep + k; while (used.has(nm)) { k++; nm = base + sep + k; } return nm; }
 function makeFreeAgents(eraKey, n) {
   const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const roles = ROLES.slice();
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
-    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 20) nm = pick(pool); if (used.has(nm)) nm = nm + '-' + i; used.add(nm);
+    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 20) nm = pick(pool); if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(roles); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(roles.filter(x => x !== r1)));
     const sk = rnd(58, 80);
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(17, 30), sk, roles: [...new Set(roleSet)], tr: Math.random() > .5 ? [pick(['cons', 'hardcarry', 'prodigio', 'maestro', 'workhorse', 'inconsistente', 'veterano'])] : [] }));
@@ -1091,7 +1093,7 @@ function makeYoungProspects(eraKey, n) {
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
     let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 50) nm = pick(pool);
-    if (used.has(nm)) nm = nm + ' ' + (i + 2); used.add(nm);
+    if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(ROLES); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(ROLES.filter(x => x !== r1)));
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(16, 19), sk: rnd(50, 66), roles: [...new Set(roleSet)], tr: Math.random() > .4 ? [pick(['prodigio', 'cons', 'hardcarry', 'maestro'])] : [] }));
   }

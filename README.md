@@ -30,18 +30,19 @@ npm install        # (ou pnpm install)
 npm run dev        # servidor de desenvolvimento
 ```
 
-Para gerar o build / o HTML único pronto pra distribuir:
+Build de produção (checa tipos com `tsc` e empacota com Vite):
+
+```bash
+cd csmanager
+npm run build          # tsc -b && vite build (passa limpo)
+```
+
+Para gerar o HTML único pronto pra distribuir:
 
 ```bash
 cd csmanager
 npm run build:single   # gera ../cs-manager-redesign.html (bundle único, offline)
 ```
-
-> ⚠️ **Não use `npm run build`.** Ele roda `tsc -b` antes do Vite e o projeto tem dívida
-> de tipos pré-existente (erros estritos em `ui/calendar`, `ui/resizable`, etc.), então o
-> build de produção aborta no gate do TypeScript **mesmo com o app funcionando**. Para
-> empacotar use `npm run build:single` (ou, só o bundler, `node_modules/.bin/vite build`),
-> que não passam pelo `tsc`. O jogo empacota e roda normalmente por esse caminho.
 
 ## Distribuir para os amigos
 

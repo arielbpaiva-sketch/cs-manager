@@ -1630,6 +1630,15 @@ function buildPlayoffs(at) {
   at.stage = 'playoffs';
 }
 function poLoserPlacement(at, roundIdx) { return at.po.size === 8 ? (roundIdx === 0 ? 5 : roundIdx === 1 ? 3 : 2) : (roundIdx === 0 ? 3 : 2); }
+/* colocação em faixa estilo HLTV/CS (semis empatam em 3-4º, quartas em 5-8º, etc.) */
+function placementRangeCS(at, placement) {
+  const top8 = at.fmt.playoffSize === 8;
+  if (placement === 1) return '1º';
+  if (placement === 2) return '2º';
+  if (placement <= 4) return '3-4º';
+  if (top8) return placement <= 8 ? '5-8º' : '9-16º';
+  return '5-8º';
+}
 function poRoundLabel(at, roundIdx) {
   const fromEnd = at.po.rounds.length - 1 - roundIdx; // só confiável quando o round atual é o último criado
   const total = at.po.size === 8 ? 3 : 2;
@@ -1680,6 +1689,7 @@ export function playNextTournamentMatch() {
 function applySeriesEffects(won) { const u = userTeam(); u.morale = clamp(u.morale + (won ? 4 : -3)); u.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
 function onSeriesComplete(won, usMaps, themMaps) {
   const at = G.activeTournament; const task = at._currentTask; const uid = userTeam().id; const opp = findTeamById(task.oppId);
+  if (opp) at.userLastMatch = { oppName: opp.name, oppCountry: opp.country, us: usMaps, them: themMaps, won, round: at.stage === 'playoffs' ? task.label : 'Fase Suíça' };
   applySeriesEffects(won);
   at.userMom = clamp(at.userMom + (won ? 2 : -2), -6, 6);
   const ws = Math.max(usMaps, themMaps), ls = Math.min(usMaps, themMaps);
@@ -1732,7 +1742,10 @@ function finishTournament(placement, label) {
     p.career = (p.career || []).concat({ eventId: at.tId, eventName: at.tName, year: at.year, tier: at.tier, placement, maps: e.maps, k: e.k, d: e.d, a: e.a || 0, rating: +rating.toFixed(2) }).slice(-50);
     if (rating >= 1.25) standouts.push(p.n + ' (' + rating.toFixed(2) + ')'); });
   if (standouts.length) pushNews('serio', 'Cena', `📈 Destaques do ${at.tName}: ${standouts.join(', ')}. Valor de mercado e ego em alta — fique de olho em pedidos de renovação.`);
-  u.history.push({ t: at.tName, year: at.year, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : placement <= 8 ? 'Playoff' : 'Suíça', placement: label });
+  const lm = at.userLastMatch || null;
+  u.history.push({ t: at.tName, year: at.year, key: at.tId, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : placement <= 8 ? 'Playoff' : 'Suíça', placement: label,
+    finalPos: placement, posLabel: placementRangeCS(at, placement), champion: placement === 1,
+    opp: lm ? lm.oppName : null, oppCountry: lm ? lm.oppCountry : null, us: lm ? lm.us : null, them: lm ? lm.them : null, wonLast: lm ? lm.won : null, round: lm ? lm.round : null });
   // pontos para todos os outros do field, conforme colocação final (placements preenchidos pela sim)
   at.fieldIds.forEach(id => { if (id === u.id) return; const tm = findTeamById(id); if (!tm) return;
     const pl = at.placements[id] || swissOutPlacement(at);
@@ -1846,7 +1859,7 @@ function forfeitTournament(t) {
   const repl = t.tier === 3 ? (pool.small[0] || pool.big[0]) : pool.big[0];
   if (repl && t.field.length < t.fieldSize) { t.field.push(repl.id); repl.lastPlayedDate = G.date.getTime(); if (t.tier === 3) repl.minorsThisYear = (repl.minorsThisYear || 0) + 1; }
   pushNews('ruim', 'Circuito', `⛔ ${u.name} foi ELIMINADO do ${t.name}: é obrigatório registrar 5 jogadores e seu elenco tem ${availableForLineup(u).length} disponível(is).${repl ? ` A vaga foi para ${repl.name}.` : ''}`);
-  u.history.push({ t: t.name, year: t.date.getFullYear(), result: 'DNP', placement: 'Eliminado · elenco incompleto' });
+  u.history.push({ t: t.name, year: t.date.getFullYear(), key: eventKey(t), result: 'DNP', placement: 'Eliminado · elenco incompleto', dnp: true });
   const champ = simulateFullTournament(t);
   G.nextTournamentDone.add(eventKey(t));
   G.matchToday = null;

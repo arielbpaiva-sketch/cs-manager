@@ -4,8 +4,9 @@ import {
   fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime,
 } from '@/engine'
 import { cn } from '@/lib/utils'
-import { ChevronLeft, ChevronRight, ChevronsRight, ChevronRight as Caret } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ChevronsRight, ChevronRight as Caret, HelpCircle } from 'lucide-react'
 import { Crest, ThemeToggle } from '@/components/game/primitives'
+import Onboarding, { tutorialDone } from './Onboarding'
 import Inicio from './views/Inicio'
 import Elenco from './views/Elenco'
 import Quimica from './views/Quimica'
@@ -48,6 +49,7 @@ const NAV_KEYS = NAV.map(([k]) => k)
 export default function Management() {
   const { G } = useGame()
   const [view, setView] = useState('inicio')
+  const [tut, setTut] = useState(() => !tutorialDone())
   const navIdx = NAV_KEYS.indexOf(view)
   const canBack = navIdx > 0
   const canFwd = navIdx >= 0 && navIdx < NAV_KEYS.length - 1
@@ -97,6 +99,12 @@ export default function Management() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setTut(true)}
+              aria-label="Como jogar"
+              title="Como jogar"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card/60 text-foreground/70 transition-colors hover:border-primary/50 hover:text-primary"
+            ><HelpCircle className="h-4 w-4" /></button>
             <ThemeToggle />
             <button
               onClick={() => { if (G.matchToday) E.enterTournament(); else if (G.pendingInvite || G.pendingOffer) setView('inicio'); else if (E.userNegPending()) setView('mercado'); else E.advance() }}
@@ -169,6 +177,8 @@ export default function Management() {
           </button>
         </div>
       </footer>
+
+      <Onboarding open={tut} onClose={() => setTut(false)} orgName={u.name} />
     </div>
   )
 }

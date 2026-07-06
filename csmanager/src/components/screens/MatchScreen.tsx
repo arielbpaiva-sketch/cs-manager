@@ -1,7 +1,7 @@
+import { useState } from 'react'
 import { useGame, E } from '@/store'
 import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
-import { OvBadge } from '@/components/game/primitives'
 import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { TacticalBoard } from '@/components/game/TacticalBoard'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,26 @@ import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 import {
   Search, TrendingUp, Map as MapIcon, Swords, Radio, BarChart3, MessagesSquare,
-  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy,
+  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy, Lightbulb,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+
+const TIP_KEY = 'csm_matchtip_done'
+/** Dica discreta e dispensável para novatos, no topo da preparação. */
+function FirstTimeTip() {
+  const [show, setShow] = useState(() => { try { return localStorage.getItem(TIP_KEY) !== '1' } catch { return false } })
+  if (!show) return null
+  const dismiss = () => { try { localStorage.setItem(TIP_KEY, '1') } catch { /* ignore */ } setShow(false) }
+  return (
+    <div className="mb-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-[13px]">
+      <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <div className="flex-1 leading-relaxed">
+        <b>Primeira vez?</b> Deixe o IGL escolher o mapa, ajuste a postura se quiser e clique <b>Iniciar mapa</b> — o coach e o IGL conduzem o resto. Sem tempo pra jogar tudo? Use <b>Simular resultado</b>.
+      </div>
+      <button onClick={dismiss} aria-label="Dispensar dica" className="shrink-0 rounded p-0.5 text-muted-foreground/60 transition hover:bg-foreground/10 hover:text-foreground"><X className="h-3.5 w-3.5" /></button>
+    </div>
+  )
+}
 
 const END_ICON: Record<string, LucideIcon> = { bomb: Bomb, defuse: ShieldCheck, time: Clock, elim: Skull }
 const END_LABEL: Record<string, string> = { bomb: 'Bomba explodiu', defuse: 'Bomba desarmada', time: 'Tempo esgotado', elim: 'Eliminação' }
@@ -85,6 +102,7 @@ function Setup() {
         right={<><div className="text-lg font-bold">{flag(opp.country)} {opp.name}</div><small className="text-muted-foreground">Rank #{opp.rank || '?'}</small></>} />
 
       <div className="mx-auto w-full max-w-[760px] px-5 py-5">
+        <FirstTimeTip />
         <Panel>
           <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Search className="h-4 w-4 text-gold" /> Scouting do adversário</h2>
           <div className="text-[13px] leading-relaxed">
@@ -177,8 +195,11 @@ function Setup() {
           })()}
         </Panel>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => E.leaveMatchSetup()}>← Voltar à chave</Button>
+          {mapNo === 1 && (
+            <Button variant="secondary" onClick={() => E.simulateCurrentMatch()}>Simular resultado</Button>
+          )}
           <Button className="flex-1 font-bold" onClick={() => E.startMatchMap()}>Iniciar mapa {mapNo} ▶</Button>
         </div>
       </div>

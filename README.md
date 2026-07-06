@@ -28,13 +28,32 @@ Para desenvolver:
 cd csmanager
 npm install        # (ou pnpm install)
 npm run dev        # servidor de desenvolvimento
-npm run build      # build de produção
 ```
 
-Para regenerar o HTML único:
+Build de produção (checa tipos com `tsc` e empacota com Vite):
 
 ```bash
 cd csmanager
-npx vite build --base ./
-node_modules/.bin/html-inline -i dist/index.html -o ../cs-manager-redesign.html
+npm run build          # tsc -b && vite build (passa limpo)
 ```
+
+Para gerar o HTML único pronto pra distribuir:
+
+```bash
+cd csmanager
+npm run build:single   # gera ../cs-manager-redesign.html (bundle único, offline)
+```
+
+## Distribuir para os amigos
+
+Mande o arquivo **`cs-manager-redesign.html`** (é self-contained: fotos, logos, CSS e JS
+embutidos; funciona offline, dois cliques e joga). Pontos a saber:
+
+- **Saves:** o jogo salva sozinho no `localStorage` do navegador de cada jogador (chave
+  `csm_saves`) — cada amigo tem o próprio progresso, na própria máquina. Há **exportar/importar
+  save `.json`** (aba *Saves* e tela inicial) como rede de segurança e pra trocar de máquina.
+- **Abrindo de `file://`:** o `localStorage` de arquivos locais pode variar entre navegadores;
+  se quiser máxima confiabilidade dos saves automáticos, hospede o HTML num link estável
+  (GitHub Pages, Netlify, etc.) e mande o link. De qualquer forma, o export `.json` cobre o risco.
+- **Primeira vez:** um guia rápido de 6 passos aparece automaticamente na primeira partida
+  (e pode ser reaberto no **?** ao lado do botão de tema) — pensado pra quem nunca jogou Football Manager.

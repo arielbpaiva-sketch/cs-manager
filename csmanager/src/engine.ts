@@ -17,7 +17,7 @@ export function getModal() { return _modal; }
 export function openModal(m: any) { _modal = m; _notify(); }
 export function closeModal() { _modal = null; _notify(); }
 function render() { _notify(); }
-function toast(m: string) { _toast(m); }
+export function toast(m: string) { _toast(m); }
 
 /* ---------- utils ---------- */
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
@@ -26,11 +26,11 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; }; }
 const fmtMoney = v => { const a = Math.abs(v); let s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0); return (v < 0 ? '-' : '') + '$' + s; };
-const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
+const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', at: '🇦🇹', nl: '🇳🇱', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
 export { fmtMoney, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
-export const TRAITS = {
+export const TRAITS: Record<string, { n: string; d: string; good: boolean | null }> = {
   prodigio: { n: 'Prodígio', d: 'Jovem com teto altíssimo. Evolui rápido até os 22.', good: true },
   estrela: { n: 'Estrela', d: 'Carisma e holofote. Ego cresce rápido e exige protagonismo.', good: null },
   sangueFrio: { n: 'Sangue-frio', d: '+15% de clutch e desempenho em rounds decisivos.', good: true },
@@ -53,7 +53,7 @@ export const TRAITS = {
 };
 
 export const ROLES = ['AWP', 'IGL', 'Entry', 'Support', 'Lurker', 'Rifler', 'Clutcher'];
-export const ROLEW = {
+export const ROLEW: Record<string, Record<string, number>> = {
   AWP: { aim: 1.1, spray: .7, awp: 1.6, mov: 1, util: .7, qi: 1, clutch: 1.1, cons: 1, lead: .8, comm: 1, react: 1.3, stam: 1 },
   IGL: { aim: .85, spray: .9, awp: .7, mov: .9, util: 1.2, qi: 1.6, clutch: 1, cons: 1.1, lead: 1.6, comm: 1.5, react: .9, stam: 1 },
   Entry: { aim: 1.3, spray: 1.2, awp: .6, mov: 1.3, util: .9, qi: .9, clutch: .9, cons: .9, lead: .8, comm: 1.1, react: 1.4, stam: 1.1 },
@@ -212,7 +212,7 @@ export const DB = {
      { n: 'siuhy', nat: 'pl', age: 22, sk: 78, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
    ] },
    { name: 'Heroic', country: 'dk', rep: 78, budget: 3500000, players: [
-     { n: 'LNZ', nat: 'se', age: 22, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
+     { n: 'cadiaN', nat: 'dk', age: 28, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
      { n: 'SunPayus', nat: 'es', age: 26, sk: 85, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 86 },
      { n: 'xfl0ud', nat: 'tr', age: 22, sk: 82, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
      { n: 'yxngstxr', nat: 'se', age: 21, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
@@ -335,7 +335,7 @@ export const DB = {
      { n: 'woro2k', nat: 'ua', age: 24, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
      { n: 'DemQQ', nat: 'ua', age: 26, sk: 74, roles: ['IGL', 'Support'], tr: ['igl'] },
      { n: 'Krad', nat: 'ua', age: 21, sk: 77, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 79 },
-     { n: 'brnz4n', nat: 'ua', age: 22, sk: 76, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
+     { n: 'kensor', nat: 'ua', age: 22, sk: 76, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
      { n: 'leky', nat: 'sk', age: 23, sk: 73, roles: ['Support', 'Rifler'], tr: [] },
    ] },
    { name: 'B8', country: 'ua', rep: 66, budget: 1700000, players: [
@@ -358,6 +358,13 @@ export const DB = {
      { n: 'kaze', nat: 'cn', age: 28, sk: 77, roles: ['AWP', 'Lurker'], tr: ['veterano', 'hardcarry'], ov_awp: 79 },
      { n: 'Macho', nat: 'cn', age: 22, sk: 72, roles: ['Support', 'Rifler'], tr: [] },
      { n: 'nodios', nat: 'cn', age: 24, sk: 71, roles: ['IGL', 'Support'], tr: ['igl'] },
+   ] },
+   { name: 'MIBR', country: 'br', rep: 68, budget: 4000000, players: [
+     { n: 'insani', nat: 'br', age: 24, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
+     { n: 'brnz4n', nat: 'br', age: 21, sk: 76, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
+     { n: 'kl1m', nat: 'ru', age: 22, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
+     { n: 'venomzera', nat: 'br', age: 20, sk: 74, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
+     { n: 'LNZ', nat: 'se', age: 25, sk: 73, roles: ['IGL', 'Rifler'], tr: ['igl'] },
    ] },
   ]
  },
@@ -435,7 +442,7 @@ export const DB = {
      { n: 'JW', nat: 'se', age: 24, sk: 80, roles: ['AWP', 'Entry'], tr: ['inconsistente', 'hardcarry'], ov_awp: 83 },
    ] },
    { name: 'NRG/100T', country: 'us', rep: 78, budget: 2300000, players: [
-     { n: 'nitr0', nat: 'us', age: 25, sk: 78, roles: ['IGL', 'Support'], tr: ['igl'] },
+     { n: 'koosta', nat: 'us', age: 27, sk: 78, roles: ['AWP', 'Rifler'], tr: [], ov_awp: 79 },
      { n: 'daps', nat: 'ca', age: 27, sk: 72, roles: ['IGL', 'Support'], tr: ['cerebro'] },
      { n: 'FugLy', nat: 'us', age: 22, sk: 75, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
      { n: 'nahtE', nat: 'us', age: 21, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
@@ -464,7 +471,7 @@ export const FA_NAMES = {
    - fieldSize / bigTeamSlots: nos minors, quantos times do top-16 entram (2-4); resto = times pequenos
    - mandatory: majors — se classificado, participação obrigatória
    - rewardSlot: { targetEventName, places } — vaga direta num evento grande futuro                    */
-const BIG_EVENTS = [
+const BIG_EVENTS_2025 = [
    { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 5, len: 9, tier: 1, prize: 1000000, minRank: 16 },
    { name: 'ESL Pro League S1', city: 'Malta', country: 'es', m: 3, d: 8, len: 14, tier: 1, prize: 850000, minRank: 16 },
    { name: 'PGL Major (Spring)', city: 'Copenhagen', country: 'dk', m: 4, d: 20, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
@@ -480,7 +487,7 @@ const BIG_EVENTS = [
 /* Minors tier-3 (suíço de 8) espalhados pelo ano. Alguns dão vaga direta a um evento grande.
    bigTeamSlots = quantos top-16 entram; o resto do field é composto de times pequenos (rank>16),
    priorizando quem jogou menos minors no ano (garante >=4 minors/ano por time pequeno). */
-const MINORS = [
+const MINORS_2025 = [
    { name: 'CCT South Europe', city: 'Lisbon', country: 'pt', m: 0, d: 18, len: 5, prize: 70000, bigTeamSlots: 2 },
    { name: 'Elisa Invitational', city: 'Helsinki', country: 'fi', m: 1, d: 10, len: 5, prize: 100000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST Spring Final', places: 'champion' } },
    { name: 'Thunderpick Cup', city: 'Valletta', country: 'es', m: 1, d: 26, len: 5, prize: 75000, bigTeamSlots: 2 },
@@ -496,11 +503,67 @@ const MINORS = [
    { name: 'CCT Global Finals', city: 'Riga', country: 'lv', m: 10, d: 18, len: 5, prize: 95000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST World Final', places: 'champion' } },
    { name: 'Lone Star Clash', city: 'Austin', country: 'us', m: 11, d: 14, len: 5, prize: 70000, bigTeamSlots: 2 },
 ];
-function buildCalendar(year) {
-  const big = BIG_EVENTS.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
-  const minors = MINORS.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
+/* Circuito REAL de 2019 (CS:GO): 2 majors (IEM Katowice + StarLadder Berlin, $1M cada),
+   S/A-tier reais com datas/cidades/premiações históricas. Referências: HLTV / Liquipedia. */
+const BIG_EVENTS_2019 = [
+   { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 13, len: 18, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
+   { name: 'StarSeries i-League S7', city: 'Xangai', country: 'cn', m: 2, d: 30, len: 8, tier: 2, prize: 500000, minRank: 16 },
+   { name: 'IEM Sydney', city: 'Sydney', country: 'au', m: 3, d: 30, len: 6, tier: 1, prize: 250000, minRank: 16 },
+   { name: 'DreamHack Masters Dallas', city: 'Dallas', country: 'us', m: 4, d: 28, len: 6, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'ESL Pro League S9', city: 'Montpellier', country: 'fr', m: 5, d: 18, len: 6, tier: 1, prize: 600000, minRank: 16 },
+   { name: 'ESL One Cologne', city: 'Colônia', country: 'de', m: 6, d: 2, len: 6, tier: 1, prize: 300000, minRank: 16 },
+   { name: 'StarLadder Major Berlin', city: 'Berlim', country: 'de', m: 7, d: 23, len: 17, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
+   { name: 'ESL One New York', city: 'Nova York', country: 'us', m: 8, d: 26, len: 4, tier: 1, prize: 500000, minRank: 16 },
+   { name: 'DreamHack Masters Malmö', city: 'Malmö', country: 'se', m: 9, d: 1, len: 6, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'IEM Beijing', city: 'Pequim', country: 'cn', m: 10, d: 7, len: 4, tier: 2, prize: 250000, minRank: 16 },
+   { name: 'EPICENTER', city: 'Moscou', country: 'ru', m: 11, d: 17, len: 6, tier: 1, prize: 500000, minRank: 16 },
+];
+const MINORS_2019 = [
+   { name: 'GG.Bet Ice Challenge', city: 'Viena', country: 'at', m: 1, d: 13, len: 5, prize: 90000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro São Paulo', city: 'São Paulo', country: 'br', m: 2, d: 22, len: 3, prize: 90000, bigTeamSlots: 3 },
+   { name: 'BLAST Pro Miami', city: 'Miami', country: 'us', m: 3, d: 12, len: 3, prize: 85000, bigTeamSlots: 2 },
+   { name: 'DreamHack Open Tours', city: 'Tours', country: 'fr', m: 4, d: 17, len: 4, prize: 100000, bigTeamSlots: 2 },
+   { name: 'cs_summit 4', city: 'Los Angeles', country: 'us', m: 5, d: 20, len: 5, prize: 90000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One Cologne', places: 'champion' } },
+   { name: 'DreamHack Open Valência', city: 'Valência', country: 'es', m: 6, d: 4, len: 4, prize: 80000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro Los Angeles', city: 'Los Angeles', country: 'us', m: 6, d: 24, len: 3, prize: 85000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One New York', places: 'top2' } },
+   { name: 'ESEA Global Challenge', city: 'Dallas', country: 'us', m: 7, d: 7, len: 5, prize: 80000, bigTeamSlots: 2 },
+   { name: 'BLAST Pro Chicago', city: 'Chicago', country: 'us', m: 8, d: 5, len: 3, prize: 90000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'DreamHack Masters Malmö', places: 'champion' } },
+   { name: 'DreamHack Open Rotterdam', city: 'Rotterdam', country: 'nl', m: 9, d: 18, len: 4, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Beijing', places: 'top2' } },
+   { name: 'StarSeries i-League S8', city: 'Belek', country: 'tr', m: 9, d: 21, len: 6, prize: 110000, bigTeamSlots: 3 },
+   { name: 'BLAST Pro Copenhagen', city: 'Copenhague', country: 'dk', m: 10, d: 1, len: 3, prize: 90000, bigTeamSlots: 3 },
+   { name: 'CS:GO Asia Championships', city: 'Xangai', country: 'cn', m: 10, d: 20, len: 5, prize: 95000, bigTeamSlots: 2 },
+   { name: 'DreamHack Open Sevilha', city: 'Sevilha', country: 'es', m: 11, d: 5, len: 4, prize: 70000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'EPICENTER', places: 'champion' } },
+];
+const CIRCUITS = {
+  '2025': { big: BIG_EVENTS_2025, minors: MINORS_2025 },
+  '2019': { big: BIG_EVENTS_2019, minors: MINORS_2019 },
+};
+function buildCalendar(year, eraKey) {
+  const c = CIRCUITS[eraKey] || CIRCUITS['2025'];
+  const big = c.big.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
+  const minors = c.minors.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
     .sort((a, b) => a.date - b.date);
+}
+/* Evento de estreia: um minor GARANTIDO ~12 dias após a largada, para times de base
+   (scratch / rep baixa) que senão esperariam meses pelo 1º jogo (um scratch só jogava
+   ~dia 212). Field travado com 7 adversários de força parecida — debut competitivo,
+   casado com o tutorial (aprende os controles jogando algo que dá pra vencer). */
+function injectDebutEvent(u, startY, day) {
+  const uStr = teamStrength(u);   // roster vazio (scratch) → 30 → adversários mais fracos
+  const opps = G.world.filter(t => t.id !== u.id)
+    .sort((a, b) => Math.abs(teamStrength(a) - uStr) - Math.abs(teamStrength(b) - uStr))
+    .slice(0, 7);
+  if (opps.length < 7) return;
+  const date = new Date(startY, 0, day), end = new Date(startY, 0, day + 4);
+  G.calendar.push({
+    name: 'Copa de Estreia', city: 'Online', country: u.country,
+    m: date.getMonth(), d: date.getDate(), len: 4, tier: 3, prize: 40000, format: 'swiss8', fieldSize: 8, playoffSize: 4,
+    minRank: 99, mandatory: false, bigTeamSlots: 0, welcome: true,
+    date, end, field: [u.id, ...opps.map(o => o.id)], fieldLocked: true, invites: [],
+  });
+  G.calendar.sort((a, b) => a.date - b.date);
+  pushNews('bom', 'Circuito', `Estreia marcada: a Copa de Estreia é em ${fmtDate(date)} e ${u.name} já está no field. ${u.roster.length ? 'Monte o quinteto titular' : 'Contrate pelo menos 5 jogadores no mercado'} e mostre serviço!`);
 }
 
 /* ---------- GAME STATE ---------- */
@@ -608,14 +671,14 @@ const REAL_BUDGETS_2025 = {
   Falcons: 40, Liquid: 26, 'Natus Vincere': 24, G2: 24, Vitality: 22, FaZe: 22, MOUZ: 14, Cloud9: 14,
   Astralis: 12, FURIA: 10, Fnatic: 9, Complexity: 9, Heroic: 7, ENCE: 6, 'Virtus.pro': 6, BetBoom: 6, Spirit: 6,
   'The MongolZ': 5, Aurora: 5, 'paiN': 5, '9z': 4, Imperial: 4, TYLOO: 3, 'Eternal Fire': 3, GamerLegion: 2.5,
-  M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2,
+  M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2, MIBR: 4,
 };
 function repBudgetM(rep) { return 0.6 + Math.pow(Math.max(0, (rep - 55)) / 42, 2.5) * 30; }   // curva não-linear (M)
 function budgetFor(name, rep) {
   const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
   return Math.round(m * 1e6);
 }
-export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
+export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 3000000) {
   const era = DB[eraKey];
   const startY = era.startYear;
   const world = era.teams.map((t, i) => {
@@ -627,11 +690,9 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   let userTeamObj;
   if (teamIdx >= 0) { userTeamObj = world[teamIdx]; userTeamObj.isUser = true; if (clubName) userTeamObj.name = clubName; }
   else {
-    const budgets = { facil: 1100000, normal: 650000, dificil: 300000 };
-    const fa = makeFreeAgents(eraKey, 12);
-    const roster = fa.sort((a, b) => overall(b) - overall(a)).slice(0, 5);
+    // Do zero: SEM elenco — o usuário contrata todo mundo no mercado. Caixa inicial escolhida no setup.
     userTeamObj = { id: world.length, name: clubName || 'Nova Org', country: G_scratchCountry || 'br', rep: 40,
-      budget: budgets[diff] || 1500000, roster, coach: makeCoach('staff'),
+      budget: Math.max(300000, Math.round(startCash || 3000000)), roster: [], coach: makeCoach('staff'),
       infra: { hq: 1, treino: 0, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 }, morale: 60, points: 120, isUser: true, history: [] };
     world.push(userTeamObj);
   }
@@ -640,16 +701,18 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   G = {
     era: eraKey, year: startY, date: new Date(startY, 0, 2),
     diff, world, userId: userTeamObj.id,
-    calendar: buildCalendar(startY),
+    calendar: buildCalendar(startY, eraKey),
     freeAgents: [],
     marketBaseline: world.reduce((s, t) => s + (t.budget || 0), 0),   // total de caixa do mundo na largada (ref. p/ inflação de mercado)
     news: [], chemistry: {}, pendingEvent: null, retiredNames: [],
     season: 1, nextTournamentDone: new Set(),
     transferLog: [], seenEasterEggs: [], negotiations: []
   };
-  G.freeAgents = makeFreeAgents(eraKey, 16);            // só agora que G/world existem (nomes únicos vs DB)
+  G.freeAgents = makeFreeAgents(eraKey, teamIdx < 0 ? 26 : 16);  // scratch tem mercado mais rico p/ montar o time do zero
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   normalizeState();
+  if (teamIdx < 0) injectDebutEvent(userTeamObj, startY, 45);            // scratch: ~1,5 mês p/ montar o elenco antes de estrear
+  else if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY, 14); // base com elenco: estreia rápida
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();
@@ -658,6 +721,27 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   render();
 }
 export function setScratchCountry(c) { G_scratchCountry = c; }
+
+/* Referências mostradas no setup "criar do zero" (números fiéis às fórmulas do jogo). */
+export function priceReference() {
+  const val = ov => Math.max(40000, Math.round(150000 * Math.pow(2, (ov - 60) / 6) / 10000) * 10000);
+  const sal = v => Math.round((v * 0.011 + 8000) / 1000) * 1000;
+  return [
+    { ov: 85, label: 'Craque', desc: 'top mundial', value: val(85), salary: sal(val(85)) },
+    { ov: 72, label: 'Mediano', desc: 'titular sólido', value: val(72), salary: sal(val(72)) },
+    { ov: 60, label: 'Base', desc: 'reserva / promessa', value: val(60), salary: sal(val(60)) },
+  ];
+}
+/* Caixa inicial de times reais por nível (base: orçamentos 2025). */
+export function budgetReference() {
+  return [
+    { label: 'Elite', team: 'Falcons', cash: 40000000 },
+    { label: 'Top', team: 'Vitality', cash: 22000000 },
+    { label: 'Consolidado', team: 'FURIA', cash: 10000000 },
+    { label: 'Base', team: 'paiN', cash: 5000000 },
+    { label: 'Entrante', team: 'Wildcard', cash: 1200000 },
+  ];
+}
 
 function rollMapAff(name) {
   const r = seeded(hash(name + 'maps'));
@@ -707,13 +791,37 @@ function usedNames() {
   (G && G.freeAgents || []).forEach(p => s.add(p.n));
   return s;
 }
+/* nome com sufixo GARANTIDAMENTE único (incrementa até não colidir com `used`) */
+function uniqueSuffix(base, used, sep) { let k = 2, nm = base + sep + k; while (used.has(nm)) { k++; nm = base + sep + k; } return nm; }
+/* ---- Gerador de APELIDOS FICTÍCIOS p/ regens (jovens da base + agentes livres novos) ----
+   Sílabas abertas (CV) + UM estilo por nome (leet / camelCase / número). NÃO usa nomes
+   reais — só a DB das orgs traz jogadores que existiram; todo regen é inventado. */
+const NICK_HEAD = ['b','br','d','dr','f','fl','fr','g','gr','k','kr','kl','l','m','n','p','pr','r','s','sk','sl','sn','st','sw','t','tr','v','z','j','sh','ch'];
+const NICK_MID = ['b','d','f','g','k','l','m','n','p','r','s','t','v','z','sh','k','n','r','l','v'];
+const NICK_VOW = ['a','e','i','o','u','a','e','i','o','y'];
+const NICK_TAIL = ['','','','n','r','s','k','x','z','sh','ck','ss','zz'];
+function leetify(s) { const m: any = { a:'4', e:'3', i:'1', o:'0', s:'5' }; const idx = [...s].map((c,i)=>m[c]&&i>0?i:-1).filter(i=>i>0); if (!idx.length) return s; const i = pick(idx); return s.slice(0,i) + m[s[i]] + s.slice(i+1); }
+function makeRegenName() {
+  const syl = Math.random() < 0.78 ? 2 : 3;
+  let n = pick(NICK_HEAD) + pick(NICK_VOW);
+  for (let i = 1; i < syl; i++) n += pick(NICK_MID) + pick(NICK_VOW);
+  n += pick(NICK_TAIL);
+  if (n.length < 3) n += 'ox';
+  if (n.length > 8) n = n.slice(0, 8);
+  const r = Math.random();
+  if (r < 0.38) { /* minúsculo puro: ropz, donk */ }
+  else if (r < 0.58) n = leetify(n);                                  // s1mple, sh1ro
+  else if (r < 0.77) n = n.slice(0, -1) + n.slice(-1).toUpperCase();  // flameZ, tabseN
+  else if (r < 0.89) n = n.charAt(0).toUpperCase() + n.slice(1);      // NiKo
+  else n = n + pick(['1','7','9','0','x','2k']);                      // stewie2k
+  return n;
+}
 function makeFreeAgents(eraKey, n) {
-  const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const roles = ROLES.slice();
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
-    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 20) nm = pick(pool); if (used.has(nm)) nm = nm + '-' + i; used.add(nm);
+    let nm = makeRegenName(); let g = 0; while (used.has(nm) && g++ < 20) nm = makeRegenName(); if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(roles); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(roles.filter(x => x !== r1)));
     const sk = rnd(58, 80);
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(17, 30), sk, roles: [...new Set(roleSet)], tr: Math.random() > .5 ? [pick(['cons', 'hardcarry', 'prodigio', 'maestro', 'workhorse', 'inconsistente', 'veterano'])] : [] }));
@@ -969,7 +1077,7 @@ function stepOneDay() {
   G.date = new Date(G.date.getTime() + 86400000);
   if (G.date.getMonth() === 0 && G.date.getDate() === 1) {
     G.year = G.date.getFullYear();
-    G.calendar = G.calendar.concat(buildCalendar(G.year));
+    G.calendar = G.calendar.concat(buildCalendar(G.year, G.era));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
@@ -1002,12 +1110,11 @@ function isWindowOpen() { const m = G.date.getMonth(); return m === 0 || m === 5
 export { isWindowOpen };
 /* jovens promessas (16-19a, sk baixo mas potencial pra crescer) — sangue novo anual no mercado */
 function makeYoungProspects(eraKey, n) {
-  const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
-    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 50) nm = pick(pool);
-    if (used.has(nm)) nm = nm + ' ' + (i + 2); used.add(nm);
+    let nm = makeRegenName(); let g = 0; while (used.has(nm) && g++ < 50) nm = makeRegenName();
+    if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(ROLES); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(ROLES.filter(x => x !== r1)));
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(16, 19), sk: rnd(50, 66), roles: [...new Set(roleSet)], tr: Math.random() > .4 ? [pick(['prodigio', 'cons', 'hardcarry', 'maestro'])] : [] }));
   }
@@ -1630,6 +1737,15 @@ function buildPlayoffs(at) {
   at.stage = 'playoffs';
 }
 function poLoserPlacement(at, roundIdx) { return at.po.size === 8 ? (roundIdx === 0 ? 5 : roundIdx === 1 ? 3 : 2) : (roundIdx === 0 ? 3 : 2); }
+/* colocação em faixa estilo HLTV/CS (semis empatam em 3-4º, quartas em 5-8º, etc.) */
+function placementRangeCS(at, placement) {
+  const top8 = at.fmt.playoffSize === 8;
+  if (placement === 1) return '1º';
+  if (placement === 2) return '2º';
+  if (placement <= 4) return '3-4º';
+  if (top8) return placement <= 8 ? '5-8º' : '9-16º';
+  return '5-8º';
+}
 function poRoundLabel(at, roundIdx) {
   const fromEnd = at.po.rounds.length - 1 - roundIdx; // só confiável quando o round atual é o último criado
   const total = at.po.size === 8 ? 3 : 2;
@@ -1680,6 +1796,7 @@ export function playNextTournamentMatch() {
 function applySeriesEffects(won) { const u = userTeam(); u.morale = clamp(u.morale + (won ? 4 : -3)); u.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
 function onSeriesComplete(won, usMaps, themMaps) {
   const at = G.activeTournament; const task = at._currentTask; const uid = userTeam().id; const opp = findTeamById(task.oppId);
+  if (opp) at.userLastMatch = { oppName: opp.name, oppCountry: opp.country, us: usMaps, them: themMaps, won, round: at.stage === 'playoffs' ? task.label : 'Fase Suíça' };
   applySeriesEffects(won);
   at.userMom = clamp(at.userMom + (won ? 2 : -2), -6, 6);
   const ws = Math.max(usMaps, themMaps), ls = Math.min(usMaps, themMaps);
@@ -1732,7 +1849,10 @@ function finishTournament(placement, label) {
     p.career = (p.career || []).concat({ eventId: at.tId, eventName: at.tName, year: at.year, tier: at.tier, placement, maps: e.maps, k: e.k, d: e.d, a: e.a || 0, rating: +rating.toFixed(2) }).slice(-50);
     if (rating >= 1.25) standouts.push(p.n + ' (' + rating.toFixed(2) + ')'); });
   if (standouts.length) pushNews('serio', 'Cena', `📈 Destaques do ${at.tName}: ${standouts.join(', ')}. Valor de mercado e ego em alta — fique de olho em pedidos de renovação.`);
-  u.history.push({ t: at.tName, year: at.year, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : placement <= 8 ? 'Playoff' : 'Suíça', placement: label });
+  const lm = at.userLastMatch || null;
+  u.history.push({ t: at.tName, year: at.year, key: at.tId, result: placement === 1 ? '🏆' : placement === 2 ? 'Final' : placement <= 4 ? 'Top4' : placement <= 8 ? 'Playoff' : 'Suíça', placement: label,
+    finalPos: placement, posLabel: placementRangeCS(at, placement), champion: placement === 1,
+    opp: lm ? lm.oppName : null, oppCountry: lm ? lm.oppCountry : null, us: lm ? lm.us : null, them: lm ? lm.them : null, wonLast: lm ? lm.won : null, round: lm ? lm.round : null });
   // pontos para todos os outros do field, conforme colocação final (placements preenchidos pela sim)
   at.fieldIds.forEach(id => { if (id === u.id) return; const tm = findTeamById(id); if (!tm) return;
     const pl = at.placements[id] || swissOutPlacement(at);
@@ -1846,7 +1966,7 @@ function forfeitTournament(t) {
   const repl = t.tier === 3 ? (pool.small[0] || pool.big[0]) : pool.big[0];
   if (repl && t.field.length < t.fieldSize) { t.field.push(repl.id); repl.lastPlayedDate = G.date.getTime(); if (t.tier === 3) repl.minorsThisYear = (repl.minorsThisYear || 0) + 1; }
   pushNews('ruim', 'Circuito', `⛔ ${u.name} foi ELIMINADO do ${t.name}: é obrigatório registrar 5 jogadores e seu elenco tem ${availableForLineup(u).length} disponível(is).${repl ? ` A vaga foi para ${repl.name}.` : ''}`);
-  u.history.push({ t: t.name, year: t.date.getFullYear(), result: 'DNP', placement: 'Eliminado · elenco incompleto' });
+  u.history.push({ t: t.name, year: t.date.getFullYear(), key: eventKey(t), result: 'DNP', placement: 'Eliminado · elenco incompleto', dnp: true });
   const champ = simulateFullTournament(t);
   G.nextTournamentDone.add(eventKey(t));
   G.matchToday = null;
@@ -1866,6 +1986,48 @@ export function __devResolveUserMatch(won) {
   // grava KDA sintético do quinteto p/ exercitar o caminho de carreira/finish
   startingFive(userTeam()).forEach(p => { const t = at.userKDA || (at.userKDA = {}); const e = t[p.id] || (t[p.id] = { k: 0, d: 0, a: 0, maps: 0 }); e.k += rnd(12, 22); e.d += rnd(10, 20); e.a += rnd(2, 7); e.maps += ws + ls || 1; });
   onSeriesComplete(won, usMaps, themMaps);
+}
+
+/* Resolve UMA série do usuário de forma JUSTA (mesma sim usada pela IA), sem jogar
+   round-a-round. Gera placar plausível e KDA sintético dos titulares p/ a carreira. */
+function _simUserSeriesOnce() {
+  const at = G.activeTournament; if (!at || at.stage === 'done') return false;
+  const task = nextUserTask(); if (!task) return false;
+  at._currentTask = task;
+  const u = userTeam(); const opp = findTeamById(task.oppId); if (!opp) return false;
+  const res = simSeriesFull(u, opp, task.bo);
+  const won = res.winnerId === u.id;
+  const usMaps = won ? res.ws : res.ls, themMaps = won ? res.ls : res.ws;
+  const maps = usMaps + themMaps || 1;
+  chemResultShock(u, won, Math.abs(usMaps - themMaps));
+  const kda = at.userKDA || (at.userKDA = {});
+  startingFive(u).forEach(p => {
+    const skill = (effectiveOv(p) - 70) / 12;                                    // ~ -2..2
+    const role = (p.roles && p.roles[0]) || '';
+    const roleK = role === 'AWP' ? 1.5 : (role === 'Suporte' || role === 'Support') ? -2 : 0;
+    const kpm = clamp(Math.round(17 + skill * 1.6 + roleK + (won ? 1 : -1) + rnd(-3, 3)), 8, 30);
+    const dpm = clamp(Math.round(16 - skill * 1.1 + (won ? -1 : 1) + rnd(-3, 3)), 8, 24);
+    const apm = clamp(Math.round(4 + (roleK < 0 ? 2 : 0) + rnd(0, 4)), 1, 11);
+    const e = kda[p.id] || (kda[p.id] = { k: 0, d: 0, a: 0, maps: 0 });
+    e.k += kpm * maps; e.d += dpm * maps; e.a += apm * maps; e.maps += maps;
+  });
+  onSeriesComplete(won, usMaps, themMaps);
+  return true;
+}
+/* Simula a próxima partida do usuário no torneio ativo (botão "Simular" no hub). */
+export function simulateUserMatch() { const ok = _simUserSeriesOnce(); if (ok) { saveLocal(); _notify(); } return ok; }
+/* Simula TODAS as partidas restantes do usuário no torneio de uma vez. */
+export function simulateRestOfTournament() {
+  let g = 0, any = false;
+  while (G.activeTournament && G.activeTournament.stage !== 'done' && g++ < 40) { if (!_simUserSeriesOnce()) break; any = true; }
+  if (any) { saveLocal(); _notify(); }
+}
+/* Abandona a tela de partida (setup) e resolve a série por simulação. Só no início da série. */
+export function simulateCurrentMatch() {
+  if (!G.activeTournament || !M) return;
+  if ((M.series.usMaps + M.series.themMaps) > 0) return;   // série já começou — sem simular
+  M = null;
+  simulateUserMatch();
 }
 
 /* ---------------- MATCH MODE ---------------- */
@@ -2769,7 +2931,7 @@ export function persist() { saveLocal(); render(); }
 /* ---------------- display helpers ---------------- */
 export function scaleColor(v) { return v >= 90 ? '#ff5230' : v >= 75 ? '#f5a623' : v >= 50 ? '#37b24d' : '#8a93a0'; }
 export const ovColor = scaleColor; export const barColor = scaleColor;
-export const ATTR_LABELS = { aim: 'Mira', spray: 'Controlo de Recuo', awp: 'AWP', mov: 'Movimentação', util: 'Granadas / Utility', qi: 'QI Tático', clutch: 'Clutch', cons: 'Consistência', lead: 'Liderança', comm: 'Comunicação', react: 'Reflexos', stam: 'Resistência' };
+export const ATTR_LABELS: Record<string, string> = { aim: 'Mira', spray: 'Controlo de Recuo', awp: 'AWP', mov: 'Movimentação', util: 'Granadas / Utility', qi: 'QI Tático', clutch: 'Clutch', cons: 'Consistência', lead: 'Liderança', comm: 'Comunicação', react: 'Reflexos', stam: 'Resistência' };
 const fmVal = v => clamp(Math.round(v), 0, 99);
 export { fmVal };
 export function roleFit(p, role) { const w = ROLEW[role] || ROLEW.Rifler; let s = 0, t = 0; ATTRS.forEach(([k]) => { s += p.attrs[k] * w[k]; t += w[k]; }); return s / t; }

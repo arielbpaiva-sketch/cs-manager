@@ -153,7 +153,14 @@ export default function TournamentHub() {
               <b className="text-muted-foreground">vs</b>
               <span><b>{opp.name}</b> {flag(opp.country)}</span>
             </div>
-            <Button className="mt-3 w-full font-bold" onClick={() => E.playNextTournamentMatch()}>Jogar ▶</Button>
+            <div className="mt-3 flex gap-2">
+              <Button className="flex-1 font-bold" onClick={() => E.playNextTournamentMatch()}>Jogar ▶</Button>
+              <Button variant="secondary" className="flex-1" onClick={() => E.simulateUserMatch()}>Simular resultado</Button>
+            </div>
+            <button
+              onClick={() => { if (confirm('Simular todas as suas partidas restantes neste campeonato de uma vez?')) E.simulateRestOfTournament() }}
+              className="mt-2 w-full text-center text-[12px] text-muted-foreground transition hover:text-foreground"
+            >Simular o resto do campeonato ⏩</button>
           </Panel>
         ) : (
           <Panel><Button className="w-full" onClick={() => E.exitTournament()}>Voltar</Button></Panel>

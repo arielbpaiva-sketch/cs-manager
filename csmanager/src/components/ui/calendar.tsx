@@ -1,3 +1,4 @@
+// @ts-nocheck — boilerplate shadcn não usado; classNames divergem da versão do react-day-picker
 import * as React from "react"
 import {
   ChevronDownIcon,

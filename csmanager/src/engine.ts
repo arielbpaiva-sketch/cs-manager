@@ -17,7 +17,7 @@ export function getModal() { return _modal; }
 export function openModal(m: any) { _modal = m; _notify(); }
 export function closeModal() { _modal = null; _notify(); }
 function render() { _notify(); }
-function toast(m: string) { _toast(m); }
+export function toast(m: string) { _toast(m); }
 
 /* ---------- utils ---------- */
 const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
@@ -30,7 +30,7 @@ const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧�
 export { fmtMoney, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
-export const TRAITS = {
+export const TRAITS: Record<string, { n: string; d: string; good: boolean | null }> = {
   prodigio: { n: 'Prodígio', d: 'Jovem com teto altíssimo. Evolui rápido até os 22.', good: true },
   estrela: { n: 'Estrela', d: 'Carisma e holofote. Ego cresce rápido e exige protagonismo.', good: null },
   sangueFrio: { n: 'Sangue-frio', d: '+15% de clutch e desempenho em rounds decisivos.', good: true },
@@ -53,7 +53,7 @@ export const TRAITS = {
 };
 
 export const ROLES = ['AWP', 'IGL', 'Entry', 'Support', 'Lurker', 'Rifler', 'Clutcher'];
-export const ROLEW = {
+export const ROLEW: Record<string, Record<string, number>> = {
   AWP: { aim: 1.1, spray: .7, awp: 1.6, mov: 1, util: .7, qi: 1, clutch: 1.1, cons: 1, lead: .8, comm: 1, react: 1.3, stam: 1 },
   IGL: { aim: .85, spray: .9, awp: .7, mov: .9, util: 1.2, qi: 1.6, clutch: 1, cons: 1.1, lead: 1.6, comm: 1.5, react: .9, stam: 1 },
   Entry: { aim: 1.3, spray: 1.2, awp: .6, mov: 1.3, util: .9, qi: .9, clutch: .9, cons: .9, lead: .8, comm: 1.1, react: 1.4, stam: 1.1 },
@@ -678,7 +678,7 @@ function budgetFor(name, rep) {
   const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
   return Math.round(m * 1e6);
 }
-export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash) {
+export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 3000000) {
   const era = DB[eraKey];
   const startY = era.startYear;
   const world = era.teams.map((t, i) => {
@@ -2908,7 +2908,7 @@ export function persist() { saveLocal(); render(); }
 /* ---------------- display helpers ---------------- */
 export function scaleColor(v) { return v >= 90 ? '#ff5230' : v >= 75 ? '#f5a623' : v >= 50 ? '#37b24d' : '#8a93a0'; }
 export const ovColor = scaleColor; export const barColor = scaleColor;
-export const ATTR_LABELS = { aim: 'Mira', spray: 'Controlo de Recuo', awp: 'AWP', mov: 'Movimentação', util: 'Granadas / Utility', qi: 'QI Tático', clutch: 'Clutch', cons: 'Consistência', lead: 'Liderança', comm: 'Comunicação', react: 'Reflexos', stam: 'Resistência' };
+export const ATTR_LABELS: Record<string, string> = { aim: 'Mira', spray: 'Controlo de Recuo', awp: 'AWP', mov: 'Movimentação', util: 'Granadas / Utility', qi: 'QI Tático', clutch: 'Clutch', cons: 'Consistência', lead: 'Liderança', comm: 'Comunicação', react: 'Reflexos', stam: 'Resistência' };
 const fmVal = v => clamp(Math.round(v), 0, 99);
 export { fmVal };
 export function roleFit(p, role) { const w = ROLEW[role] || ROLEW.Rifler; let s = 0, t = 0; ATTRS.forEach(([k]) => { s += p.attrs[k] * w[k]; t += w[k]; }); return s / t; }

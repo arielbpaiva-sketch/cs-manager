@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { E } from '@/store'
-import { fmtMoney, flag, MONTHS, stripTime, findNextStop, eventKey } from '@/engine'
+import { fmtMoney, flag, MONTHS, findNextStop, eventKey } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
 import { CalendarDays, Ticket, ChevronLeft, ChevronRight, Trophy, Share2 } from "lucide-react"
@@ -13,7 +13,7 @@ export default function Calendario() {
   const G = E.getState()
   const next = findNextStop()
 
-  const years = Array.from(new Set(G.calendar.map((t: any) => t.date.getFullYear()))).sort((a: number, b: number) => a - b)
+  const years = (Array.from(new Set(G.calendar.map((t: any) => t.date.getFullYear()))) as number[]).sort((a, b) => a - b)
   const [viewYear, setViewYear] = useState<number>(G.year)
   const [cardOpen, setCardOpen] = useState(false)
   const yr = years.includes(viewYear) ? viewYear : G.year

@@ -244,7 +244,7 @@ function ClubOfferModal({ playerId, teamId }: { playerId: number; teamId: number
         <Foot>
           <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
           <Button variant="secondary" disabled={u.budget < player.buyout} onClick={() => E.submitClubOffer(player, team, player.buyout, true)}>Pagar cláusula</Button>
-          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.setToast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false) }}>Enviar proposta</Button>
+          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.toast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false) }}>Enviar proposta</Button>
         </Foot>
       </Box>
     </Overlay>

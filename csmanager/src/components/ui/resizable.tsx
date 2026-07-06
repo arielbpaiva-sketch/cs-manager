@@ -1,3 +1,4 @@
+// @ts-nocheck — boilerplate shadcn não usado; API mudou no react-resizable-panels v4
 import { GripVertical } from "lucide-react"
 import * as ResizablePrimitive from "react-resizable-panels"
 

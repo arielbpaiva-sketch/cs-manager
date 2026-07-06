@@ -793,13 +793,35 @@ function usedNames() {
 }
 /* nome com sufixo GARANTIDAMENTE único (incrementa até não colidir com `used`) */
 function uniqueSuffix(base, used, sep) { let k = 2, nm = base + sep + k; while (used.has(nm)) { k++; nm = base + sep + k; } return nm; }
+/* ---- Gerador de APELIDOS FICTÍCIOS p/ regens (jovens da base + agentes livres novos) ----
+   Sílabas abertas (CV) + UM estilo por nome (leet / camelCase / número). NÃO usa nomes
+   reais — só a DB das orgs traz jogadores que existiram; todo regen é inventado. */
+const NICK_HEAD = ['b','br','d','dr','f','fl','fr','g','gr','k','kr','kl','l','m','n','p','pr','r','s','sk','sl','sn','st','sw','t','tr','v','z','j','sh','ch'];
+const NICK_MID = ['b','d','f','g','k','l','m','n','p','r','s','t','v','z','sh','k','n','r','l','v'];
+const NICK_VOW = ['a','e','i','o','u','a','e','i','o','y'];
+const NICK_TAIL = ['','','','n','r','s','k','x','z','sh','ck','ss','zz'];
+function leetify(s) { const m: any = { a:'4', e:'3', i:'1', o:'0', s:'5' }; const idx = [...s].map((c,i)=>m[c]&&i>0?i:-1).filter(i=>i>0); if (!idx.length) return s; const i = pick(idx); return s.slice(0,i) + m[s[i]] + s.slice(i+1); }
+function makeRegenName() {
+  const syl = Math.random() < 0.78 ? 2 : 3;
+  let n = pick(NICK_HEAD) + pick(NICK_VOW);
+  for (let i = 1; i < syl; i++) n += pick(NICK_MID) + pick(NICK_VOW);
+  n += pick(NICK_TAIL);
+  if (n.length < 3) n += 'ox';
+  if (n.length > 8) n = n.slice(0, 8);
+  const r = Math.random();
+  if (r < 0.38) { /* minúsculo puro: ropz, donk */ }
+  else if (r < 0.58) n = leetify(n);                                  // s1mple, sh1ro
+  else if (r < 0.77) n = n.slice(0, -1) + n.slice(-1).toUpperCase();  // flameZ, tabseN
+  else if (r < 0.89) n = n.charAt(0).toUpperCase() + n.slice(1);      // NiKo
+  else n = n + pick(['1','7','9','0','x','2k']);                      // stewie2k
+  return n;
+}
 function makeFreeAgents(eraKey, n) {
-  const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const roles = ROLES.slice();
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
-    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 20) nm = pick(pool); if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
+    let nm = makeRegenName(); let g = 0; while (used.has(nm) && g++ < 20) nm = makeRegenName(); if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(roles); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(roles.filter(x => x !== r1)));
     const sk = rnd(58, 80);
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(17, 30), sk, roles: [...new Set(roleSet)], tr: Math.random() > .5 ? [pick(['cons', 'hardcarry', 'prodigio', 'maestro', 'workhorse', 'inconsistente', 'veterano'])] : [] }));
@@ -1088,11 +1110,10 @@ function isWindowOpen() { const m = G.date.getMonth(); return m === 0 || m === 5
 export { isWindowOpen };
 /* jovens promessas (16-19a, sk baixo mas potencial pra crescer) — sangue novo anual no mercado */
 function makeYoungProspects(eraKey, n) {
-  const pool = FA_NAMES[eraKey] || FA_NAMES['2025'];
   const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
-    let nm = pick(pool); let g = 0; while (used.has(nm) && g++ < 50) nm = pick(pool);
+    let nm = makeRegenName(); let g = 0; while (used.has(nm) && g++ < 50) nm = makeRegenName();
     if (used.has(nm)) nm = uniqueSuffix(nm, used, ' '); used.add(nm);
     const r1 = pick(ROLES); const roleSet = [r1]; if (Math.random() > .5) roleSet.push(pick(ROLES.filter(x => x !== r1)));
     out.push(buildPlayer({ n: nm, nat: pick(nats), age: rnd(16, 19), sk: rnd(50, 66), roles: [...new Set(roleSet)], tr: Math.random() > .4 ? [pick(['prodigio', 'cons', 'hardcarry', 'maestro'])] : [] }));

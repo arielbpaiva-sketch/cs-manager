@@ -95,15 +95,17 @@ export default function SeasonCard({ open, onClose, year }: { open: boolean; onC
 }
 
 function drawCard(ctx: CanvasRenderingContext2D, s: any, crest: HTMLImageElement | null, photo: HTMLImageElement | null, isCurrent: boolean, yr: number) {
-  const accent = `hsl(${teamPrimaryHSL(s.org)})`
+  const accent = `hsl(${teamPrimaryHSL(s.org, 62, 52)})`   // verde suave, sem neon
   const cx = W / 2
+  const crY = 420, crR = 106                                // escudo prominente (como no card colecionável)
 
-  // fundo com leve tinta da org
+  // fundo escuro + brilho sutil atrás do escudo (sem a "bola" gigante)
   const g = ctx.createLinearGradient(0, 0, 0, H)
   g.addColorStop(0, '#0e141b'); g.addColorStop(1, BG)
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
-  ctx.save(); ctx.globalAlpha = 0.10; ctx.fillStyle = accent
-  ctx.beginPath(); ctx.arc(cx, 430, 520, 0, Math.PI * 2); ctx.fill(); ctx.restore()
+  const glow = ctx.createRadialGradient(cx, crY, 30, cx, crY, 320)
+  glow.addColorStop(0, `hsl(${teamPrimaryHSL(s.org, 55, 55)} / 0.16)`); glow.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H)
 
   // moldura Art Deco (linha dupla dourada)
   ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.strokeRect(40, 40, W - 80, H - 80)
@@ -124,55 +126,59 @@ function drawCard(ctx: CanvasRenderingContext2D, s: any, crest: HTMLImageElement
     ctx.fillStyle = GOLD; ctx.save(); ctx.translate(cx, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-6, -6, 12, 12); ctx.restore()
   }
 
-  center('CS MANAGER', 150, 34, GOLD, '600', 10)
-  center(`TEMPORADA ${yr}`, 224, 66, INK, '700', 2)
+  const fitFont = (str: string, maxW: number, start: number, weight: string) => {
+    let size = start
+    while (size > 44) { ctx.font = `${weight} ${size}px 'Oswald','Arial Narrow',sans-serif`; if (ctx.measureText(str).width <= maxW) break; size -= 4 }
+    return size
+  }
 
-  // crest (imagem em círculo) ou fallback com inicial
-  const crY = 380, crR = 92
+  center('CS MANAGER · TEMPORADA', 150, 30, GOLD, '600', 8)
+  center(`${s.org.toUpperCase()} · ${yr}`, 222, 54, accent, '800', 1)
+
+  // escudo prominente com anel dourado (imagem ou fallback com inicial)
   ctx.save(); ctx.beginPath(); ctx.arc(cx, crY, crR, 0, Math.PI * 2); ctx.closePath()
-  ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fill()
-  if (crest) { ctx.clip(); const d = crR * 1.7; ctx.drawImage(crest, cx - d / 2, crY - d / 2, d, d) }
-  else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 88px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.org[0] || '?').toUpperCase(), cx, crY + 4) }
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill()
+  if (crest) { ctx.clip(); const d = crR * 1.72; ctx.drawImage(crest, cx - d / 2, crY - d / 2, d, d) }
+  else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 112px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.org[0] || '?').toUpperCase(), cx, crY + 4) }
   ctx.restore()
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, crY, crR, 0, Math.PI * 2); ctx.stroke()
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, crY, crR, 0, Math.PI * 2); ctx.stroke()
 
-  center(s.org.toUpperCase(), 560, 78, accent, '800', 1)
-  rule(610)
+  // ---- herói: melhor resultado da temporada, em degradê branco→dourado ----
+  const heroLabel = s.titles > 0 ? `${s.titles} ${s.titles > 1 ? 'TÍTULOS' : 'TÍTULO'} · MELHOR` : (s.best ? 'MELHOR CAMPANHA' : 'TEMPORADA')
+  const heroText = s.best ? (s.best.champion ? 'CAMPEÃO' : (s.best.posLabel || s.best.placement || '—')) : 'EM ANDAMENTO'
+  center(heroLabel, 636, 30, MUTE, '600', 6)
+  const hs = fitFont(heroText, 900, 150, '900')
+  ctx.font = `900 ${hs}px 'Oswald','Arial Narrow',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
+  try { (ctx as any).letterSpacing = '0px' } catch { /* ignore */ }
+  const hy = 776
+  const hg = ctx.createLinearGradient(0, hy - hs * 0.8, 0, hy + 6)
+  hg.addColorStop(0, '#ffffff'); hg.addColorStop(1, GOLD)
+  ctx.fillStyle = hg; ctx.fillText(heroText, cx, hy)
+  if (s.best && s.best.t) center(s.best.t, 848, 36, '#aab4bf', '500')
 
-  // destaque central
-  if (s.titles > 0) {
-    center('🏆', 730, 90)
-    center(`${s.titles} ${s.titles > 1 ? 'TÍTULOS' : 'TÍTULO'}`, 830, 96, GOLD, '800', 2)
-  } else if (s.best) {
-    center('MELHOR CAMPANHA', 720, 30, MUTE, '600', 6)
-    center(s.best.champion ? 'CAMPEÃO' : (s.best.posLabel || s.best.placement || '—'), 800, 84, INK, '800')
-    if (s.best.t) center(s.best.t, 848, 30, MUTE, '500')
-  } else {
-    center('TEMPORADA EM ANDAMENTO', 780, 40, MUTE, '600', 4)
-  }
+  rule(924)
 
-  // stats
-  let y = 950
-  center(`${s.played} ${s.played === 1 ? 'torneio jogado' : 'torneios jogados'}`, y, 40, INK, '600'); y += 60
-  if (s.titles > 0 && s.best) { center(`melhor colocação: ${s.best.champion ? 'Campeão' : (s.best.posLabel || '—')}${s.best.t ? ' · ' + s.best.t : ''}`, y, 32, MUTE, '500'); y += 54 }
-  if (isCurrent) { center(`Valve Ranking: #${s.rank} do mundo`, y, 34, accent, '700'); y += 54 }
+  // ---- stats ----
+  let y = 1006
+  center(`${s.played} ${s.played === 1 ? 'torneio jogado' : 'torneios jogados'}`, y, 40, INK, '600'); y += 52
+  if (isCurrent) { center(`Valve Ranking · #${s.rank} do mundo`, y, 36, accent, '700'); y += 52 }
 
-  rule(y + 6)
-  y += 70
-
-  // MVP
+  // ---- MVP centralizado (rótulo + foto/inicial + nome + rating) ----
   if (s.mvp) {
-    center('MVP DA TEMPORADA', y, 28, MUTE, '600', 6); y += 66
-    const pr = 54, px = cx - 190
-    ctx.save(); ctx.beginPath(); ctx.arc(px, y - 6, pr, 0, Math.PI * 2); ctx.closePath()
-    if (photo) { ctx.clip(); ctx.drawImage(photo, px - pr, y - 6 - pr, pr * 2, pr * 2) }
-    else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 44px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.mvp.name[0] || '?').toUpperCase(), px, y - 2) }
+    rule(y + 2); y += 66
+    center('MVP DA TEMPORADA', y, 26, MUTE, '600', 6); y += 62
+    const pr = 46
+    ctx.font = `800 46px 'Oswald',sans-serif`; const nameW = ctx.measureText(s.mvp.name).width
+    ctx.font = `600 30px 'Oswald',sans-serif`; const ratStr = `  ·  ${s.mvp.avg.toFixed(2)}`; const ratW = ctx.measureText(ratStr).width
+    const sx = cx - (pr * 2 + 20 + nameW + ratW) / 2, pcy = y - 8
+    ctx.save(); ctx.beginPath(); ctx.arc(sx + pr, pcy, pr, 0, Math.PI * 2); ctx.closePath()
+    if (photo) { ctx.clip(); ctx.drawImage(photo, sx, pcy - pr, pr * 2, pr * 2) }
+    else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 40px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.mvp.name[0] || '?').toUpperCase(), sx + pr, pcy + 2) }
     ctx.restore()
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, y - 6, pr, 0, Math.PI * 2); ctx.stroke()
-    ctx.textAlign = 'left'
-    ctx.font = `800 52px 'Oswald',sans-serif`; ctx.fillStyle = INK; ctx.fillText(s.mvp.name, px + 78, y - 12)
-    ctx.font = `600 32px 'Oswald',sans-serif`; ctx.fillStyle = GOLD; ctx.fillText(`rating ${s.mvp.avg.toFixed(2)}`, px + 78, y + 30)
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx + pr, pcy, pr, 0, Math.PI * 2); ctx.stroke()
+    const tx = sx + pr * 2 + 20
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
+    ctx.font = `800 46px 'Oswald',sans-serif`; ctx.fillStyle = INK; ctx.fillText(s.mvp.name, tx, pcy + 15)
+    ctx.font = `600 30px 'Oswald',sans-serif`; ctx.fillStyle = GOLD; ctx.fillText(ratStr, tx + nameW, pcy + 15)
   }
-
-  center('cs-manager · orgulho de treinador', H - 78, 26, MUTE, '500', 3)
 }

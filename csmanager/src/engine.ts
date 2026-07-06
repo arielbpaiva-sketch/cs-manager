@@ -502,6 +502,26 @@ function buildCalendar(year) {
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
     .sort((a, b) => a.date - b.date);
 }
+/* Evento de estreia: um minor GARANTIDO ~12 dias após a largada, para times de base
+   (scratch / rep baixa) que senão esperariam meses pelo 1º jogo (um scratch só jogava
+   ~dia 212). Field travado com 7 adversários de força parecida — debut competitivo,
+   casado com o tutorial (aprende os controles jogando algo que dá pra vencer). */
+function injectDebutEvent(u, startY) {
+  const uStr = teamStrength(u);
+  const opps = G.world.filter(t => t.id !== u.id)
+    .sort((a, b) => Math.abs(teamStrength(a) - uStr) - Math.abs(teamStrength(b) - uStr))
+    .slice(0, 7);
+  if (opps.length < 7) return;
+  G.calendar.push({
+    name: 'Copa de Estreia', city: 'Online', country: u.country,
+    m: 0, d: 14, len: 4, tier: 3, prize: 40000, format: 'swiss8', fieldSize: 8, playoffSize: 4,
+    minRank: 99, mandatory: false, bigTeamSlots: 0, welcome: true,
+    date: new Date(startY, 0, 14), end: new Date(startY, 0, 18),
+    field: [u.id, ...opps.map(o => o.id)], fieldLocked: true, invites: [],
+  });
+  G.calendar.sort((a, b) => a.date - b.date);
+  pushNews('bom', 'Circuito', `Estreia marcada: a Copa de Estreia começa em 14 de janeiro e ${u.name} já está no field. Monte o quinteto e mostre serviço!`);
+}
 
 /* ---------- GAME STATE ---------- */
 let G: any = null;
@@ -650,6 +670,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff) {
   G.freeAgents = makeFreeAgents(eraKey, 16);            // só agora que G/world existem (nomes únicos vs DB)
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   normalizeState();
+  if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY); // base (rep<72) espera 90-210d p/ o 1º jogo → estreia garantida
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();

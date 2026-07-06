@@ -3,8 +3,10 @@ import { E } from '@/store'
 import { fmtMoney, flag, MONTHS, stripTime, findNextStop, eventKey } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader } from '@/components/game/primitives'
-import { CalendarDays, Ticket, ChevronLeft, ChevronRight, Trophy } from "lucide-react"
+import { CalendarDays, Ticket, ChevronLeft, ChevronRight, Trophy, Share2 } from "lucide-react"
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import SeasonCard from '../SeasonCard'
 
 export default function Calendario() {
   const u = E.userTeam()
@@ -13,6 +15,7 @@ export default function Calendario() {
 
   const years = Array.from(new Set(G.calendar.map((t: any) => t.date.getFullYear()))).sort((a: number, b: number) => a - b)
   const [viewYear, setViewYear] = useState<number>(G.year)
+  const [cardOpen, setCardOpen] = useState(false)
   const yr = years.includes(viewYear) ? viewYear : G.year
   const minY = years[0], maxY = years[years.length - 1]
   const isCurrent = yr === G.year
@@ -51,11 +54,15 @@ export default function Calendario() {
             <span className="text-muted-foreground">{played.length} torneio{played.length > 1 ? 's' : ''} jogado{played.length > 1 ? 's' : ''}</span>
             <span className="flex items-center gap-1"><Trophy className="h-3.5 w-3.5 text-gold" /> <b>{titles}</b> título{titles !== 1 ? 's' : ''}</span>
             {best && <span className="text-muted-foreground">melhor: <b className="text-foreground">{best.champion ? '🏆 Campeão' : (best.posLabel || best.placement)}</b> <span className="text-foreground/50">· {best.t}</span></span>}
+            <Button size="sm" variant="secondary" className="font-semibold" onClick={() => setCardOpen(true)}><Share2 className="mr-1.5 h-4 w-4" /> Cartão da temporada</Button>
           </div>
         ) : (
           <span className="ml-auto text-[13px] text-muted-foreground">{isCurrent ? 'temporada em andamento' : 'sem participações registradas'}</span>
         )}
       </div>
+
+      <SeasonCard open={cardOpen} year={yr} onClose={() => setCardOpen(false)} />
+
 
       <div className="space-y-2">
         {events.map((t: any, i: number) => {

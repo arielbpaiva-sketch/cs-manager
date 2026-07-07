@@ -27,6 +27,7 @@ export default function Quimica() {
     <>
       <PageHeader icon={<Link2 className="h-5 w-5" />} title="Química da org"
         subtitle={`Duplas reais, idioma, nacionalidade, função e ego — e cresce com o tempo de casa (entrosamento médio: ${tenureLabel})`}
+        help="O entrosamento do seu elenco. Pares de jogadores que combinam (idioma, nacionalidade, funções, histórico juntos) elevam a química, que soma na força do time — e ela cresce com o tempo de casa. Aqui você vê quem casa bem e quem atrita."
         right={<Ring value={u.chemistry} label="geral" size={64} />} />
 
       <Panel>

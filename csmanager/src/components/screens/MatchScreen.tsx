@@ -9,7 +9,7 @@ import { Slider } from '@/components/ui/slider'
 import { cn } from '@/lib/utils'
 import {
   Search, TrendingUp, Map as MapIcon, Swords, Radio, BarChart3, MessagesSquare,
-  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy, Lightbulb,
+  Crosshair, Brain, Star, Bomb, ShieldCheck, Clock, Skull, Check, X, Trophy, Lightbulb, ChevronLeft, ChevronRight,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -170,11 +170,49 @@ function Setup() {
                       </span>
                     ))}
                   </div>
-                  <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => E.resetVeto()}>Refazer veto</Button>
                 </>
               )}
             </>
           )}
+        </Panel>
+
+        <Panel>
+          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><Swords className="h-4 w-4 text-gold" /> Comparativo · você vs {opp.name}</h2>
+          {(() => {
+            const c = E.teamCompare(u, opp, M.map)
+            const dep = sd.depth
+            const Cmp = ({ label, a, b }: { label: string; a: number; b: number | null }) => (
+              <div className="flex items-center justify-between border-b border-border/60 py-1 text-[13px]">
+                <b className={cn('w-16 text-left font-mono-num', b != null && a > b ? 'text-grn' : '')}>{a}</b>
+                <span className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</span>
+                <b className={cn('w-16 text-right font-mono-num', b == null ? 'text-muted-foreground' : b > a ? 'text-grn' : '')}>{b ?? '?'}</b>
+              </div>
+            )
+            return (
+              <>
+                <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider">
+                  <span className="text-primary">Você</span>
+                  <span className="text-muted-foreground">{opp.name}{!dep && ' · sem analista'}</span>
+                </div>
+                <Cmp label="Força" a={c.us.str} b={c.opp.str} />
+                <Cmp label="OV médio" a={c.us.ov} b={dep ? c.opp.ov : null} />
+                <Cmp label="Química" a={c.us.chem} b={dep ? c.opp.chem : null} />
+                {M.map && c.us.side && (
+                  <>
+                    <Cmp label={`Força · ${M.map}`} a={c.us.mapStr!} b={dep ? c.opp.mapStr : null} />
+                    <div className="mt-2 rounded-lg border border-border bg-background/40 px-3 py-2">
+                      <div className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">Seu aproveitamento por lado · {M.map}</div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                        <span className="font-mono-num"><b style={{ color: c.us.side.strong === 'T' ? 'hsl(var(--grn))' : undefined }}>TR {c.us.side.t}%</b> · <b style={{ color: c.us.side.strong === 'CT' ? 'hsl(var(--grn))' : undefined }}>CT {c.us.side.ct}%</b></span>
+                        <span className="text-[11px] text-muted-foreground">{c.us.side.diff >= 8 ? `bem melhor no ${c.us.side.strong === 'T' ? 'ataque (TR)' : 'CT'}` : 'equilibrado nos dois lados'}</span>
+                      </div>
+                      {dep && c.opp.side && <div className="mt-1 text-[12px] text-muted-foreground">{opp.name}: TR {c.opp.side.t}% · CT {c.opp.side.ct}%</div>}
+                    </div>
+                  </>
+                )}
+              </>
+            )
+          })()}
         </Panel>
 
         <Panel>
@@ -263,15 +301,22 @@ function Live() {
             <small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · {M.ot ? <b className="text-primary">Prorrogação {M.ot.period} · {M.ot.us}-{M.ot.them}</b> : `Round ${M.round}`}</small>
             <div className="my-1.5">
               <div className="mb-0.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
-                <span className="max-w-[40%] truncate">{opp.name}</span>
+                <span className="max-w-[40%] truncate">{u.name}</span>
                 <span className="shrink-0 px-1">Momentum</span>
-                <span className="max-w-[40%] truncate text-right">{u.name}</span>
+                <span className="max-w-[40%] truncate text-right">{opp.name}</span>
               </div>
-              <div className="relative h-3 overflow-hidden rounded-full bg-foreground/10">
-                <span className="absolute left-1/2 top-0 z-10 h-full w-px -translate-x-1/2 bg-foreground/30" />
-                {M.momentum >= 0
-                  ? <div className="absolute left-1/2 top-0 h-full rounded-r-full transition-all" style={{ width: `${Math.min(100, M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(u.name)})` }} />
-                  : <div className="absolute right-1/2 top-0 h-full rounded-l-full transition-all" style={{ width: `${Math.min(100, -M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(opp.name)})` }} />}
+              <div className="flex items-center gap-0.5" title="Embalo da partida: sequência recente de rounds. Pende para o lado do time que vem ganhando e dá vantagem momentânea no próximo round.">
+                <ChevronLeft className="h-3.5 w-3.5 shrink-0 transition-opacity" strokeWidth={3} style={{ color: `hsl(${teamPrimaryHSL(u.name)})`, opacity: M.momentum > 12 ? 1 : 0 }} />
+                <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-foreground/10">
+                  <span className="absolute left-1/2 top-0 z-10 h-full w-px -translate-x-1/2 bg-foreground/30" />
+                  {M.momentum >= 0
+                    ? <div className="absolute right-1/2 top-0 h-full rounded-l-full transition-all" style={{ width: `${Math.min(100, M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(u.name)})` }} />
+                    : <div className="absolute left-1/2 top-0 h-full rounded-r-full transition-all" style={{ width: `${Math.min(100, -M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(opp.name)})` }} />}
+                </div>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 transition-opacity" strokeWidth={3} style={{ color: `hsl(${teamPrimaryHSL(opp.name)})`, opacity: M.momentum < -12 ? 1 : 0 }} />
+              </div>
+              <div className="mt-0.5 text-center text-[9px] font-semibold uppercase tracking-wider" style={{ color: M.momentum > 12 ? `hsl(${teamPrimaryHSL(u.name)})` : M.momentum < -12 ? `hsl(${teamPrimaryHSL(opp.name)})` : 'hsl(var(--muted-foreground))' }}>
+                {M.momentum > 12 ? `embalo · ${u.name}` : M.momentum < -12 ? `embalo · ${opp.name}` : 'equilibrado'}
               </div>
             </div>
           </div>
@@ -366,7 +411,7 @@ function Live() {
                 <Button className="mb-1.5 w-full" variant="secondary" onClick={() => E.togglePause()}>{M.paused ? '▶ Retomar' : '⏸ Pause tático'}</Button>
                 <div className="flex gap-2">
                   <Button size="sm" variant="secondary" className="flex-1" disabled={M.timeoutsLeft <= 0} onClick={() => E.callTimeout()}>Timeout ({M.timeoutsLeft})</Button>
-                  <Button size="sm" variant="secondary" className="flex-1" disabled={!M.talkOpen || M.pepLeft <= 0} title={!M.talkOpen ? 'Só em timeout ou virada de lado' : M.pepLeft <= 0 ? 'Já usado neste mapa' : ''} onClick={() => E.pepTalk()}>Pep talk ({M.pepLeft})</Button>
+                  <Button size="sm" variant="secondary" className="flex-1" disabled={!M.talkOpen || M.pepLeft <= 0} title={!M.talkOpen ? 'Só em timeout ou virada de lado' : M.pepLeft <= 0 ? 'Já usado nesta parada' : 'Motiva o time todo'} onClick={() => E.pepTalk()}>Pep talk</Button>
                 </div>
                 {M.paused && (
                   <div className="mt-3 space-y-2">
@@ -385,16 +430,17 @@ function Live() {
               </Panel>
               {M.paused && (
                 <Panel className="mb-0">
-                  <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase text-muted-foreground"><MessagesSquare className="h-3.5 w-3.5" /> Conversar ({M.talkLeft})</h3>
+                  <h3 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold uppercase text-muted-foreground" title="Passe o mouse nos ícones para ver o que cada um faz. Recarrega a cada timeout / troca de lado."><MessagesSquare className="h-3.5 w-3.5" /> Conversar</h3>
                   {M.halfTalk && <Notice tone="warn"><span className="text-xs">Intervalo / troca de lado — bom momento para corrigir.</span></Notice>}
                   {!M.talkOpen && <Notice tone="warn"><span className="text-xs">Conversa só durante timeout ou virada de lado.</span></Notice>}
+                  {M.talkOpen && M.talkLeft <= 0 && <Notice tone="warn"><span className="text-xs">Você já conversou com um jogador nesta parada. Recarrega no próximo timeout / troca de lado.</span></Notice>}
                   {M.lastTalk && <div className="mb-2 mt-2 rounded border border-border bg-background/50 px-2 py-1.5 text-[12px]">{M.lastTalk}</div>}
                   {M.usP.map((x: any) => (
                     <div key={x.p.id} className="flex items-center justify-between border-b border-border py-1 text-[12px]">
-                      <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground">{perfLabel(x)[0]}</span></span>
+                      <span>{flag(x.p.nat)} {x.p.n} <span className="text-muted-foreground" title="Rendimento atual dele na partida" style={{ color: perfLabel(x)[1] }}>{perfLabel(x)[0]}</span></span>
                       <span className="flex gap-1">
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "tech")}><Crosshair className="h-4 w-4" /></Button>
-                        <Button size="sm" variant="secondary" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "mental")}><Brain className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="secondary" title="Ajusta a leitura tática — corrige leitura e posicionamento" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "tech")}><Crosshair className="h-4 w-4" /></Button>
+                        <Button size="sm" variant="secondary" title="Recupera a confiança — melhora o lado mental" disabled={!M.talkOpen || M.talkLeft <= 0} onClick={() => E.talkToPlayer(x.p.id, "mental")}><Brain className="h-4 w-4" /></Button>
                       </span>
                     </div>
                   ))}

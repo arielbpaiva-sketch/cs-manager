@@ -56,10 +56,10 @@ function Col({ title, children, className }: any) {
   )
 }
 
-function Attr2({ label, value, valueClass }: { label: string; value: any; valueClass?: string }) {
+function Attr2({ label, value, valueClass, title }: { label: string; value: any; valueClass?: string; title?: string }) {
   return (
-    <div className="flex items-center justify-between py-[3px] text-[13px]">
-      <span className="text-muted-foreground">{label}</span>
+    <div className="flex items-center justify-between py-[3px] text-[13px]" title={title}>
+      <span className={cn('text-muted-foreground', title && 'cursor-help underline decoration-dotted underline-offset-2')}>{label}</span>
       <b className={cn('font-mono-num', valueClass)}>{value}</b>
     </div>
   )
@@ -70,9 +70,9 @@ function Bar({ v }: { v: number }) {
   return <div className="mt-1 h-[7px] overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: scaleColor(pct) }} /></div>
 }
 
-function StatusChip({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
+function StatusChip({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
   return (
-    <span className="rounded-md border border-border bg-background/40 px-2 py-0.5">
+    <span className={cn('rounded-md border border-border bg-background/40 px-2 py-0.5', title && 'cursor-help')} title={title}>
       {label && <span className="text-muted-foreground">{label} </span>}
       <b className={cn('font-mono-num', tone)}>{value}</b>
     </span>
@@ -164,7 +164,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
           ))}
           {isUserP && (
             <span className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">
-              <StatusChip label="Forma" value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
+              <StatusChip label="Forma" title="Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo." value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
               <StatusChip label="Moral" value={p.morale} />
               <StatusChip label="" value={p.injuredDays > 0 ? `Lesão ${p.injuredDays}d` : 'Apto'} tone={p.injuredDays > 0 ? 'text-red2' : 'text-grn'} />
               <StatusChip label="Contrato" value={`${p.contract}a`} tone={p.contract <= 1 ? 'text-red2' : ''} />
@@ -252,7 +252,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Col title="Estado atual">
               <Attr2 label="Overall" value={ovDisplay(p)} />
-              <Attr2 label="Forma" value={isUserP ? (p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável') : '?'} />
+              <Attr2 label="Forma" title="Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo." value={isUserP ? (p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável') : '?'} />
               <Attr2 label="Moral" value={isUserP ? p.morale : '?'} />
               <Attr2 label="Consistência" value={isUserP ? fmVal(p.attrs.cons) : band(p.attrs.cons, 12, 1, 99)} />
               <Attr2 label="Condição física" value={isUserP ? (p.injuredDays > 0 ? `Lesionado (${p.injuredDays}d)` : 'Apto') : '?'} />

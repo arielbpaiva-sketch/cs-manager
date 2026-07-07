@@ -28,7 +28,8 @@ export default function Rank() {
 
   return (
     <>
-      <PageHeader icon={<Trophy className="h-5 w-5" />} title="Valve Ranking" subtitle={`${G.world.length} organizações · você está em #${u.rank}`} />
+      <PageHeader icon={<Trophy className="h-5 w-5" />} title="Valve Ranking" subtitle={`${G.world.length} organizações · você está em #${u.rank}`}
+        help="O ranking mundial de todas as organizações. Sua posição sobe/desce conforme os resultados nos campeonatos e influencia convites e reputação. Aqui você acompanha onde está e a força relativa dos rivais." />
       <Panel className="!p-0 overflow-hidden">
         <div className="max-h-[calc(100vh-200px)] overflow-auto">
           <div className={cn('sticky top-0 z-10 grid items-center gap-2 border-b border-border bg-card px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground', GRID)}>

@@ -95,6 +95,7 @@ export default function Elenco() {
         icon={<Users className="h-5 w-5" />}
         title="Elenco"
         subtitle={`${u.roster.length}/7 jogadores · coach ${u.coach.name}`}
+        help="Seu plantel (até 7 jogadores). Cada linha traz OV, potencial, moral, forma, salário e contrato. Clique num jogador para abrir a ficha completa e renovar, vender ou dispensar. Clique nos títulos das colunas para ordenar."
         right={<Input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar jogador…" className="h-9 w-44" />}
       />
 
@@ -107,6 +108,7 @@ export default function Elenco() {
                   <th
                     key={i}
                     onClick={() => key && toggle(key)}
+                    title={key === 'form' ? 'Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo.' : undefined}
                     className={cn('px-2 py-2 text-left', cls, key && 'cursor-pointer select-none hover:text-foreground')}
                   >
                     {label}{key && arrow(key)}

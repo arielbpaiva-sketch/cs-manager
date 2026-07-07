@@ -8,6 +8,19 @@ const LOGOS = teamLogos as Record<string, string | null>
 /** Caminho do logo da organização (Liquipedia, self-hosted) ou null. */
 export function teamLogo(name: string): string | null { return LOGOS[name] || null }
 
+/** "?" discreto no canto que mostra um texto explicativo ao passar o mouse.
+    Use no lugar de parágrafos de instrução, pra não ocupar espaço. */
+export function HelpTip({ text, className, align = 'right' }: { text: React.ReactNode; className?: string; align?: 'left' | 'right' }) {
+  return (
+    <span className={cn('group relative inline-flex align-middle', className)}>
+      <span className="flex h-5 w-5 cursor-help select-none items-center justify-center rounded-full border border-border text-[11px] font-bold text-muted-foreground transition-colors hover:border-primary/60 hover:text-primary">?</span>
+      <span className={cn('pointer-events-none absolute top-6 z-[400] hidden w-64 rounded-lg border border-border bg-card px-3 py-2 text-left text-[12px] font-normal leading-relaxed text-foreground shadow-xl group-hover:block', align === 'right' ? 'right-0' : 'left-0')}>
+        {text}
+      </span>
+    </span>
+  )
+}
+
 /** Logo inline da org (nada se não houver — some sem quebrar o layout). */
 export function OrgLogo({ name, size = 18, className }: { name: string; size?: number; className?: string }) {
   const logo = teamLogo(name)
@@ -122,7 +135,7 @@ export function Trend({ dir }: { dir: 'up' | 'down' | 'flat' }) {
   return <span className="text-muted-foreground">–</span>
 }
 
-export function PageHeader({ icon, title, subtitle, right }: { icon?: React.ReactNode; title: string; subtitle?: string; right?: React.ReactNode }) {
+export function PageHeader({ icon, title, subtitle, right, help }: { icon?: React.ReactNode; title: string; subtitle?: string; right?: React.ReactNode; help?: React.ReactNode }) {
   return (
     <div className="mb-4 animate-in-fade">
       <div className="flex items-end gap-3">
@@ -131,6 +144,7 @@ export function PageHeader({ icon, title, subtitle, right }: { icon?: React.Reac
           <h1 className="font-display text-2xl font-bold tracking-wide">{title}</h1>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
         </div>
+        {help && <HelpTip text={help} className="mb-1" />}
         {right}
       </div>
       <div className="deco-rule mt-2.5"><span className="deco-diamond" /></div>

@@ -26,8 +26,10 @@ const clamp = (v, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0); }
 function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; return () => { s = s * 16807 % 2147483647; return (s - 1) / 2147483646; }; }
 const fmtMoney = v => { const a = Math.abs(v); let s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0); return (v < 0 ? '-' : '') + '$' + s; };
+/* valor cheio com separador de milhar (pt-BR) — usado nas negociações, onde precisão importa */
+const fmtFull = v => (v < 0 ? '-' : '') + '$' + Math.round(Math.abs(v || 0)).toLocaleString('pt-BR');
 const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', at: '🇦🇹', nl: '🇳🇱', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
-export { fmtMoney, flag, clamp, hash, rnd };
+export { fmtMoney, fmtFull, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
 export const TRAITS: Record<string, { n: string; d: string; good: boolean | null }> = {
@@ -570,7 +572,7 @@ function injectDebutEvent(u, startY, day) {
 let G: any = null;
 let M: any = null;
 export const MAPS = ['Mirage', 'Inferno', 'Nuke', 'Ancient', 'Anubis', 'Dust2', 'Train'];
-export const VERSION = '1.9.0';
+export const VERSION = '2.0.0';
 let G_scratchCountry = 'br';
 
 /* ---------- INFRA SEED (do mundo real) ----------
@@ -1005,6 +1007,26 @@ function teamStyleAff(team) {
     if (t.includes('veterano') || t.includes('cons') || t.includes('clutchMinister')) disc++; });
   return { agg, tac, util, disc, aggPref: clamp(45 + agg * 7 - disc * 5, 25, 80) };
 }
+/* ---- Vantagem de LADO (CT/TR) — afeta o round de verdade + alimenta a leitura na UI ---- */
+// viés inerente do mapa: + favorece TR (ataque), - favorece CT (defesa)
+const MAP_SIDE: Record<string, number> = { Mirage: -1, Inferno: -2, Nuke: -3, Ancient: -1.5, Anubis: 1.5, Dust2: 2, Train: -2 };
+// tendência da COMPOSIÇÃO: agressivo/entry rende no TR; disciplina/util/IGL rende no CT. (+ = TR)
+function compLean(team) { const s = teamStyleAff(team); return clamp(s.agg - s.disc * 0.7 - s.util * 0.5 - s.tac * 0.35, -3, 3); }
+// modificador de força do round conforme o lado atual (entra no roundWinProb E na stat da UI)
+function sideMod(team, side, map) { const tilt = (MAP_SIDE[map] || 0) + compLean(team) * 0.9; return (side === 'T' ? 1 : -1) * tilt; }
+// leitura por lado p/ a UI: % estimada de round ganho em cada lado vs um adversário mediano-forte
+function mapSideOutlook(team, map) {
+  const base = teamStrength(team) + teamMapStrength(team, map) * 0.22; const REF = 82;
+  const pct = side => clamp(Math.round(100 / (1 + Math.pow(10, -((base + sideMod(team, side, map)) - REF) / 22))), 15, 85);
+  const t = pct('T'), ct = pct('CT'); return { t, ct, strong: t >= ct ? 'T' : 'CT', diff: Math.abs(t - ct) };
+}
+export { sideMod, mapSideOutlook };
+/** resumo comparativo p/ a tela pré-partida (você vs adversário, opcionalmente no mapa escolhido) */
+export function teamCompare(u, opp, map) {
+  const one = tm => ({ str: Math.round(teamStrength(tm)), ov: Math.round(teamAvgOv(tm)), chem: Math.round(computeChemistry(tm)),
+    mapStr: map ? Math.round(teamMapStrength(tm, map) * 10) / 10 : null, side: map ? mapSideOutlook(tm, map) : null });
+  return { us: one(u), opp: one(opp) };
+}
 function styleFit(u, opp, tac, agg) {
   const sa = teamStyleAff(u); let f;
   if (tac === 'aggressive' || tac === 'contact') { f = 0.45 + sa.agg * 0.16; const gap = Math.abs(agg - sa.aggPref) / 100; f *= (1 - gap * 0.85); }
@@ -1029,8 +1051,8 @@ function startingFive(team) {
 
 /* ---------------- NEWS ---------------- */
 let NEWS_ID = 1;
-function pushNews(type, who, txt, detail?) {
-  G.news.unshift({ id: NEWS_ID++, type, who, txt, detail: detail || '', date: fmtDate(G.date), day: G.date.getTime(), seen: false });
+function pushNews(type, who, txt, detail?, action?) {
+  G.news.unshift({ id: NEWS_ID++, type, who, txt, detail: detail || '', action: action || null, date: fmtDate(G.date), day: G.date.getTime(), seen: false });
   if (G.news.length > 160) G.news.pop();
 }
 /* marca todas as notícias como vistas (chamado quando o usuário está na caixa de entrada) */
@@ -2205,7 +2227,9 @@ function roundWinProb() {
   const base = tac === 'default' ? 1.2 : tac === 'eco-heavy' ? (M.usEco < 2000 ? 3 : -1) : 3.2;
   const tacBonus = (base * sf - 1.2) * (M.tacticFit || 1);
   us += clamp(tacBonus, -4, 6);
-  if (M.map) { us += teamMapStrength(u, M.map) * 0.22; them += teamMapStrength(opp, M.map) * 0.22; }
+  if (M.map) { us += teamMapStrength(u, M.map) * 0.22; them += teamMapStrength(opp, M.map) * 0.22;
+    const oppSide = M.side === 'CT' ? 'T' : 'CT';
+    us += sideMod(u, M.side, M.map); them += sideMod(opp, oppSide, M.map); }   // vantagem de lado (composição + mapa)
   us += clamp(M.momentum * 0.07, -6, 6); them -= clamp(M.momentum * 0.045, -4, 4);
   us += (M.usEco > 3500 ? 2 : M.usEco < 1200 ? -3 : 0);
   them += (M.themEco > 3500 ? 2 : M.themEco < 1200 ? -3 : 0);
@@ -2252,7 +2276,10 @@ function narrateRound(win, info, ctx) {
   const u = ctx.u, opp = ctx.opp; const hero = (win ? info.wTop : info.lTop).p; const heroK = (win ? info.wTop : info.lTop)._rk;
   const villain = (win ? info.lTop : info.wTop).p; const usName = u.name, oppName = opp.name;
   const sc = `${M.score.us}-${M.score.them}`; const usEcoL = roundEconLabel(M.usEco);
-  const matchPt = (M.score.us === 12 && win) || (M.score.them === 12 && !win);
+  // narração roda ANTES de fechar o round: em prorrogação o ot.us ainda não foi incrementado.
+  const otc = M.ot;
+  const mapWon = win && (otc ? otc.us === 3 : M.score.us === 13);                             // este round FECHA o mapa
+  const mapPoint = win && !mapWon && (otc ? otc.us === 2 : (M.score.us === 12 && M.score.them < 12)); // chega ao match point (falta 1)
   const pistol = (M.round === 1 || M.round === 13);
   if (heroK >= 5) return `🔥 ACE de ${hero.n}! Cinco abates e o round é ${win ? usName : oppName}! "${pick(['QUE JOGADA', 'inacreditável', 'tira ele da tela!', 'é monstruoso'])}"`;
   if (heroK === 4) return pick([`${hero.n} com um QUADRO-KILL gigante leva o round para ${win ? usName : oppName}!`, `4K de ${hero.n}! Segurou tudo sozinho. ${sc}`]);
@@ -2260,7 +2287,8 @@ function narrateRound(win, info, ctx) {
   if (!win && villain.tr.includes('clutchKing') && Math.random() < 0.25) return `${villain.n} segura o impossível no clutch e ${oppName} rouba o round. ${sc}`;
   if (pistol) return win ? pick([`PISTOL ROUND para ${usName}! ${hero.n} abre o placar com ${heroK}.`, `${usName} domina a pistola — ${hero.n} brilhando. ${sc}`])
                       : pick([`${oppName} leva a pistola com ${villain.n} afiado.`, `Pistol round dos rivais — ${oppName} larga na frente.`]);
-  if (matchPt && win) return `🎯 MATCH POINT convertido! ${hero.n} fecha e ${usName} fatura o mapa!`;
+  if (mapWon) return `🏆 ${usName} FECHA O MAPA! ${hero.n} converte o match point e leva ${sc}!`;
+  if (mapPoint) return `🎯 MATCH POINT ${usName}! ${hero.n} (${heroK}K) — falta 1 round pro mapa. ${sc}`;
   if (win && M.usEco < 1400 && M.themEco > 4000) return `💥 ROUND ECO HEROICO! ${usName} sem dinheiro derruba o full-buy — ${hero.n} com ${heroK}! "roubo descarado!" ${sc}`;
   if (!win && M.themEco < 1400) return `${usName} perde no anti-eco... ${villain.n} pune o save. ${sc}`;
   if (win) {
@@ -2313,30 +2341,30 @@ function playRound() {
   if (M.score.us >= 13 || M.score.them >= 13) { endMatch(M.score.us > M.score.them); return; }
   if (total === 12) { M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 800; M.themEco = 800;
     M.history.unshift({ r: '½', cls: '', note: `Troca de lado — agora você joga ${M.side}. Pausado para ajustes.`, score: `${M.score.us}-${M.score.them}` });
-    M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer); }
+    M.paused = true; M.halfTalk = true; M.talkOpen = true; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer); }
 }
-/* Prorrogação MR2: cada período = melhor de 4 (2 de um lado, 2 do outro); vence quem fizer 3.
-   Empate 2-2 dispara novo período até alguém fechar 3 (3-0 encerra antes do 4º round). */
+/* Prorrogação MR3: cada período = melhor de 6 (3 de um lado, 3 do outro); vence quem fizer 4.
+   Começa 12-12, então o mapa fecha em 16 (12+4). Empate 3-3 dispara novo período. */
 function otBreak(note) {
   M.history.unshift({ r: 'OT', cls: '', note, score: `${M.score.us}-${M.score.them}` });
-  M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer);
+  M.paused = true; M.halfTalk = true; M.talkOpen = true; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer);
 }
 function enterOvertime() {
   M.ot = { us: 0, them: 0, period: 1 };
   M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
-  otBreak(`12-12! Vai para a PRORROGAÇÃO — você começa ${M.side}. Vence o período quem fizer 3 na melhor de 4; 2-2 joga outra.`);
+  otBreak(`12-12! Vai para a PRORROGAÇÃO — você começa ${M.side}. Vence o período quem fizer 4 na melhor de 6; 3-3 joga outra.`);
 }
 function resolveOvertimeRound(win) {
   const ot = M.ot;
   if (win) ot.us++; else ot.them++;
-  if (ot.us === 3) { endMatch(true); return; }
-  if (ot.them === 3) { endMatch(false); return; }
+  if (ot.us === 4) { endMatch(true); return; }
+  if (ot.them === 4) { endMatch(false); return; }
   const played = ot.us + ot.them;
-  if (played === 4) {                                   // 2-2 → novo período
+  if (played === 6) {                                   // 3-3 → novo período
     ot.period++; ot.us = 0; ot.them = 0;
     M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
-    otBreak(`Empate 2-2! Prorrogação ${ot.period} — lado trocado, você joga ${M.side}.`);
-  } else if (played === 2) {                            // metade do período: troca 2 CT / 2 TR
+    otBreak(`Empate 3-3! Prorrogação ${ot.period} — lado trocado, você joga ${M.side}.`);
+  } else if (played === 3) {                            // metade do período: troca 3 CT / 3 TR
     M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 10000; M.themEco = 10000;
     M.history.unshift({ r: 'OT', cls: '', note: `Troca de lado na prorrogação — agora ${M.side}.`, score: `${M.score.us}-${M.score.them}` });
   }
@@ -2377,16 +2405,43 @@ function perfLabel(x) { const s = x.tech + x.mental; return s >= 9 ? ['Acima', '
 export { perfLabel };
 export function talkToPlayer(pid, dim) {
   if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return; }
-  if (M.talkLeft <= 0) { toast('Você já conversou com um jogador neste mapa.'); return; }
+  if (M.talkLeft <= 0) { toast('Você já conversou com um jogador nesta parada.'); return; }
   const x = M.usP.find(y => y.p.id == pid); if (!x) return;
   M.talkLeft--;
-  const u = userTeam(); const psi = u.infra.psico; const p = x.p;
-  let amt = rnd(2, 4) + (dim === 'mental' ? psi : Math.round(u.coach.tactic * 0.02));
-  const roll = Math.random();
-  if (p.tr.includes('pavioCurto') && roll < 0.32) { amt = -rnd(1, 3); M.lastTalk = `⚠️ ${p.n} não curtiu a cobrança e fechou a cara (${amt}).`; }
-  else if (roll < 0.22) { amt = rnd(-1, 1); M.lastTalk = `${p.n} ouviu, mas pouca coisa mudou (${amt >= 0 ? '+' : ''}${amt}).`; }
-  else M.lastTalk = `${p.n} ${dim === 'mental' ? 'recuperou a confiança 💪' : 'ajustou a leitura 🎯'} (+${amt}).`;
+  const u = userTeam(); const p = x.p;
+  // receptividade: depende do JOGADOR, do TIME, da RELAÇÃO dele com a org, do PERFIL, do MOMENTO — e de um FATOR ALEATÓRIO.
+  let r = 0.5;
+  r += (u.morale - 60) * 0.004 + (u.infra.psico || 0) * 0.05;                    // time / staff (psicólogo ajuda)
+  r += (p.morale - 65) * 0.006 - clamp((p.frustration || 0) * 0.006, 0, 0.4);     // relação/histórico com a org
+  if (p.wantsOut) r -= 0.12;
+  const ego = p.ego || 50;
+  if (dim === 'tech') r -= (ego - 50) * 0.005;                                    // ego alto detesta cobrança tática
+  if (p.tr.includes('pavioCurto')) r -= 0.18;
+  if (p.tr.includes('ego') || p.tr.includes('estrela')) r -= 0.06;
+  if (p.tr.includes('liderNato') || p.tr.includes('cerebro') || p.tr.includes('veterano')) r += 0.12;
+  if (p.tr.includes('sangueFrio')) r += 0.06;
+  const perf = x.tech + x.mental;                                                 // como ele está rendendo AGORA
+  if (dim === 'mental' && perf < -4) r += 0.12;                                   // cabisbaixo agradece o incentivo
+  if (dim === 'tech' && perf > 5) r -= 0.06;                                      // quem já vai bem se irrita com cobrança
+  if (M.momentum < -25) r += 0.05;                                               // momento ruim: aceita orientação
+  r = clamp(r + (Math.random() * 0.24 - 0.12), 0.08, 0.95);                       // fator aleatório
+  // desfecho enviesado pela receptividade — pode ajudar muito, pouco, nada, ou sair pela culatra
+  const w = { bigUp: 1.5 + r * 4, smallUp: 3 + r * 2, none: 2.5, smallDown: 2.5 + (1 - r) * 2, bigDown: 1 + (1 - r) * 3.5 };
+  const tot = w.bigUp + w.smallUp + w.none + w.smallDown + w.bigDown; let rr = Math.random() * tot;
+  const o = (rr -= w.bigUp) < 0 ? 'bigUp' : (rr -= w.smallUp) < 0 ? 'smallUp' : (rr -= w.none) < 0 ? 'none' : (rr -= w.smallDown) < 0 ? 'smallDown' : 'bigDown';
+  const bonus = dim === 'mental' ? (u.infra.psico || 0) : Math.round(u.coach.tactic * 0.02);
+  const better = dim === 'mental' ? 'recuperou a confiança 💪' : 'ajustou a leitura 🎯';
+  const eff: any = {
+    bigUp:    { a: rnd(3, 5) + bonus,                                   fr: -2, txt: `${p.n} ${better} ({a}).` },
+    smallUp:  { a: rnd(1, 2) + Math.round(bonus / 2),                   fr: 0,  txt: `${p.n} ouviu e melhorou um pouco ({a}).` },
+    none:     { a: 0,                                                   fr: 0,  txt: `😐 ${p.n} ouviu, mas não mudou nada.` },
+    smallDown:{ a: -rnd(1, 3),                                          fr: 3,  txt: `😕 ${p.n} não curtiu muito a conversa ({a}).` },
+    bigDown:  { a: -rnd(3, 5) - (p.tr.includes('pavioCurto') ? 2 : 0),  fr: 6,  txt: `⚠️ ${p.n} ${p.tr.includes('pavioCurto') ? 'explodiu com a cobrança' : 'não gostou nada da conversa'} e fechou a cara ({a}).` },
+  }[o];
+  const amt = eff.a;
   if (dim === 'mental') x.mental = clamp(x.mental + amt, -10, 10); else x.tech = clamp(x.tech + amt, -10, 10);
+  if (eff.fr) p.frustration = clamp((p.frustration || 0) + eff.fr, 0, 100);       // conversa ruim cobra caro na relação (fica pro futuro)
+  M.lastTalk = eff.txt.replace('{a}', `${amt >= 0 ? '+' : ''}${amt}`);
   _notify();
 }
 /* match live controls */
@@ -2400,11 +2455,11 @@ export function callTimeout() {
   M.timeoutsLeft--;
   M.momentum = Math.round(M.momentum * 0.85);                  // atenua levemente o momentum p/ os dois lados (mais perto de zero)
   M.tacticFit = clamp(M.tacticFit + (Math.random() * 0.4 - 0.12), 0.3, 1.7);
-  M.paused = true; M.talkOpen = true; M.halfTalk = false; M.lastTalk = ''; clearTimeout(M.timer); _notify();
+  M.paused = true; M.talkOpen = true; M.halfTalk = false; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer); _notify();
 }
 export function pepTalk() {
   if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return null; }
-  if (M.pepLeft <= 0) { toast('Você já fez o pep talk neste mapa.'); return null; }
+  if (M.pepLeft <= 0) { toast('Você já fez o pep talk nesta parada.'); return null; }
   M.pepLeft--;
   const u = userTeam();
   // receptividade do time a esse tipo de motivação (coach motivador + moral + psicólogo), com ruído
@@ -2480,19 +2535,149 @@ export function submitClubOffer(player, team, fee, buyoutPaid, negId: any = null
       replyDate: G.date.getTime() + 86400000 * rnd(1, 2), terms: null };
     G.negotiations.push(neg);
   }
+  // cláusula paga = liberação obrigatória e imediata → já cai na negociação de contrato
+  if (buyoutPaid) {
+    neg.acceptedFee = neg.fee; neg.stage = 'clubAccepted';
+    pushNews('bom', 'Mercado', `Cláusula paga — ${team.name} liberou ${player.n} na hora!`, `Liberação imediata por ${fmtFull(neg.fee)}. Agora acerte o contrato com o jogador.`);
+    saveLocal();
+    openModal({ type: 'contract', playerId: player.id, fromTeamId: team.id, negId: neg.id });
+    return;
+  }
   pushNews('serio', 'Mercado', `${negId != null ? 'Nova proposta' : 'Proposta'} enviada: ${fmtMoney(fee)} por ${player.n} (${team.name}).`,
-    `${buyoutPaid ? 'Você acionou a cláusula de rescisão — o clube é obrigado a liberar.' : 'Você ofereceu ' + fmtMoney(fee) + ' ao ' + team.name + '.'} Aguarde 1–2 dias pela resposta. Acompanhe em Mercado › Negociações.`);
+    `Você ofereceu ${fmtFull(fee)} ao ${team.name}. Aguarde 1–2 dias pela resposta. Acompanhe em Mercado › Negociações.`);
+  closeModal(); saveLocal(); render();
+}
+/* ---- Negociação de contrato DINÂMICA (em tela, meio-termo a cada rodada, com fadiga) ----
+   Dimensões: cada uma tem um ideal (o sonho do jogador), direção (dir +1 = quanto maior melhor
+   p/ ele; -1 = quanto menor melhor) e peso (importância). A satisfação considera TODAS elas. */
+function negoDims(player, u?, fromTeam?) {
+  const vet = player.age >= 29;
+  const ego = player.ego || 50;
+  const form = player.form || 0;                         // momento
+  const proj = player.potential || player.ov;
+  const gap = proj - player.ov;                          // potencial ainda por desabrochar
+  const quality = Math.max(player.ov, proj);             // capacidade + potencial (o maior domina)
+  const elite = quality >= 82;
+  const expSal = expectedSalary(player);
+  const val = player.value || 0;
+  // ir p/ time MELHOR (rank menor que o atual) reduz exigência; pior aumenta. (+ = destino melhor)
+  const moveEase = (fromTeam && u) ? clamp((fromTeam.rank - u.rank) * 0.004, -0.10, 0.12) : 0;
+  // salário ideal: base + momento + ego + potencial, atenuado se o destino for um upgrade
+  const salMult = 1.28 + clamp(form * 0.004, -0.08, 0.10) + (ego > 68 ? 0.08 : 0) + (gap > 8 ? 0.06 : 0) - moveEase;
+  const idealSal = Math.round(expSal * salMult / 500) * 500;
+  // multa rescisória = indenização se dispensado → quanto MAIOR melhor p/ ele; escala com o salário
+  const months = clamp(13 + (vet ? 3 : 0) + (ego > 68 ? 2 : 0) - Math.round(moveEase * 15), 9, 20);
+  const idealMulta = Math.round(idealSal * months / 5000) * 5000;
+  // DURAÇÃO: preferência = BLEND (não binário). Velho → prefere LONGO (vai declinar, quer segurança);
+  // craque/qualidade alta → prefere CURTO (controle da carreira); muito potencial a desabrochar → CURTO.
+  // Os fatores se somam/cancelam; o peso cresce quando a preferência é forte. Ninguém RECUSA o oposto.
+  const durPref = clamp((player.age - 26) * 0.06 + (76 - quality) * 0.04 - gap * 0.03, -1.1, 1.1);   // + = prefere longo
+  const idealYears = clamp(Math.round(2.5 + durPref * 1.4), 1, 4);
+  const years = { key: 'years', ideal: idealYears, dir: durPref >= 0 ? 1 : -1, w: 0.3 + Math.min(0.6, Math.abs(durPref) * 0.55), step: 1 };
+  return [
+    { key: 'salary', ideal: idealSal,                                dir: +1, w: 1.0 + (ego > 68 ? 0.5 : 0) + (vet ? 0.3 : 0), step: 500, stubborn: ego > 74 },
+    years,
+    { key: 'prize',  ideal: 16 + (ego > 68 ? 6 : 0) + (form > 5 ? 3 : 0), dir: +1, w: 0.5, step: 1 },
+    { key: 'multa',  ideal: idealMulta,                              dir: +1, w: 0.9, step: 5000 },
+    { key: 'buyout', ideal: Math.round(val * (elite ? 2.0 : 2.6) / 1000) * 1000, dir: -1, w: 0.2, step: 1000 },
+    { key: 'profit', ideal: 6 + (vet ? 2 : 0),                       dir: +1, w: 0.2, step: 1 },
+  ];
+}
+function satOf(off, ref, dir) { if (ref <= 0) return 1; return dir > 0 ? off / ref : (off <= 0 ? 2 : ref / off); }
+const GRIPE = { salary: 'quer salário mais alto', years: 'quer contrato mais longo', prize: 'quer fatia maior da premiação', profit: 'quer mais participação no lucro', buyout: 'quer um buyout mais baixo', multa: 'quer uma multa rescisória maior (proteção se for dispensado)' };
+/** valores dos sonhos do jogador (pré-preenche a tela ao abrir) */
+export function contractIdeal(player, u?, fromTeam?) { const o: any = {}; negoDims(player, u, fromTeam).forEach(x => o[x.key] = x.ideal); return o; }
+/** paciência inicial (energia da negociação). Some conforme a fadiga progressiva; alto = aguenta mais. */
+export function contractPatience(player) { const ego = player.ego || 50; return clamp(100 + (ego < 55 ? 18 : 0) + (player.age <= 23 ? 12 : 0) - (ego > 72 ? 24 : 0), 60, 140); }
+/** valor do PACOTE vs o ideal (0..1 p/ exibição). Over-pagar um campo compensa outro (teto 1.4);
+    violar o piso teimoso (ego alto no salário) derruba tudo. */
+export function offerHappiness(player, offer, u?, fromTeam?) {
+  const dims = negoDims(player, u, fromTeam); let wsum = 0, s = 0, stub = false;
+  dims.forEach(x => { const sat = satOf(offer[x.key] ?? 0, x.ideal, x.dir); wsum += x.w; s += x.w * Math.min(1.4, sat); if (x.stubborn && sat < 0.9) stub = true; });
+  return wsum ? clamp((s / wsum) * (stub ? 0.6 : 1), 0, 1) : 1;
+}
+/** ESTIMATIVA de humor p/ a UI: banda grosseira + viés estável por jogador, pra o usuário
+    nunca ter certeza exata de quão perto está do que o jogador quer. */
+const MOOD = ['Contrariado', 'Meio frio', 'Em cima do muro', 'Parece interessado', 'Parece empolgado'];
+export function contractMoodEstimate(player, offer, u?, fromTeam?) {
+  const h = offerHappiness(player, offer, u, fromTeam);
+  const bias = ((hash(player.n + '#mood') % 17) - 8) / 100;         // ±8% de viés, estável por jogador
+  const est = clamp(h + bias, 0, 1);
+  const band = est >= 0.93 ? 4 : est >= 0.84 ? 3 : est >= 0.74 ? 2 : est >= 0.6 ? 1 : 0;
+  return { band, label: MOOD[band] };
+}
+/** avalia a proposta. Modelo de PACOTE (compensação entre campos) + FADIGA PROGRESSIVA (a paciência
+    drena rápido quando você não melhora / fica longe da régua, devagar quando evolui de verdade). */
+export function evalOffer(player, offer, patience, lastScore, u?, fromTeam?) {
+  const dims = negoDims(player, u, fromTeam);
+  let wsum = 0, pkg = 0, stubViol = false; const gripes: any[] = []; const display: any = {};
+  dims.forEach(x => {
+    const off = offer[x.key] ?? 0; const sat = satOf(off, x.ideal, x.dir);
+    wsum += x.w; pkg += x.w * Math.min(1.4, sat);                    // pacote: over-pagar compensa (teto 1.4)
+    if (x.stubborn && sat < 0.9) stubViol = true;                    // piso duro (não troca esse por outros)
+    const short = x.dir > 0 ? off < x.ideal - 1e-6 : off > x.ideal + 1e-6;
+    if (short) {
+      gripes.push({ key: x.key, score: x.w * (1 - Math.min(1, sat)), stubborn: x.stubborn, dir: x.dir });
+      display[x.key] = x.stubborn ? x.ideal : Math.round(((off + x.ideal) / 2) / x.step) * x.step;   // sugere meio-termo rumo ao ideal
+    } else display[x.key] = off;
+  });
+  const score = pkg / wsum;                                           // ~1 = pacote tão valioso quanto o ideal dele
+  const BAR = 0.97;
+  if (score >= BAR && !stubViol) return { outcome: 'accept', score };
+  if (score < 0.62) return { outcome: 'walk', reason: 'lowball', score };
+  // fadiga progressiva
+  const gap = Math.max(0, BAR - score);
+  const improved = lastScore != null && score > lastScore + 0.004;
+  const stalled = lastScore != null && score <= lastScore + 0.004;
+  let cost = 15 + gap * 140 + (stalled ? 26 : 0) + (stubViol ? 16 : 0);
+  if (improved) cost *= 0.5;                                          // melhora real poupa paciência
+  const newPat = Math.round(patience - cost);
+  if (newPat <= 0) return { outcome: 'walk', reason: 'fatigue', score };
+  gripes.sort((a, b) => b.score - a.score);
+  const top = gripes.slice(0, 2).map(g => g.key === 'years'
+    ? (g.dir < 0 ? 'quer um contrato mais curto (controle da carreira)' : 'quer um contrato mais longo (segurança)')
+    : GRIPE[g.key]);
+  const stub = gripes.find(g => g.stubborn);
+  const feedback = (stubViol && stub ? `No ${stub.key === 'salary' ? 'salário' : stub.key} ele não abre mão. ` : '')
+    + `Ele ${top.join(' e ')}. Suba esse campo ou compense em outro — o pacote precisa valer mais.`;
+  return { outcome: 'counter', display, feedback, score, patience: newPat };
+}
+/** fecha o contrato no acordo atual (chamado quando evalOffer retorna 'accept') */
+export function acceptContractDeal(playerId, fromTeamId, negId, terms) {
+  const player = findPlayerById(playerId); if (!player) return;
+  const signing = fromTeamId == null ? Math.round((player.value || 0) * 0.25) : 0;
+  const full = { salary: terms.salary, years: terms.years, prize: terms.prize, profit: terms.profit, buyout: terms.buyout, multa: terms.multa, signing };
+  let neg = negId ? G.negotiations.find(n => n.id == negId) : null;
+  if (neg) { neg.terms = full; }
+  else { neg = { id: Date.now() + Math.floor(Math.random() * 999), playerId: player.id, playerName: player.n, playerNat: player.nat,
+    fromTeamId: null, fromTeamName: 'Agente livre', fee: signing, buyoutPaid: false, stage: 'ready', terms: full }; G.negotiations.push(neg); }
+  neg.stage = 'ready';
+  closeModal();
+  completeTransfer(neg);
+  if (neg.stage === 'done') toast(`✍️ ${player.n} assinou com você!`);
+  saveLocal(); render();
+}
+/** jogador abandona: proposta insultuosa ('lowball') ou negociação arrastada ('fatigue') */
+export function abandonContract(playerId, negId, reason) {
+  const player = findPlayerById(playerId);
+  if (negId) { const neg = G.negotiations.find(n => n.id == negId); if (neg) neg.stage = 'failed'; }
+  const msg = reason === 'lowball' ? 'Ele achou a proposta um desrespeito e encerrou a conversa.' : 'A negociação se arrastou demais e ele perdeu o interesse.';
+  if (player) { pushNews('ruim', 'Mercado', `${player.n} encerrou a negociação.`, msg); toast(`${player.n} saiu da negociação.`); }
   closeModal(); saveLocal(); render();
 }
 export function submitContract(playerId, fromTeamId, negId, terms) {
   const player = findPlayerById(playerId); if (!player) return;
   let neg = negId ? G.negotiations.find(n => n.id == negId) : null;
-  if (neg) { neg.terms = terms; neg.stage = 'playerPending'; neg.replyDate = G.date.getTime() + 86400000 * rnd(1, 2); }
+  if (neg) { neg.terms = terms; neg.stage = 'playerPending'; }
   else { neg = { id: Date.now() + Math.floor(Math.random() * 999), playerId: player.id, playerName: player.n, playerNat: player.nat,
-    fromTeamId: null, fromTeamName: 'Agente livre', fee: terms.signing, buyoutPaid: false, stage: 'playerPending',
-    terms, replyDate: G.date.getTime() + 86400000 * rnd(1, 2) }; G.negotiations.push(neg); }
-  pushNews('serio', 'Mercado', `Proposta de contrato enviada a ${player.n}.`, `Salário ${fmtMoney(terms.salary)}/mês · ${terms.years} anos. Aguardando a decisão do jogador (1–2 dias).`);
-  closeModal(); saveLocal(); render();
+    fromTeamId: null, fromTeamName: 'Agente livre', fee: terms.signing, buyoutPaid: false, stage: 'playerPending', terms }; G.negotiations.push(neg); }
+  closeModal();
+  playerDecision(neg);                       // negociação em tempo real: o jogador responde na hora
+  // feedback imediato na tela (o detalhe completo também vai pra Notícias)
+  if (neg.stage === 'done') toast(`✍️ ${player.n} assinou com você!`);
+  else if (neg.stage === 'playerCountered') toast(`${player.n} topa, mas fez uma exigência — veja em Mercado › Negociações.`);
+  else if (neg.stage === 'failed') toast(`${player.n} não aceitou a proposta.`);
+  saveLocal(); render();
 }
 /* há uma negociação aguardando a SUA resposta? (libera p/ contrato, contraproposta de clube ou de jogador) */
 function userNegPending() { return (G.negotiations || []).some(n => ['clubAccepted', 'clubCountered', 'playerCountered'].includes(n.stage)); }
@@ -2532,8 +2717,14 @@ function teamAvgOv(t) { const f = startingFive(t); return f.length ? f.reduce((a
 /* Avalia o PACOTE de contrato pela ótica do jogador. Preferências NÃO são aleatórias:
    derivam de idade/potencial/ego; e há puxões situacionais (time comprador briga por título,
    química no time atual segura, qualidade dos futuros companheiros atrai). */
+/* fonte ÚNICA da expectativa salarial — usada tanto na aceitação (evaluateContract)
+   quanto no que a UI mostra ("espera ~X"). Antes a UI usava outra fórmula (sem piso),
+   por isso sugeria valores muito abaixo do que o jogador de fato aceitava. */
+export function expectedSalary(player) { return Math.max(8000, Math.round((player.value || 0) * 0.013)); }
+/* salário que costuma destravar o aceite (mesmo alvo do contra-pedido de salário) */
+export function salaryAsk(player) { return Math.round(expectedSalary(player) * 1.18 / 1000) * 1000; }
 function evaluateContract(player, terms, u, fromTeam) {
-  const expected = Math.max(8000, Math.round(player.value * 0.013));
+  const expected = expectedSalary(player);
   const young = player.age <= 23 && (player.potential || 0) > player.ov + 4;
   const vet = player.age >= 29;
   // pesos por dimensão (determinísticos pelo perfil)
@@ -2562,7 +2753,7 @@ function evaluateContract(player, terms, u, fromTeam) {
   const score = offer + situ;
   // o que ele mais quer = dimensão de maior peso onde está mais aquém
   const gaps = [
-    { field: 'salary', w: w.sal, score: salScore, value: Math.round(expected * 1.18 / 1000) * 1000, label: `salário de ${fmtMoney(Math.round(expected * 1.18 / 1000) * 1000)}/mês` },
+    { field: 'salary', w: w.sal, score: salScore, value: salaryAsk(player), label: `salário de ${fmtMoney(salaryAsk(player))}/mês` },
     { field: 'prize', w: w.prize, score: prizeScore, value: Math.min(35, (terms.prize || 0) + 7), label: `${Math.min(35, (terms.prize || 0) + 7)}% de premiação` },
     { field: 'years', w: w.yrs, score: yrsScore, value: Math.min(4, (terms.years || 2) + 1), label: `contrato de ${Math.min(4, (terms.years || 2) + 1)} anos` },
   ];
@@ -2585,7 +2776,7 @@ function playerDecision(neg) {
     neg.stage = 'failed';
     const base = `${ev.reason} A proposta não foi convincente.`;
     if (neg.fromTeamId != null && neg.acceptedFee) pushNews('ruim', 'Mercado', `${player.n} recusou o contrato. Negócio cancelado.`, `${base} A liberação do clube se perdeu.`);
-    else pushNews('ruim', 'Mercado', `${player.n} recusou sua proposta.`, `${base} Melhore o pacote (salário, premiação ou duração — conforme o perfil dele).`);
+    else pushNews('ruim', 'Mercado', `${player.n} recusou sua proposta.`, `${base} Melhore o pacote (salário, premiação ou duração — conforme o perfil dele).`, { type: 'reoffer', negId: neg.id, playerId: player.id });
   }
 }
 export function acceptPlayerCounter(negId) {
@@ -2619,6 +2810,19 @@ export function withdrawNegotiation(negId) {
   const neg = G.negotiations.find(n => n.id == negId); if (!neg) return;
   neg.stage = 'failed'; pushNews('serio', 'Mercado', `Você desistiu da negociação por ${neg.playerName}.`);
   saveLocal(); render();
+}
+/* reabre a proposta de contrato a partir da notícia de recusa, já pré-preenchida com a oferta anterior.
+   Só faz sentido para agente livre (numa compra de clube a liberação se perde na recusa). */
+export function reopenContractOffer(negId) {
+  const neg = G.negotiations.find(n => n.id == negId);
+  if (!neg) { toast('Essa negociação não está mais disponível.'); return; }
+  const u = userTeam(); const player = findPlayerById(neg.playerId);
+  if (!player) { toast('Jogador indisponível.'); return; }
+  if (neg.fromTeamId == null && !(G.freeAgents || []).some(p => p.id === player.id)) { toast(`${player.n} já não está no mercado de agentes livres.`); return; }
+  if (u.roster.some(p => p.id === player.id)) { toast(`${player.n} já está no seu elenco.`); return; }
+  if (u.roster.length >= 7) { toast('Elenco cheio (máx 7). Dispense ou venda alguém antes.'); return; }
+  if (G.negotiations.some(n => n.playerId === player.id && n.id !== neg.id && !['failed', 'done'].includes(n.stage))) { toast('Já existe uma negociação em andamento por esse jogador.'); return; }
+  openModal({ type: 'contract', playerId: player.id, fromTeamId: neg.fromTeamId, negId: neg.id });
 }
 
 /* ---------------- SCOUTING ---------------- */

@@ -118,7 +118,8 @@ export default function Mercado() {
   return (
     <>
       <PageHeader icon={<ArrowLeftRight className="h-5 w-5" />} title="Mercado de transferências"
-        subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'} />
+        subtitle={open ? 'Janela ABERTA · agentes livres e compras entre clubes' : 'Janela fechada · só agentes livres entram fora de jan/jun/jul'}
+        help="Onde você reforça e enxuga o elenco: contrata agentes livres (entram a qualquer momento), compra jogadores de outros clubes (só na janela jan/jun/jul) e vende/dispensa os seus. Filtre por função/idade/OV e negocie o contrato aqui. Acompanhe suas negociações em andamento no topo." />
 
       <Negotiations />
 

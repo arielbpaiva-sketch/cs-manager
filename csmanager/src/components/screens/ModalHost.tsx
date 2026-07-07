@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useGame, E } from '@/store'
 import {
-  fmtMoney, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
+  fmtMoney, fmtFull, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
 } from '@/engine'
 import PlayerCard from '@/components/game/PlayerCard'
-import { OvBadge, RoleTag } from '@/components/game/primitives'
+import { OvBadge, RoleTag, HelpTip } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ClipboardList, Check } from 'lucide-react'
@@ -25,7 +25,7 @@ function Box({ children }: { children: React.ReactNode }) {
 }
 
 /** Shared player identity header for transfer/renew/sell modals. */
-function PlayerHeader({ p, sub }: { p: any; sub?: React.ReactNode }) {
+function PlayerHeader({ p, sub, help }: { p: any; sub?: React.ReactNode; help?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 border-b border-border bg-background/40 px-5 py-3.5">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-lg font-extrabold text-primary">
@@ -39,7 +39,10 @@ function PlayerHeader({ p, sub }: { p: any; sub?: React.ReactNode }) {
         <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div>
       </div>
       <div className="ml-auto flex flex-col items-end gap-0.5">
-        <OvBadge value={ovDisplay(p)} />
+        <div className="flex items-center gap-1.5">
+          {help && <HelpTip text={help} />}
+          <OvBadge value={ovDisplay(p)} />
+        </div>
         {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
       </div>
     </div>
@@ -58,6 +61,38 @@ function Field({ label, children, hint }: { label: string; children: React.React
 
 function Foot({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap gap-2 border-t border-border px-5 py-3.5">{children}</div>
+}
+
+/** Campo de dinheiro com separador de milhar (pt-BR) aplicado ao vivo, enquanto digita.
+    Canoniza o texto no próprio evento (tira zero à esquerda mesmo quando o número não muda). */
+function MoneyInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      value={value ? value.toLocaleString('pt-BR') : ''}
+      onChange={e => { const d = e.target.value.replace(/\D/g, ''); const n = d ? parseInt(d, 10) : 0; onChange(n); e.target.value = n ? n.toLocaleString('pt-BR') : '' }}
+    />
+  )
+}
+
+/** Campo numérico inteiro (%, anos). type=text p/ o React não deixar zero fantasma grudado. */
+function NumInput({ value, onChange, min, max }: { value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      value={String(value)}
+      onChange={e => {
+        const d = e.target.value.replace(/\D/g, '')
+        let n = d === '' ? (min ?? 0) : parseInt(d, 10)
+        if (max != null && n > max) n = max
+        if (min != null && n < min) n = min
+        onChange(n)
+        e.target.value = String(n)   // canoniza já (remove zero à esquerda mesmo se o número não mudou)
+      }}
+    />
+  )
 }
 
 export default function ModalHost() {
@@ -166,7 +201,12 @@ function NewsModal({ id }: { id: number }) {
           <h2 className="mb-3 text-lg font-bold">{n.txt}</h2>
           <div className="whitespace-pre-line text-[13px] leading-relaxed">{n.detail || 'Sem mais detalhes.'}</div>
         </div>
-        <Foot><Button variant="secondary" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button></Foot>
+        <Foot>
+          {n.action?.type === 'reoffer'
+            ? <><Button className="flex-1" onClick={() => E.reopenContractOffer(n.action.negId)}>Fazer nova oferta</Button>
+                <Button variant="secondary" onClick={() => E.closeModal()}>Fechar</Button></>
+            : <Button variant="secondary" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button>}
+        </Foot>
       </Box>
     </Overlay>
   )
@@ -203,10 +243,10 @@ function RenewModal({ playerId }: { playerId: number }) {
         <div className="space-y-3 p-5">
           <p className="text-[13px] text-muted-foreground">Contrato atual: <b>{fmtMoney(p.salary)}/mês</b> · {p.contract} ano(s) restantes{p.ego > 70 && ' · ego elevado'}{p.recentForm > 0.3 && ' · vindo de bons campeonatos'}.</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={years} onChange={e => setYears(+e.target.value)} /></Field>
-            <Field label="Salário ano 1 ($/mês)"><Input type="number" value={y1} onChange={e => setY1(+e.target.value)} /></Field>
-            <Field label="Progressão/ano (+$/mês)"><Input type="number" value={step} onChange={e => setStep(+e.target.value)} /></Field>
-            <Field label="Cláusula (buyout)"><Input type="number" value={buyout} onChange={e => setBuyout(+e.target.value)} /></Field>
+            <Field label="Duração (anos)"><NumInput value={years} onChange={setYears} min={1} max={4} /></Field>
+            <Field label="Salário ano 1 ($/mês)"><MoneyInput value={y1} onChange={setY1} /></Field>
+            <Field label="Progressão/ano (+$/mês)"><MoneyInput value={step} onChange={setStep} /></Field>
+            <Field label="Cláusula (buyout)"><MoneyInput value={buyout} onChange={setBuyout} /></Field>
           </div>
           <Summary rows={[
             ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(' · ')],
@@ -236,13 +276,13 @@ function ClubOfferModal({ playerId, teamId, negId }: { playerId: number; teamId:
         <PlayerHeader p={player} sub={`cláusula ${fmtMoney(player.buyout)}`} />
         <div className="space-y-3 p-5">
           {neg && neg.counterFee
-            ? <p className="text-[13px]"><b className="text-primary">Renegociando</b> com <b>{team.name}</b>. Sua última oferta foi <b>{fmtMoney(neg.fee)}</b>; eles pediram <b>{fmtMoney(neg.counterFee)}</b>. Faça uma nova proposta.</p>
+            ? <p className="text-[13px]"><b className="text-primary">Renegociando</b> com <b>{team.name}</b>. Sua última oferta foi <b>{fmtFull(neg.fee)}</b>; eles pediram <b>{fmtFull(neg.counterFee)}</b>. Faça uma nova proposta.</p>
             : <p className="text-[13px] text-muted-foreground">
-                Vendedor: <b>{team.name}</b> (caixa {fmtMoney(team.budget)}).{' '}
-                {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtMoney(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
+                Vendedor: <b>{team.name}</b> (caixa {fmtFull(team.budget)}).{' '}
+                {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtFull(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
               </p>}
-          <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1–2 dias."><Input type="number" value={fee} onChange={e => setFee(+e.target.value)} /></Field>
-          <Summary rows={[['Seu caixa', fmtMoney(u.budget)], ['Cláusula (liberação imediata)', fmtMoney(player.buyout)]]} />
+          <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1–2 dias."><MoneyInput value={fee} onChange={setFee} /></Field>
+          <Summary rows={[['Seu caixa', fmtFull(u.budget)], ['Cláusula (liberação imediata)', fmtFull(player.buyout)]]} />
         </div>
         <Foot>
           <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
@@ -258,45 +298,61 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
   const player = findPlayerById(playerId)
   if (!player) return null
   const u = E.userTeam()
-  const expected = Math.round(player.value * 0.013 / 1000) * 1000
   const isFA = fromTeamId == null
+  const fromTeam = fromTeamId != null ? findTeamById(fromTeamId) : null
   const signing = isFA ? Math.round(player.value * 0.25) : 0
-  const neg = negId != null ? E.getNegotiation(negId) : null
-  const t0 = neg && neg.terms ? neg.terms : null                 // renegociação: parte da proposta anterior
-  const reneg = t0 && neg.stage === 'playerCountered'
-  const [salary, setSalary] = useState(t0 ? (neg.counterField === 'salary' ? (neg.counterValue || neg.wantSalary || t0.salary) : t0.salary) : Math.max(player.salary, expected))
-  const [yearsN, setYearsN] = useState(t0 ? (neg.counterField === 'years' ? neg.counterValue : t0.years) : 2)
-  const [multa, setMulta] = useState(t0 && t0.multa != null ? t0.multa : player.value * 2)
-  const [buyout, setBuyout] = useState(t0 && t0.buyout != null ? t0.buyout : player.value * 3)
-  const [prize, setPrize] = useState(t0 ? (neg.counterField === 'prize' ? neg.counterValue : t0.prize) : player.prizeShare)
-  const [profit, setProfit] = useState(t0 && t0.profit != null ? t0.profit : player.profitShare)
-  const ok = salary >= expected * 0.85
+  const ideal = useMemo(() => E.contractIdeal(player, u, fromTeam), [playerId])   // campos abrem no ideal do jogador
+  const [f, setF] = useState<any>(() => ({ ...ideal }))                    // valores em edição
+  const [patience, setPatience] = useState(() => E.contractPatience(player)) // energia da negociação (interna)
+  const [lastScore, setLastScore] = useState<number | null>(null)          // valor do pacote na rodada anterior
+  const [feedback, setFeedback] = useState('')
+  const setK = (k: string) => (v: number) => setF((s: any) => ({ ...s, [k]: v }))
+  const submit = () => {
+    const res: any = E.evalOffer(player, f, patience, lastScore, u, fromTeam)
+    if (res.outcome === 'accept') { E.acceptContractDeal(playerId, fromTeamId, negId, f); return }
+    if (res.outcome === 'walk') { E.abandonContract(playerId, negId, res.reason); return }
+    setF(res.display); setFeedback(res.feedback); setPatience(res.patience); setLastScore(res.score)
+  }
+  // humor é uma ESTIMATIVA (banda grosseira, com viés por jogador) — sem número exato
+  const mood = E.contractMoodEstimate(player, f, u, fromTeam)
+  const mColor = mood.band >= 3 ? 'hsl(var(--grn))' : mood.band === 2 ? 'hsl(var(--gold))' : 'hsl(var(--red))'
   return (
     <Overlay onClose={() => E.closeModal()}>
       <Box>
-        <PlayerHeader p={player} sub={`espera ~${fmtMoney(expected)}/mês`} />
+        <PlayerHeader p={player} sub={isFA ? `luvas ${fmtFull(signing)}` : findTeamById(fromTeamId!)!.name}
+          help={isFA
+            ? <>Agente livre. Os campos abrem no <b>ideal dele</b>. Ele avalia o <b>pacote inteiro</b> — dá pra baixar num campo se compensar em outro. Mas <b>evolua a cada rodada</b>: empacar ou insistir na pechincha esgota a paciência dele, e ele pode desistir.</>
+            : <><b>{findTeamById(fromTeamId!)!.name}</b> liberou o jogador. Os campos abrem no <b>ideal dele</b> — negocie o <b>pacote</b>, compensando entre os campos, sem empacar em cima da mesma oferta.</>} />
         <div className="space-y-3 p-5">
-          <p className="text-[13px] text-muted-foreground">
-            {reneg ? <><b className="text-primary">Renegociando</b> — ele topou, mas pediu {neg.counterField === 'prize' ? `${neg.counterValue}% de premiação` : neg.counterField === 'years' ? `${neg.counterValue} anos` : `${fmtMoney(neg.wantSalary)}/mês`}. Já ajustamos esse campo; refine e reenvie.</>
-              : isFA ? <>Agente livre · luvas de assinatura <b>{fmtMoney(signing)}</b>.</> : <><b>{findTeamById(fromTeamId)!.name}</b> já aceitou a transferência — agora convença o jogador.</>}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Salário mensal ($)"><Input type="number" value={salary} onChange={e => setSalary(+e.target.value)} /></Field>
-            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={yearsN} onChange={e => setYearsN(+e.target.value)} /></Field>
-            <Field label="Multa rescisória ($)"><Input type="number" value={multa} onChange={e => setMulta(+e.target.value)} /></Field>
-            <Field label="Buyout ($)"><Input type="number" value={buyout} onChange={e => setBuyout(+e.target.value)} /></Field>
-            <Field label="% Premiação"><Input type="number" value={prize} onChange={e => setPrize(+e.target.value)} /></Field>
-            <Field label="% Lucro da org"><Input type="number" value={profit} onChange={e => setProfit(+e.target.value)} /></Field>
+          <div>
+            <div className="mb-1 flex items-center justify-between text-[11px]">
+              <span className="font-semibold uppercase tracking-wider text-muted-foreground" title="Leitura do empresário — é uma estimativa, não uma certeza.">Leitura do empresário</span>
+              <b className="font-mono-num" style={{ color: mColor }}>{mood.label}</b>
+            </div>
+            <div className="flex gap-1">
+              {[0, 1, 2, 3, 4].map(i => (
+                <div key={i} className="h-1.5 flex-1 rounded-full transition-all" style={{ background: i <= mood.band ? mColor : 'hsl(var(--border))' }} />
+              ))}
+            </div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Salário mensal ($)"><MoneyInput value={f.salary} onChange={setK('salary')} /></Field>
+            <Field label="Duração (anos)"><NumInput value={f.years} onChange={setK('years')} min={1} max={4} /></Field>
+            <Field label="% Premiação"><NumInput value={f.prize} onChange={setK('prize')} max={100} /></Field>
+            <Field label="% Lucro da org"><NumInput value={f.profit} onChange={setK('profit')} max={100} /></Field>
+            <Field label="Multa rescisória ($)"><MoneyInput value={f.multa} onChange={setK('multa')} /></Field>
+            <Field label="Buyout ($)"><MoneyInput value={f.buyout} onChange={setK('buyout')} /></Field>
+          </div>
+          {feedback && <div className="rounded-lg border border-gold/40 bg-gold/[0.08] px-3 py-2 text-[13px]">💬 {feedback}</div>}
           <Summary rows={[
-            ['Custo do contrato', `${fmtMoney(salary * 12 * yearsN + signing)}`],
-            ['Seu caixa', fmtMoney(u.budget)],
-            ['Reação esperada', ok ? 'salário competitivo' : 'abaixo do esperado — risco de recusa'],
+            ['Custo anual (salário)', fmtFull(f.salary * 12)],
+            ['Custo total + luvas', fmtFull(f.salary * 12 * f.years + signing)],
+            ['Seu caixa', fmtFull(u.budget)],
           ]} />
         </div>
         <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button className="flex-1" onClick={() => E.submitContract(playerId, fromTeamId, negId, { salary, years: yearsN, multa, buyout, prize, profit, signing })}>Enviar proposta de contrato</Button>
+          <Button variant="secondary" onClick={() => E.closeModal()}>Desistir</Button>
+          <Button className="flex-1" onClick={submit}>{lastScore != null ? 'Responder' : 'Enviar proposta'}</Button>
         </Foot>
       </Box>
     </Overlay>

@@ -2341,13 +2341,13 @@ function playRound() {
   if (M.score.us >= 13 || M.score.them >= 13) { endMatch(M.score.us > M.score.them); return; }
   if (total === 12) { M.side = M.side === 'CT' ? 'T' : 'CT'; M.usEco = 800; M.themEco = 800;
     M.history.unshift({ r: '½', cls: '', note: `Troca de lado — agora você joga ${M.side}. Pausado para ajustes.`, score: `${M.score.us}-${M.score.them}` });
-    M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer); }
+    M.paused = true; M.halfTalk = true; M.talkOpen = true; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer); }
 }
 /* Prorrogação MR3: cada período = melhor de 6 (3 de um lado, 3 do outro); vence quem fizer 4.
    Começa 12-12, então o mapa fecha em 16 (12+4). Empate 3-3 dispara novo período. */
 function otBreak(note) {
   M.history.unshift({ r: 'OT', cls: '', note, score: `${M.score.us}-${M.score.them}` });
-  M.paused = true; M.halfTalk = true; M.talkOpen = true; M.lastTalk = ''; clearTimeout(M.timer);
+  M.paused = true; M.halfTalk = true; M.talkOpen = true; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer);
 }
 function enterOvertime() {
   M.ot = { us: 0, them: 0, period: 1 };
@@ -2405,16 +2405,43 @@ function perfLabel(x) { const s = x.tech + x.mental; return s >= 9 ? ['Acima', '
 export { perfLabel };
 export function talkToPlayer(pid, dim) {
   if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return; }
-  if (M.talkLeft <= 0) { toast('Você já conversou com um jogador neste mapa.'); return; }
+  if (M.talkLeft <= 0) { toast('Você já conversou com um jogador nesta parada.'); return; }
   const x = M.usP.find(y => y.p.id == pid); if (!x) return;
   M.talkLeft--;
-  const u = userTeam(); const psi = u.infra.psico; const p = x.p;
-  let amt = rnd(2, 4) + (dim === 'mental' ? psi : Math.round(u.coach.tactic * 0.02));
-  const roll = Math.random();
-  if (p.tr.includes('pavioCurto') && roll < 0.32) { amt = -rnd(1, 3); M.lastTalk = `⚠️ ${p.n} não curtiu a cobrança e fechou a cara (${amt}).`; }
-  else if (roll < 0.22) { amt = rnd(-1, 1); M.lastTalk = `${p.n} ouviu, mas pouca coisa mudou (${amt >= 0 ? '+' : ''}${amt}).`; }
-  else M.lastTalk = `${p.n} ${dim === 'mental' ? 'recuperou a confiança 💪' : 'ajustou a leitura 🎯'} (+${amt}).`;
+  const u = userTeam(); const p = x.p;
+  // receptividade: depende do JOGADOR, do TIME, da RELAÇÃO dele com a org, do PERFIL, do MOMENTO — e de um FATOR ALEATÓRIO.
+  let r = 0.5;
+  r += (u.morale - 60) * 0.004 + (u.infra.psico || 0) * 0.05;                    // time / staff (psicólogo ajuda)
+  r += (p.morale - 65) * 0.006 - clamp((p.frustration || 0) * 0.006, 0, 0.4);     // relação/histórico com a org
+  if (p.wantsOut) r -= 0.12;
+  const ego = p.ego || 50;
+  if (dim === 'tech') r -= (ego - 50) * 0.005;                                    // ego alto detesta cobrança tática
+  if (p.tr.includes('pavioCurto')) r -= 0.18;
+  if (p.tr.includes('ego') || p.tr.includes('estrela')) r -= 0.06;
+  if (p.tr.includes('liderNato') || p.tr.includes('cerebro') || p.tr.includes('veterano')) r += 0.12;
+  if (p.tr.includes('sangueFrio')) r += 0.06;
+  const perf = x.tech + x.mental;                                                 // como ele está rendendo AGORA
+  if (dim === 'mental' && perf < -4) r += 0.12;                                   // cabisbaixo agradece o incentivo
+  if (dim === 'tech' && perf > 5) r -= 0.06;                                      // quem já vai bem se irrita com cobrança
+  if (M.momentum < -25) r += 0.05;                                               // momento ruim: aceita orientação
+  r = clamp(r + (Math.random() * 0.24 - 0.12), 0.08, 0.95);                       // fator aleatório
+  // desfecho enviesado pela receptividade — pode ajudar muito, pouco, nada, ou sair pela culatra
+  const w = { bigUp: 1.5 + r * 4, smallUp: 3 + r * 2, none: 2.5, smallDown: 2.5 + (1 - r) * 2, bigDown: 1 + (1 - r) * 3.5 };
+  const tot = w.bigUp + w.smallUp + w.none + w.smallDown + w.bigDown; let rr = Math.random() * tot;
+  const o = (rr -= w.bigUp) < 0 ? 'bigUp' : (rr -= w.smallUp) < 0 ? 'smallUp' : (rr -= w.none) < 0 ? 'none' : (rr -= w.smallDown) < 0 ? 'smallDown' : 'bigDown';
+  const bonus = dim === 'mental' ? (u.infra.psico || 0) : Math.round(u.coach.tactic * 0.02);
+  const better = dim === 'mental' ? 'recuperou a confiança 💪' : 'ajustou a leitura 🎯';
+  const eff: any = {
+    bigUp:    { a: rnd(3, 5) + bonus,                                   fr: -2, txt: `${p.n} ${better} ({a}).` },
+    smallUp:  { a: rnd(1, 2) + Math.round(bonus / 2),                   fr: 0,  txt: `${p.n} ouviu e melhorou um pouco ({a}).` },
+    none:     { a: 0,                                                   fr: 0,  txt: `😐 ${p.n} ouviu, mas não mudou nada.` },
+    smallDown:{ a: -rnd(1, 3),                                          fr: 3,  txt: `😕 ${p.n} não curtiu muito a conversa ({a}).` },
+    bigDown:  { a: -rnd(3, 5) - (p.tr.includes('pavioCurto') ? 2 : 0),  fr: 6,  txt: `⚠️ ${p.n} ${p.tr.includes('pavioCurto') ? 'explodiu com a cobrança' : 'não gostou nada da conversa'} e fechou a cara ({a}).` },
+  }[o];
+  const amt = eff.a;
   if (dim === 'mental') x.mental = clamp(x.mental + amt, -10, 10); else x.tech = clamp(x.tech + amt, -10, 10);
+  if (eff.fr) p.frustration = clamp((p.frustration || 0) + eff.fr, 0, 100);       // conversa ruim cobra caro na relação (fica pro futuro)
+  M.lastTalk = eff.txt.replace('{a}', `${amt >= 0 ? '+' : ''}${amt}`);
   _notify();
 }
 /* match live controls */
@@ -2428,11 +2455,11 @@ export function callTimeout() {
   M.timeoutsLeft--;
   M.momentum = Math.round(M.momentum * 0.85);                  // atenua levemente o momentum p/ os dois lados (mais perto de zero)
   M.tacticFit = clamp(M.tacticFit + (Math.random() * 0.4 - 0.12), 0.3, 1.7);
-  M.paused = true; M.talkOpen = true; M.halfTalk = false; M.lastTalk = ''; clearTimeout(M.timer); _notify();
+  M.paused = true; M.talkOpen = true; M.halfTalk = false; M.talkLeft = 1; M.pepLeft = 1; M.lastTalk = ''; clearTimeout(M.timer); _notify();
 }
 export function pepTalk() {
   if (!M.talkOpen) { toast('Só durante um timeout ou na virada de lado.'); return null; }
-  if (M.pepLeft <= 0) { toast('Você já fez o pep talk neste mapa.'); return null; }
+  if (M.pepLeft <= 0) { toast('Você já fez o pep talk nesta parada.'); return null; }
   M.pepLeft--;
   const u = userTeam();
   // receptividade do time a esse tipo de motivação (coach motivador + moral + psicólogo), com ruído

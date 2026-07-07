@@ -32,7 +32,8 @@ export default function Calendario() {
 
   return (
     <>
-      <PageHeader icon={<CalendarDays className="h-5 w-5" />} title="Calendário" subtitle="Convites abrem ~60 dias antes · minors dão palco a orgs pequenas e podem valer vaga direta · use ‹ › para ver temporadas passadas" />
+      <PageHeader icon={<CalendarDays className="h-5 w-5" />} title="Calendário" subtitle="Convites abrem ~60 dias antes · minors dão palco a orgs pequenas e podem valer vaga direta · use ‹ › para ver temporadas passadas"
+        help="A agenda de campeonatos da temporada: datas, prêmios, formato e seu histórico em cada um. Os convites chegam ~60 dias antes. Use as setas ‹ › para revisitar temporadas passadas e ver o que você conquistou." />
 
       {/* ===== Seletor de ano + resumo da temporada ===== */}
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-card/70 p-3">

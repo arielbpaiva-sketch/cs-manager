@@ -13,7 +13,8 @@ export default function SaveView() {
   }
   return (
     <>
-      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="O jogo salva sozinho no navegador e reabre no seu último ponto · baixe um .json para migrar de dispositivo" />
+      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="O jogo salva sozinho no navegador e reabre no seu último ponto · baixe um .json para migrar de dispositivo"
+        help="Gerencie seus saves. O jogo salva sozinho no navegador e reabre no seu último ponto. Aqui você baixa um arquivo .json (backup ou para jogar em outro dispositivo), importa um save e pode começar um novo jogo." />
 
       <Panel>
         <Notice>Seu progresso é <b>salvo automaticamente no navegador</b> e restaura ao reabrir a página. Para trocar de máquina ou fazer backup permanente, <b>baixe o .json</b>.</Notice>

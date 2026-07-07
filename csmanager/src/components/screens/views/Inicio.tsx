@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { E } from '@/store'
 import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate, boardConfidence } from '@/engine'
 import { Panel } from '@/components/game/Panel'
-import { StatBar, Trend } from '@/components/game/primitives'
+import { StatBar, Trend, HelpTip } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import {
@@ -80,6 +80,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
             <Inbox className="h-4 w-4 text-primary" />
             <span className="text-[13px] font-bold">Caixa de entrada</span>
             {unread > 0 && <span className="rounded-full bg-primary/20 px-2 py-px text-[11px] font-bold text-primary">{unread}</span>}
+            <HelpTip align="left" text="Sua central de comando. Aqui cai tudo que pede atenção: convites de campeonato, propostas pelos seus jogadores, pedidos e crises no vestiário e as notícias do cenário. Ao lado fica o boletim do seu time (moral, química, forma). Comece sempre por aqui e use Avançar, no topo, para tocar o tempo." />
             {news.length > 0 && (
               <button onClick={() => E.clearNews()} className="ml-auto text-[11px] text-muted-foreground hover:text-foreground">limpar notícias</button>
             )}

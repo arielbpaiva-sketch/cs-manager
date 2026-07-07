@@ -4,7 +4,7 @@ import {
   fmtMoney, fmtFull, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
 } from '@/engine'
 import PlayerCard from '@/components/game/PlayerCard'
-import { OvBadge, RoleTag } from '@/components/game/primitives'
+import { OvBadge, RoleTag, HelpTip } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ClipboardList, Check } from 'lucide-react'
@@ -25,7 +25,7 @@ function Box({ children }: { children: React.ReactNode }) {
 }
 
 /** Shared player identity header for transfer/renew/sell modals. */
-function PlayerHeader({ p, sub }: { p: any; sub?: React.ReactNode }) {
+function PlayerHeader({ p, sub, help }: { p: any; sub?: React.ReactNode; help?: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3 border-b border-border bg-background/40 px-5 py-3.5">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-lg font-extrabold text-primary">
@@ -39,7 +39,10 @@ function PlayerHeader({ p, sub }: { p: any; sub?: React.ReactNode }) {
         <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div>
       </div>
       <div className="ml-auto flex flex-col items-end gap-0.5">
-        <OvBadge value={ovDisplay(p)} />
+        <div className="flex items-center gap-1.5">
+          {help && <HelpTip text={help} />}
+          <OvBadge value={ovDisplay(p)} />
+        </div>
         {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
       </div>
     </div>
@@ -60,14 +63,34 @@ function Foot({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap gap-2 border-t border-border px-5 py-3.5">{children}</div>
 }
 
-/** Campo de dinheiro com separador de milhar (pt-BR) aplicado ao vivo, enquanto digita. */
+/** Campo de dinheiro com separador de milhar (pt-BR) aplicado ao vivo, enquanto digita.
+    Canoniza o texto no próprio evento (tira zero à esquerda mesmo quando o número não muda). */
 function MoneyInput({ value, onChange }: { value: number; onChange: (n: number) => void }) {
   return (
     <Input
       type="text"
       inputMode="numeric"
       value={value ? value.toLocaleString('pt-BR') : ''}
-      onChange={e => { const d = e.target.value.replace(/\D/g, ''); onChange(d ? parseInt(d, 10) : 0) }}
+      onChange={e => { const d = e.target.value.replace(/\D/g, ''); const n = d ? parseInt(d, 10) : 0; onChange(n); e.target.value = n ? n.toLocaleString('pt-BR') : '' }}
+    />
+  )
+}
+
+/** Campo numérico inteiro (%, anos). type=text p/ o React não deixar zero fantasma grudado. */
+function NumInput({ value, onChange, min, max }: { value: number; onChange: (n: number) => void; min?: number; max?: number }) {
+  return (
+    <Input
+      type="text"
+      inputMode="numeric"
+      value={String(value)}
+      onChange={e => {
+        const d = e.target.value.replace(/\D/g, '')
+        let n = d === '' ? (min ?? 0) : parseInt(d, 10)
+        if (max != null && n > max) n = max
+        if (min != null && n < min) n = min
+        onChange(n)
+        e.target.value = String(n)   // canoniza já (remove zero à esquerda mesmo se o número não mudou)
+      }}
     />
   )
 }
@@ -220,7 +243,7 @@ function RenewModal({ playerId }: { playerId: number }) {
         <div className="space-y-3 p-5">
           <p className="text-[13px] text-muted-foreground">Contrato atual: <b>{fmtMoney(p.salary)}/mês</b> · {p.contract} ano(s) restantes{p.ego > 70 && ' · ego elevado'}{p.recentForm > 0.3 && ' · vindo de bons campeonatos'}.</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={years} onChange={e => setYears(+e.target.value)} /></Field>
+            <Field label="Duração (anos)"><NumInput value={years} onChange={setYears} min={1} max={4} /></Field>
             <Field label="Salário ano 1 ($/mês)"><MoneyInput value={y1} onChange={setY1} /></Field>
             <Field label="Progressão/ano (+$/mês)"><MoneyInput value={step} onChange={setStep} /></Field>
             <Field label="Cláusula (buyout)"><MoneyInput value={buyout} onChange={setBuyout} /></Field>
@@ -296,12 +319,11 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
   return (
     <Overlay onClose={() => E.closeModal()}>
       <Box>
-        <PlayerHeader p={player} sub={isFA ? `luvas ${fmtFull(signing)}` : findTeamById(fromTeamId!)!.name} />
+        <PlayerHeader p={player} sub={isFA ? `luvas ${fmtFull(signing)}` : findTeamById(fromTeamId!)!.name}
+          help={isFA
+            ? <>Agente livre. Os campos abrem no <b>ideal dele</b>. Ele avalia o <b>pacote inteiro</b> — dá pra baixar num campo se compensar em outro. Mas <b>evolua a cada rodada</b>: empacar ou insistir na pechincha esgota a paciência dele, e ele pode desistir.</>
+            : <><b>{findTeamById(fromTeamId!)!.name}</b> liberou o jogador. Os campos abrem no <b>ideal dele</b> — negocie o <b>pacote</b>, compensando entre os campos, sem empacar em cima da mesma oferta.</>} />
         <div className="space-y-3 p-5">
-          <p className="text-[13px] text-muted-foreground">
-            {isFA ? <>Agente livre. Campos no <b>ideal dele</b>. Ele avalia o <b>pacote inteiro</b> — pode baixar num campo se compensar em outro. Mas <b>evolua a cada rodada</b>: empacar ou insistir na pechincha esgota a paciência dele.</>
-                  : <><b>{findTeamById(fromTeamId!)!.name}</b> liberou. Campos no <b>ideal dele</b> — negocie o <b>pacote</b>, compensando entre os campos, sem empacar.</>}
-          </p>
           <div>
             <div className="mb-1 flex items-center justify-between text-[11px]">
               <span className="font-semibold uppercase tracking-wider text-muted-foreground" title="Leitura do empresário — é uma estimativa, não uma certeza.">Leitura do empresário</span>
@@ -315,9 +337,9 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Salário mensal ($)"><MoneyInput value={f.salary} onChange={setK('salary')} /></Field>
-            <Field label="Duração (anos)"><Input type="number" min={1} max={4} value={f.years} onChange={e => setK('years')(+e.target.value)} /></Field>
-            <Field label="% Premiação"><Input type="number" value={f.prize} onChange={e => setK('prize')(+e.target.value)} /></Field>
-            <Field label="% Lucro da org"><Input type="number" value={f.profit} onChange={e => setK('profit')(+e.target.value)} /></Field>
+            <Field label="Duração (anos)"><NumInput value={f.years} onChange={setK('years')} min={1} max={4} /></Field>
+            <Field label="% Premiação"><NumInput value={f.prize} onChange={setK('prize')} max={100} /></Field>
+            <Field label="% Lucro da org"><NumInput value={f.profit} onChange={setK('profit')} max={100} /></Field>
             <Field label="Multa rescisória ($)"><MoneyInput value={f.multa} onChange={setK('multa')} /></Field>
             <Field label="Buyout ($)"><MoneyInput value={f.buyout} onChange={setK('buyout')} /></Field>
           </div>

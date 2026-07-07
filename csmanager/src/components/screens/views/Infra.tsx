@@ -12,7 +12,8 @@ export default function Infra() {
   const u = E.userTeam()
   return (
     <>
-      <PageHeader icon={<Building2 className="h-5 w-5" />} title="Infraestrutura & Staff" subtitle="Obras levam meses · o tempo desgasta a infra — use a manutenção para segurar o nível" />
+      <PageHeader icon={<Building2 className="h-5 w-5" />} title="Infraestrutura & Staff" subtitle="Obras levam meses · o tempo desgasta a infra — use a manutenção para segurar o nível"
+        help="Aqui você melhora a estrutura da org (treino, análise, psicologia, gaming house…) e contrata o coach. Cada nível soma na força e nos bastidores do time. Obras levam tempo e a infra desgasta — a manutenção segura o nível." />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {INFRA.map((item: any) => {
           const lvl = u.infra[item.k]

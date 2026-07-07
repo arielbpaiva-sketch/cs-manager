@@ -70,7 +70,7 @@ export default function ModalHost() {
       return <Overlay wide onClose={() => E.closeModal()}><PlayerCard player={p} initialTab={modal.tab} /></Overlay> }
     case 'news': return <NewsModal id={modal.id} />
     case 'renew': return <RenewModal playerId={modal.playerId} />
-    case 'clubOffer': return <ClubOfferModal playerId={modal.playerId} teamId={modal.teamId} />
+    case 'clubOffer': return <ClubOfferModal playerId={modal.playerId} teamId={modal.teamId} negId={modal.negId} />
     case 'contract': return <ContractModal playerId={modal.playerId} fromTeamId={modal.fromTeamId} negId={modal.negId} />
     case 'sell': return <SellModal playerId={modal.playerId} />
     case 'release': return <ReleaseModal playerId={modal.playerId} />
@@ -223,28 +223,31 @@ function RenewModal({ playerId }: { playerId: number }) {
   )
 }
 
-function ClubOfferModal({ playerId, teamId }: { playerId: number; teamId: number }) {
+function ClubOfferModal({ playerId, teamId, negId }: { playerId: number; teamId: number; negId?: number | null }) {
   const player = findPlayerById(playerId)
   const team = findTeamById(teamId)
   const u = E.userTeam()
+  const neg = negId != null ? E.getNegotiation(negId) : null
   const ask = clubAsking(team, player)
-  const [fee, setFee] = useState(ask.star ? player.buyout : ask.price)
+  const [fee, setFee] = useState(neg && neg.counterFee ? neg.counterFee : (ask.star ? player.buyout : ask.price))
   return (
     <Overlay onClose={() => E.closeModal()}>
       <Box>
         <PlayerHeader p={player} sub={`cláusula ${fmtMoney(player.buyout)}`} />
         <div className="space-y-3 p-5">
-          <p className="text-[13px] text-muted-foreground">
-            Vendedor: <b>{team.name}</b> (caixa {fmtMoney(team.budget)}).{' '}
-            {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtMoney(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
-          </p>
+          {neg && neg.counterFee
+            ? <p className="text-[13px]"><b className="text-primary">Renegociando</b> com <b>{team.name}</b>. Sua última oferta foi <b>{fmtMoney(neg.fee)}</b>; eles pediram <b>{fmtMoney(neg.counterFee)}</b>. Faça uma nova proposta.</p>
+            : <p className="text-[13px] text-muted-foreground">
+                Vendedor: <b>{team.name}</b> (caixa {fmtMoney(team.budget)}).{' '}
+                {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtMoney(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
+              </p>}
           <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1–2 dias."><Input type="number" value={fee} onChange={e => setFee(+e.target.value)} /></Field>
           <Summary rows={[['Seu caixa', fmtMoney(u.budget)], ['Cláusula (liberação imediata)', fmtMoney(player.buyout)]]} />
         </div>
         <Foot>
           <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button variant="secondary" disabled={u.budget < player.buyout} onClick={() => E.submitClubOffer(player, team, player.buyout, true)}>Pagar cláusula</Button>
-          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.toast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false) }}>Enviar proposta</Button>
+          <Button variant="secondary" disabled={u.budget < player.buyout} onClick={() => E.submitClubOffer(player, team, player.buyout, true, negId ?? null)}>Pagar cláusula</Button>
+          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.toast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false, negId ?? null) }}>{neg ? 'Enviar nova proposta' : 'Enviar proposta'}</Button>
         </Foot>
       </Box>
     </Overlay>
@@ -258,12 +261,15 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
   const expected = Math.round(player.value * 0.013 / 1000) * 1000
   const isFA = fromTeamId == null
   const signing = isFA ? Math.round(player.value * 0.25) : 0
-  const [salary, setSalary] = useState(Math.max(player.salary, expected))
-  const [yearsN, setYearsN] = useState(2)
-  const [multa, setMulta] = useState(player.value * 2)
-  const [buyout, setBuyout] = useState(player.value * 3)
-  const [prize, setPrize] = useState(player.prizeShare)
-  const [profit, setProfit] = useState(player.profitShare)
+  const neg = negId != null ? E.getNegotiation(negId) : null
+  const t0 = neg && neg.terms ? neg.terms : null                 // renegociação: parte da proposta anterior
+  const reneg = t0 && neg.stage === 'playerCountered'
+  const [salary, setSalary] = useState(t0 ? (neg.counterField === 'salary' ? (neg.counterValue || neg.wantSalary || t0.salary) : t0.salary) : Math.max(player.salary, expected))
+  const [yearsN, setYearsN] = useState(t0 ? (neg.counterField === 'years' ? neg.counterValue : t0.years) : 2)
+  const [multa, setMulta] = useState(t0 && t0.multa != null ? t0.multa : player.value * 2)
+  const [buyout, setBuyout] = useState(t0 && t0.buyout != null ? t0.buyout : player.value * 3)
+  const [prize, setPrize] = useState(t0 ? (neg.counterField === 'prize' ? neg.counterValue : t0.prize) : player.prizeShare)
+  const [profit, setProfit] = useState(t0 && t0.profit != null ? t0.profit : player.profitShare)
   const ok = salary >= expected * 0.85
   return (
     <Overlay onClose={() => E.closeModal()}>
@@ -271,7 +277,8 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
         <PlayerHeader p={player} sub={`espera ~${fmtMoney(expected)}/mês`} />
         <div className="space-y-3 p-5">
           <p className="text-[13px] text-muted-foreground">
-            {isFA ? <>Agente livre · luvas de assinatura <b>{fmtMoney(signing)}</b>.</> : <><b>{findTeamById(fromTeamId)!.name}</b> já aceitou a transferência — agora convença o jogador.</>}
+            {reneg ? <><b className="text-primary">Renegociando</b> — ele topou, mas pediu {neg.counterField === 'prize' ? `${neg.counterValue}% de premiação` : neg.counterField === 'years' ? `${neg.counterValue} anos` : `${fmtMoney(neg.wantSalary)}/mês`}. Já ajustamos esse campo; refine e reenvie.</>
+              : isFA ? <>Agente livre · luvas de assinatura <b>{fmtMoney(signing)}</b>.</> : <><b>{findTeamById(fromTeamId)!.name}</b> já aceitou a transferência — agora convença o jogador.</>}
           </p>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Salário mensal ($)"><Input type="number" value={salary} onChange={e => setSalary(+e.target.value)} /></Field>

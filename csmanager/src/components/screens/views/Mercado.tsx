@@ -13,6 +13,20 @@ const NEG_LABELS: Record<string, string> = {
   clubAccepted: 'Org liberou — proponha contrato', playerCountered: 'Jogador pede mais',
 }
 
+/** Resumo do que VOCÊ propôs (e o que estão pedindo) — pra não esquecer a proposta. */
+function negSummary(n: any): string {
+  if (n.stage === 'clubCountered') return `Sua oferta ${fmtMoney(n.fee)} · pedem ${fmtMoney(n.counterFee)}`
+  if (n.stage === 'clubAccepted') return `Liberado por ${fmtMoney(n.acceptedFee || n.fee)} — falta o contrato`
+  if (n.stage === 'clubPending') return `Sua oferta: ${fmtMoney(n.fee)}`
+  if (n.terms) {
+    const want = n.stage === 'playerCountered'
+      ? ` · quer ${n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}`
+      : ''
+    return `Sua proposta: ${fmtMoney(n.terms.salary)}/mês · ${n.terms.years}a${want}`
+  }
+  return ''
+}
+
 function Negotiations() {
   const G = E.getState()
   const negs = (G.negotiations || []).filter((n: any) => !['failed', 'done'].includes(n.stage))
@@ -27,14 +41,21 @@ function Negotiations() {
           return (
             <div key={n.id} className={cn('flex flex-wrap items-center gap-3 border-b border-border border-l-[3px] px-4 py-2.5', accent)}>
               <div className="min-w-0 flex-1">
-                <div className="font-semibold">{flag(n.playerNat)} {n.playerName}</div>
+                <button className="font-semibold text-blu hover:underline" onClick={() => E.openModal({ type: 'player', id: n.playerId, tab: 'geral' })}>{flag(n.playerNat)} {n.playerName}</button>
                 <div className="text-[11px] text-muted-foreground">{n.fromTeamName} · {NEG_LABELS[n.stage] || n.stage}</div>
+                <div className="text-[11px] text-muted-foreground">{negSummary(n)}</div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {(n.stage === 'clubPending' || n.stage === 'playerPending') && <span className="text-xs text-muted-foreground">~{due}d</span>}
                 {n.stage === 'clubAccepted' && <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>}
-                {n.stage === 'clubCountered' && <Button size="sm" onClick={() => E.acceptClubCounter(n.id)}>Aceitar {fmtMoney(n.counterFee)}</Button>}
-                {n.stage === 'playerCountered' && <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}</Button>}
+                {n.stage === 'clubCountered' && <>
+                  <Button size="sm" onClick={() => E.acceptClubCounter(n.id)}>Aceitar {fmtMoney(n.counterFee)}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => E.openModal({ type: 'clubOffer', playerId: n.playerId, teamId: n.fromTeamId, negId: n.id })}>Renegociar</Button>
+                </>}
+                {n.stage === 'playerCountered' && <>
+                  <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}</Button>
+                  <Button size="sm" variant="secondary" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Renegociar</Button>
+                </>}
                 <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.withdrawNegotiation(n.id)}>Desistir</Button>
               </div>
             </div>

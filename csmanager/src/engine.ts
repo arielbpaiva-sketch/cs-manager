@@ -678,13 +678,14 @@ function budgetFor(name, rep) {
   const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
   return Math.round(m * 1e6);
 }
-export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 3000000) {
+export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 3000000, coachName = '') {
   const era = DB[eraKey];
   const startY = era.startYear;
+  const foundedAt = new Date(startY, 0, 2).getTime();
   const world = era.teams.map((t, i) => {
     const players = t.players.map(p => buildPlayer(p));
     return { id: i, name: t.name, country: t.country, rep: t.rep, budget: budgetFor(t.name, t.rep), roster: players, coach: makeCoach(t.name),
-      infra: seedInfra(t.name),
+      infra: seedInfra(t.name), foundedDate: foundedAt,
       morale: 65, points: Math.round(t.rep * 10 + rnd(-30, 30)), isUser: false, history: [] };
   });
   let userTeamObj;
@@ -692,8 +693,8 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   else {
     // Do zero: SEM elenco — o usuário contrata todo mundo no mercado. Caixa inicial escolhida no setup.
     userTeamObj = { id: world.length, name: clubName || 'Nova Org', country: G_scratchCountry || 'br', rep: 40,
-      budget: Math.max(300000, Math.round(startCash || 3000000)), roster: [], coach: makeCoach('staff'),
-      infra: { hq: 1, treino: 0, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 }, morale: 60, points: 120, isUser: true, history: [] };
+      budget: Math.max(300000, Math.round(startCash || 3000000)), roster: [], coach: makeCoach(clubName || 'Nova Org', coachName),
+      infra: { hq: 1, treino: 0, psico: 0, nutri: 0, analista: 0, fisio: 0, midia: 0 }, morale: 60, points: 120, isUser: true, history: [], foundedDate: foundedAt };
     world.push(userTeamObj);
   }
   if (teamIdx >= 0) { const mult = { facil: 1.6, normal: 1, dificil: .6 }[diff] || 1; userTeamObj.budget = Math.round(userTeamObj.budget * mult); }
@@ -779,10 +780,11 @@ function buildPlayer(raw) {
   p.prizeShare = rnd(8, 15);
   return p;
 }
-function makeCoach(seed) {
-  const names = ['XTQZZZ', 'zonic', 'rejin', 'blameF-coach', 'THREAT', 'pita', 'elmapuddy', 'kassad', 'C0M', 'Hepa', 'seized', 'syrson', 'dav1d', 'B1ad3', 'ash'];
+function makeCoach(seed, nameOverride) {
+  const names = ['XTQZZZ', 'zonic', 'rejin', 'zews', 'THREAT', 'pita', 'elmapuddy', 'kassad', 'C0M', 'Hepa', 'seized', 'syrson', 'dav1d', 'B1ad3', 'ash'];
   const r = seeded(hash(seed + 'coach'));
-  return { name: names[Math.floor(r() * names.length)], tactic: 55 + Math.floor(r() * 35), motivation: 50 + Math.floor(r() * 40), scouting: 50 + Math.floor(r() * 40) };
+  const nm = (nameOverride && String(nameOverride).trim()) || names[Math.floor(r() * names.length)];
+  return { name: nm, tactic: 55 + Math.floor(r() * 35), motivation: 50 + Math.floor(r() * 40), scouting: 50 + Math.floor(r() * 40) };
 }
 /* nomes em uso (ativos no mundo + agentes livres + aposentados) — p/ nunca reaproveitar nome */
 function usedNames() {
@@ -1028,9 +1030,12 @@ function startingFive(team) {
 /* ---------------- NEWS ---------------- */
 let NEWS_ID = 1;
 function pushNews(type, who, txt, detail?) {
-  G.news.unshift({ id: NEWS_ID++, type, who, txt, detail: detail || '', date: fmtDate(G.date), day: G.date.getTime() });
+  G.news.unshift({ id: NEWS_ID++, type, who, txt, detail: detail || '', date: fmtDate(G.date), day: G.date.getTime(), seen: false });
   if (G.news.length > 160) G.news.pop();
 }
+/* marca todas as notícias como vistas (chamado quando o usuário está na caixa de entrada) */
+export function markNewsSeen() { if (!G || !G.news) return false; let ch = false; G.news.forEach(n => { if (!n.seen) { n.seen = true; ch = true; } }); if (ch) saveLocal(); return ch; }
+export function unseenNews() { return (G && G.news ? G.news.filter(n => !n.seen).length : 0); }
 const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const fmtDate = d => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 const DAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -1250,9 +1255,26 @@ function makeDemand(p) {
 }
 
 /* ---------------- FINANCE ---------------- */
+/* Patrocínio depende de ATIVIDADE COMPETITIVA: quem não joga eventos vê a receita minguar.
+   Ajuste fino aqui — grace = fôlego inicial/pós-evento; fulldecay = quando bate o piso. */
+const SPONSOR_GRACE_DAYS = 45;      // recém-fundado ou recém-ativo: patrocínio cheio
+const SPONSOR_FULLDECAY_DAYS = 150; // parado até aqui → patrocínio no piso
+const SPONSOR_IDLE_FLOOR = 0.10;    // fração mínima do patrocínio com a org parada (mingua, quase zera)
+function lastActivity(team) {
+  let d = team.lastPlayedDate || 0;
+  if (team.results && team.results.length) d = Math.max(d, team.results[team.results.length - 1].day);
+  return d || team.foundedDate || (G ? G.date.getTime() : 0);
+}
+function activityFactor(team) {
+  const idle = (G.date.getTime() - lastActivity(team)) / DAY_MS;
+  if (idle <= SPONSOR_GRACE_DAYS) return 1;
+  const t = clamp((idle - SPONSOR_GRACE_DAYS) / (SPONSOR_FULLDECAY_DAYS - SPONSOR_GRACE_DAYS), 0, 1);
+  return 1 - (1 - SPONSOR_IDLE_FLOOR) * t;
+}
 function sponsorIncome(team) {
   const rank = team.rank || 30;
-  return Math.round(team.rep * 1800 + Math.max(0, (25 - rank)) * 6000 + team.infra.midia * 20000);
+  const base = team.rep * 1800 + Math.max(0, (25 - rank)) * 6000 + team.infra.midia * 20000;
+  return Math.round(base * activityFactor(team));
 }
 function decayInactive() {
   // Com a janela móvel, resultados antigos desbotam sozinhos (peso de recência) e somem após 365d.
@@ -1276,10 +1298,11 @@ function monthlyFinance() {
   const wages = u.roster.reduce((a, p) => a + p.salary, 0) + 10000 * (1 + u.infra.midia);
   const staffCost = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
   const sponsor = sponsorIncome(u) + rnd(-6000, 10000);
+  const af = activityFactor(u);
   const net = sponsor - wages - staffCost;
   u.budget += net;
   pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `Fechamento do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}. Caixa: ${fmtMoney(u.budget)}.`,
-    `Receita de patrocínios: ${fmtMoney(sponsor)}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia. Premiações de campeonato são o maior salto de caixa.`);
+    `Receita de patrocínios: ${fmtMoney(sponsor)}${af < 0.98 ? ` (${Math.round(af * 100)}% — patrocínio reduzido por inatividade)` : ''}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia — e MINGUA se você ficar muito tempo sem disputar eventos. Premiações de campeonato são o maior salto de caixa.`);
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
 }
 
@@ -2038,16 +2061,47 @@ function openMatchSetup(opp, t, ctx) {
     score: { us: 0, them: 0 }, round: 0, side: Math.random() < .5 ? 'CT' : 'T',
     momentum: 0, history: [], speed: 600,
     tactic: tac.style || 'default', aggression: tac.aggression != null ? tac.aggression : 50,
-    vetoByIGL: tac.vetoByIGL != null ? tac.vetoByIGL : true, map: null, timeoutsLeft: 4, pepLeft: 1, finished: false,
-    series: { bo: (ctx && ctx.bo) || 1, usMaps: 0, themMaps: 0, maps: [], label: (ctx && ctx.stage) || '' } };
+    vetoByIGL: tac.vetoByIGL != null ? tac.vetoByIGL : true, map: null, veto: null, nextMap: null, timeoutsLeft: 4, pepLeft: 1, finished: false,
+    series: { bo: (ctx && ctx.bo) || 1, usMaps: 0, themMaps: 0, maps: [], vetoMaps: null, label: (ctx && ctx.stage) || '' } };
   _notify();
 }
-function chooseMapByIGL() {
-  const u = userTeam(); const played = (M && M.series && M.series.maps.map(m => m.map)) || [];
-  const pool = teamMapPool(u).filter(x => !played.includes(x.m));
-  const top = (pool.length ? pool : teamMapPool(u)).slice(0, 3);
-  return (top[rnd(0, top.length - 1)] || { m: pick(MAPS) }).m;
+/* ---- Veto de mapas: bans alternados (estilo CS). Cada lado bane até sobrarem os
+   mapas da série (Bo1→1, Bo3→3, Bo5→5). O adversário bane onde VOCÊ é mais forte. ---- */
+function vetoEdge(m, a, b) { return teamMapStrength(a, m) - teamMapStrength(b, m); }   // + = melhor p/ a
+function aiBanChoice(who) {
+  const u = userTeam(), opp = M.opp, pool = M.veto.pool.slice();
+  if (who === 'them')                                     // rival tira o melhor mapa SEU
+    return pool.sort((x, y) => vetoEdge(y, u, opp) - vetoEdge(x, u, opp))[0];
+  return pool.sort((x, y) => vetoEdge(x, u, opp) - vetoEdge(y, u, opp))[0];   // IGL tira o SEU pior mapa
 }
+function applyBan(who, map) { M.veto.pool = M.veto.pool.filter(m => m !== map); M.veto.log.push({ by: who, map }); M.veto.idx++; }
+function finalizeVeto() {
+  M.veto.done = true; M.veto.maps = M.veto.pool.slice();
+  M.series.vetoMaps = M.veto.maps.slice(); M.map = M.veto.maps[0];
+}
+function advanceVeto() {
+  while (M.veto.idx < M.veto.order.length) {
+    const who = M.veto.order[M.veto.idx];
+    if (who === 'us' && M.veto.manual) break;            // seu turno no modo manual: espera o clique
+    applyBan(who, aiBanChoice(who));
+  }
+  if (M.veto.idx >= M.veto.order.length) finalizeVeto();
+  _notify();
+}
+export function startVeto(manual) {
+  const bo = M.series.bo, pool = MAPS.slice();
+  const bans = Math.max(0, pool.length - bo);
+  const order: string[] = []; for (let i = 0; i < bans; i++) order.push(i % 2 === 0 ? 'us' : 'them');
+  M.veto = { pool, log: [], order, idx: 0, need: bo, manual: !!manual, done: false, maps: null };
+  advanceVeto();
+}
+export function userBanMap(map) {
+  if (!M.veto || M.veto.done) return;
+  if (M.veto.order[M.veto.idx] !== 'us') return;
+  if (!M.veto.pool.includes(map)) return;
+  applyBan('us', map); advanceVeto();
+}
+export function resetVeto() { M.veto = null; M.map = null; M.series.vetoMaps = null; _notify(); }
 function fitPct(u, opp, tac, agg) {
   const sf = styleFit(u, opp, tac, agg); let pct = 42 + sf * 24;
   const unc = (1 - scoutAcc()) * 18; const r = seeded(hash(opp.name + tac + 'fit')); const off = (r() * 2 - 1) * unc;
@@ -2290,6 +2344,12 @@ function endMatch(won) {
   const s = M.series || (M.series = { bo: 1, usMaps: 0, themMaps: 0, maps: [], label: '' });
   s.maps.push({ map: M.map, us: M.score.us, them: M.score.them, won });
   if (won) s.usMaps++; else s.themMaps++;
+  const need = Math.floor(s.bo / 2) + 1;
+  if (s.usMaps < need && s.themMaps < need) {           // série continua: define já o próximo mapa
+    const played = s.maps.map(m => m.map);
+    const src = (s.vetoMaps && s.vetoMaps.length) ? s.vetoMaps.filter(m => !played.includes(m)) : MAPS.filter(m => !played.includes(m));
+    M.nextMap = pick(src.length ? src : MAPS.filter(m => !played.includes(m)));
+  }
   userTeam().roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25));
   if (G.activeTournament) { const t = G.activeTournament.userKDA || (G.activeTournament.userKDA = {});
     M.usP.forEach(x => { const e = t[x.p.id] || (t[x.p.id] = { k: 0, d: 0, maps: 0 }); e.k += x.k; e.d += x.d; e.maps++; });
@@ -2303,8 +2363,10 @@ function endMatch(won) {
 }
 export function startNextMap() {
   const played = M.series.maps.map(m => m.map);
-  const avail = MAPS.filter(m => !played.includes(m));
-  M.map = pick(avail.length ? avail : MAPS);
+  const src = (M.series.vetoMaps && M.series.vetoMaps.length) ? M.series.vetoMaps.filter(m => !played.includes(m)) : MAPS.filter(m => !played.includes(m));
+  let next = M.nextMap;
+  if (!next || played.includes(next)) next = pick(src.length ? src : MAPS.filter(m => !played.includes(m)));
+  M.map = next; M.nextMap = null;
   M.score = { us: 0, them: 0 }; M.round = 0; M.history = []; M.momentum = 0; M.side = Math.random() < .5 ? 'CT' : 'T';
   M.timeoutsLeft = 4; M.pepLeft = 1; M.finished = false; M.paused = false; M.usEco = 800; M.themEco = 800;
   beginMatch();
@@ -2327,7 +2389,7 @@ export function talkToPlayer(pid, dim) {
 }
 /* match live controls */
 export function setMatchSetup(partial) { Object.assign(M, partial); _notify(); }
-export function startMatchMap() { if (M.vetoByIGL) M.map = chooseMapByIGL(); beginMatch(); }
+export function startMatchMap() { if (!M.map) return; beginMatch(); }   // veto define M.map antes de iniciar
 export function leaveMatchSetup() { M = null; _notify(); }
 export function setSpeed(v) { M.speed = v; _notify(); }
 export function togglePause() { M.paused = !M.paused; M.talkOpen = false; if (!M.paused) { M.halfTalk = false; playLoop(); } _notify(); }   // pause tático não abre janela de conversa
@@ -2405,12 +2467,18 @@ export function clubAsking(team, player) {
   if (player.wantsOut) mult *= 0.6;
   return { price: Math.round(player.value * mult / 10000) * 10000, star: false };
 }
-export function submitClubOffer(player, team, fee, buyoutPaid) {
-  const neg = { id: Date.now() + Math.floor(Math.random() * 999), playerId: player.id, playerName: player.n, playerNat: player.nat,
-    fromTeamId: team.id, fromTeamName: team.name, fee, buyoutPaid, stage: 'clubPending',
-    replyDate: G.date.getTime() + 86400000 * rnd(1, 2), terms: null };
-  G.negotiations.push(neg);
-  pushNews('serio', 'Mercado', `Proposta enviada: ${fmtMoney(fee)} por ${player.n} (${team.name}).`,
+export function getNegotiation(id) { return (G.negotiations || []).find(n => n.id == id) || null; }
+export function submitClubOffer(player, team, fee, buyoutPaid, negId: any = null) {
+  let neg = negId != null ? G.negotiations.find(n => n.id == negId) : null;
+  if (neg) { neg.fee = fee; neg.buyoutPaid = buyoutPaid; neg.stage = 'clubPending'; neg.counterFee = undefined;
+    neg.replyDate = G.date.getTime() + 86400000 * rnd(1, 2); }
+  else {
+    neg = { id: Date.now() + Math.floor(Math.random() * 999), playerId: player.id, playerName: player.n, playerNat: player.nat,
+      fromTeamId: team.id, fromTeamName: team.name, fee, buyoutPaid, stage: 'clubPending',
+      replyDate: G.date.getTime() + 86400000 * rnd(1, 2), terms: null };
+    G.negotiations.push(neg);
+  }
+  pushNews('serio', 'Mercado', `${negId != null ? 'Nova proposta' : 'Proposta'} enviada: ${fmtMoney(fee)} por ${player.n} (${team.name}).`,
     `${buyoutPaid ? 'Você acionou a cláusula de rescisão — o clube é obrigado a liberar.' : 'Você ofereceu ' + fmtMoney(fee) + ' ao ' + team.name + '.'} Aguarde 1–2 dias pela resposta. Acompanhe em Mercado › Negociações.`);
   closeModal(); saveLocal(); render();
 }
@@ -2893,36 +2961,96 @@ function normalizeState() {
 export { normalizeState };
 
 /* ---------------- SAVE / LOAD ---------------- */
+/* Persistência: IndexedDB (principal, autosave por ação + autoload no boot).
+   localStorage `csm_saves` vira LEGADO — só é lido uma vez para migrar saves antigos.
+   serialize()/deserialize() são preservados → arquivos .json exportados continuam compatíveis. */
 function serialize() {
   return JSON.stringify(G, function (k, v) { return this[k] instanceof Date ? { __d: this[k].getTime() } : (k === 'nextTournamentDone' && v instanceof Set ? { __set: [...v] } : v); });
 }
 function deserialize(str) {
   return JSON.parse(str, (k, v) => v && v.__d ? new Date(v.__d) : (v && v.__set ? new Set(v.__set) : v));
 }
+
+/* ---- IndexedDB (wrapper mínimo, sem dependência) ---- */
+const IDB_NAME = 'csmanager', IDB_STORE = 'saves';
+let _idbP = null;
+function idbOpen() {
+  if (_idbP) return _idbP;
+  _idbP = new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE, { keyPath: 'slot' }); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    } catch (e) { reject(e); }
+  });
+  return _idbP;
+}
+function idbAll() { return idbOpen().then(db => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, 'readonly'); const r = t.objectStore(IDB_STORE).getAll(); r.onsuccess = () => res(r.result || []); r.onerror = () => rej(r.error); })); }
+function idbPut(entry) { return idbOpen().then(db => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, 'readwrite'); t.objectStore(IDB_STORE).put(entry); t.oncomplete = () => res(); t.onerror = () => rej(t.error); })); }
+function idbDel(slot) { return idbOpen().then(db => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, 'readwrite'); t.objectStore(IDB_STORE).delete(slot); t.oncomplete = () => res(); t.onerror = () => rej(t.error); })); }
+
+/* Cache síncrono em memória (mantém listLocalSaves() síncrono p/ a UI) + fila de escrita com debounce. */
+let _savesCache = [];                  // [slot, {name,date,data,savedAt,schemaVersion}][]
+let _saveTimer = null, _pendingEntry = null;
+function _flushSave() { _saveTimer = null; const e = _pendingEntry; _pendingEntry = null; if (e) idbPut(e).catch(() => {}); }
 function saveLocal() {
   try {
     const slot = G.slotName || 'auto';
-    const all = JSON.parse(localStorage.getItem('csm_saves') || '{}');
-    all[slot] = { name: userTeam().name, date: fmtDate(G.date), data: serialize(), savedAt: Date.now() };
-    localStorage.setItem('csm_saves', JSON.stringify(all));
+    const entry = { slot, name: userTeam().name, date: fmtDate(G.date), data: serialize(), savedAt: Date.now(), schemaVersion: VERSION };
+    _pendingEntry = entry;
+    const meta = { name: entry.name, date: entry.date, data: entry.data, savedAt: entry.savedAt, schemaVersion: entry.schemaVersion };
+    const i = _savesCache.findIndex(x => x[0] === slot);
+    if (i >= 0) _savesCache[i] = [slot, meta]; else _savesCache.push([slot, meta]);
+    if (_saveTimer) clearTimeout(_saveTimer);
+    _saveTimer = setTimeout(_flushSave, 250);
   } catch (e) {}
 }
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && _pendingEntry) _flushSave(); });
+
 export function downloadSave() {
   const blob = new Blob([serialize()], { type: 'application/json' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = `csmanager_${userTeam().name.replace(/\s+/g, '')}_${fmtDate(G.date).replace(/\s+/g, '-')}.json`;
   a.click();
-  toast('Save baixado! Guarde o arquivo .json para dar load depois.');
+  toast('Save baixado! Use o .json para migrar para outro dispositivo.');
+}
+function _hydrateFromString(txt, slotName) {
+  G = deserialize(txt); G.slotName = slotName || 'imported';
+  if (!(G.nextTournamentDone instanceof Set)) G.nextTournamentDone = new Set(G.nextTournamentDone || []);
+  G.world.forEach(t => { t.roster.forEach(p => { if (!p.attrs) p.attrs = deriveAttrs(p); }); });
+  normalizeState();
+  computeChemistry(userTeam()); scheduleNext();
 }
 export function loadFromText(txt, slotName) {
-  try { G = deserialize(txt); G.slotName = slotName || 'imported';
-    if (!(G.nextTournamentDone instanceof Set)) G.nextTournamentDone = new Set(G.nextTournamentDone || []);
-    G.world.forEach(t => { t.roster.forEach(p => { if (!p.attrs) p.attrs = deriveAttrs(p); }); });
-    normalizeState();
-    computeChemistry(userTeam()); scheduleNext(); render(); toast('Save carregado!');
-  } catch (e) { toast('Arquivo de save inválido.'); }
+  try { _hydrateFromString(txt, slotName); saveLocal(); render(); toast('Save carregado!'); }
+  catch (e) { toast('Arquivo de save inválido.'); }
 }
-export function listLocalSaves() { try { return Object.entries(JSON.parse(localStorage.getItem('csm_saves') || '{}')); } catch (e) { return []; } }
+export function listLocalSaves() { return _savesCache.slice().sort((a, b) => (b[1].savedAt || 0) - (a[1].savedAt || 0)); }
+export function deleteSave(slot) { _savesCache = _savesCache.filter(x => x[0] !== slot); idbDel(slot).catch(() => {}); render(); }
+
+/* Migra saves antigos de localStorage p/ IDB (uma vez, se o IDB estiver vazio). */
+async function _migrateLegacy() {
+  try {
+    const raw = localStorage.getItem('csm_saves'); if (!raw) return;
+    const all = JSON.parse(raw || '{}'); const slots = Object.keys(all); if (!slots.length) return;
+    const existing = await idbAll(); if (existing.length) return;
+    for (const slot of slots) { const s = all[slot]; if (s && s.data) await idbPut({ slot, name: s.name, date: s.date, data: s.data, savedAt: s.savedAt || Date.now(), schemaVersion: s.schemaVersion || null }); }
+  } catch (e) {}
+}
+/* Boot: migra legado, hidrata o cache e AUTOCARREGA o save mais recente (estilo Basketball-GM). */
+export async function bootLoad() {
+  let loaded = false;
+  try {
+    await _migrateLegacy();
+    const all = await idbAll();
+    _savesCache = all.map(e => [e.slot, { name: e.name, date: e.date, data: e.data, savedAt: e.savedAt, schemaVersion: e.schemaVersion }]);
+    const list = listLocalSaves();
+    if (list.length) { _hydrateFromString(list[0][1].data, list[0][0]); loaded = true; }
+  } catch (e) {}
+  render();
+  return loaded;
+}
 export function newGameReset() { G = null; M = null; render(); }
 export function advance() { advanceDay(true); }
 /** Persist a direct state mutation and re-render (used by UI controls that set tactics/trainMap). */

@@ -6,16 +6,17 @@ import { Save } from 'lucide-react'
 
 export default function SaveView() {
   const saves = E.listLocalSaves()
+  const activeSlot = E.getState()?.slotName
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return
     const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string, 'imported'); r.readAsText(f)
   }
   return (
     <>
-      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="Baixe um .json para ter vários saves · o jogo também guarda saves rápidos no navegador" />
+      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="O jogo salva sozinho no navegador e reabre no seu último ponto · baixe um .json para migrar de dispositivo" />
 
       <Panel>
-        <Notice>Recomendado: <b>baixe o arquivo .json</b> antes de começar um jogo novo ou trocar de máquina — é o seu backup permanente.</Notice>
+        <Notice>Seu progresso é <b>salvo automaticamente no navegador</b> e restaura ao reabrir a página. Para trocar de máquina ou fazer backup permanente, <b>baixe o .json</b>.</Notice>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button onClick={() => E.downloadSave()}>⬇️ Baixar save (.json)</Button>
           <label className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm font-semibold transition-colors hover:border-primary/60">
@@ -35,9 +36,10 @@ export default function SaveView() {
                 <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-base">💾</div>
                 <div className="min-w-0 flex-1">
                   <b className="text-sm">{s.name}</b>
-                  <div className="text-xs text-muted-foreground">{s.date} · slot "{k}"</div>
+                  <div className="text-xs text-muted-foreground">{s.date}{k === activeSlot ? ' · jogo atual' : ''}</div>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => E.loadFromText(s.data, k)}>Carregar</Button>
+                {k !== activeSlot && <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => { if (confirm(`Excluir o save de ${s.name} (${s.date})? Isto não pode ser desfeito.`)) E.deleteSave(k) }}>Excluir</Button>}
               </div>
             ))}
           </div>

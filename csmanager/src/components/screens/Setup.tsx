@@ -45,6 +45,7 @@ export default function Setup() {
   const [mode, setMode] = useState<'real' | 'scratch' | null>(null)
   const [teamIdx, setTeamIdx] = useState(0)
   const [clubName, setClubName] = useState('')
+  const [coachName, setCoachName] = useState('')
   const [country, setCountry] = useState('br')
   const [diff, setDiff] = useState('normal')
   const [startCash, setStartCash] = useState(3000000)
@@ -55,7 +56,7 @@ export default function Setup() {
     if (!mode) return
     E.setScratchCountry(country)
     if (mode === 'real') E.newGameFromTeam(era, teamIdx, clubName, diff)
-    else { if (!clubName) return; E.newGameFromTeam(era, -1, clubName, diff, startCash) }
+    else { if (!clubName) return; E.newGameFromTeam(era, -1, clubName, diff, startCash, coachName) }
   }
 
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
@@ -106,6 +107,7 @@ export default function Setup() {
         {mode === 'scratch' && (
           <Field label="3 · Sua nova organização">
             <Input placeholder="Nome da organização" value={clubName} onChange={e => setClubName(e.target.value)} />
+            <Input className="mt-2" placeholder="Nome do treinador (opcional)" value={coachName} onChange={e => setCoachName(e.target.value)} />
             <div className="mt-2">
               <label className="mb-1 block text-[11px] uppercase text-muted-foreground">País</label>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">

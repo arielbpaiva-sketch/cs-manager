@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { E } from '@/store'
 import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate, boardConfidence } from '@/engine'
 import { Panel } from '@/components/game/Panel'
@@ -37,10 +38,25 @@ const NEG_TXT: Record<string, string> = {
   playerCountered: 'O jogador pede mais',
 }
 
+/** Lembrete do que VOCÊ propôs (e o que estão pedindo). */
+function negLine(n: any): string {
+  if (n.stage === 'clubCountered') return `Sua oferta ${fmtMoney(n.fee)} · pedem ${fmtMoney(n.counterFee)}`
+  if (n.stage === 'clubAccepted') return `Liberado por ${fmtMoney(n.acceptedFee || n.fee)} — falta o contrato`
+  if (n.stage === 'clubPending') return `Sua oferta: ${fmtMoney(n.fee)}`
+  if (n.terms) {
+    const want = n.stage === 'playerCountered'
+      ? ` · quer ${n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}`
+      : ''
+    return `Sua proposta: ${fmtMoney(n.terms.salary)}/mês · ${n.terms.years}a${want}`
+  }
+  return ''
+}
+
 export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
   const u = E.userTeam()
   const G = E.getState()
   E.recalcRanking()
+  useEffect(() => { E.markNewsSeen() })   // abriu a caixa de entrada → tudo passa a "visto"
   const next = findNextStop()
   const demands = u.roster.filter((p: any) => p.demandPending || p.wantsOut)
   const negs = (G.negotiations || []).filter((n: any) => !['failed', 'done'].includes(n.stage))
@@ -117,10 +133,11 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
               )
             })()}
 
-            {/* Negociações pendentes — levam à ação direto */}
+            {/* Negociações pendentes — ação direto do inbox */}
             {negs.map((n: any) => {
               const cat = CAT.negociacao
               const due = Math.max(0, Math.ceil((n.replyDate - G.date.getTime()) / 86400000))
+              const actionable = n.stage === 'clubAccepted' || n.stage === 'clubCountered' || n.stage === 'playerCountered'
               return (
                 <div key={'neg' + n.id} className="flex gap-3 border-l-[3px] border-l-pur bg-[hsl(var(--pur))]/[0.05] px-4 py-3">
                   <Avatar cat={cat} />
@@ -130,12 +147,22 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
                       <Chip cat={cat} />
                       <span className="ml-auto text-[11px] text-muted-foreground">{n.fromTeamName}</span>
                     </div>
-                    <div className="mt-1 text-[14px] font-bold">{flag(n.playerNat)} {n.playerName}</div>
+                    <button onClick={() => E.openModal({ type: 'player', id: n.playerId, tab: 'geral' })} className="mt-1 block text-[14px] font-bold text-blu hover:underline">{flag(n.playerNat)} {n.playerName}</button>
                     <div className="text-xs text-muted-foreground">{NEG_TXT[n.stage] || n.stage}{(n.stage === 'clubPending' || n.stage === 'playerPending') ? ` · ~${due}d` : ''}</div>
-                    <div className="mt-2 flex gap-2">
-                      {n.stage === 'clubAccepted'
-                        ? <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>
-                        : <Button size="sm" variant="secondary" onClick={() => onNav?.('mercado')}>Abrir negociação <ChevronRight className="ml-1 h-3.5 w-3.5" /></Button>}
+                    <div className="text-[11px] text-muted-foreground">{negLine(n)}</div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {n.stage === 'clubAccepted' && <Button size="sm" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Propor contrato</Button>}
+                      {n.stage === 'clubCountered' && <>
+                        <Button size="sm" onClick={() => E.acceptClubCounter(n.id)}>Aceitar {fmtMoney(n.counterFee)}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => E.openModal({ type: 'clubOffer', playerId: n.playerId, teamId: n.fromTeamId, negId: n.id })}>Renegociar</Button>
+                      </>}
+                      {n.stage === 'playerCountered' && <>
+                        <Button size="sm" onClick={() => E.acceptPlayerCounter(n.id)}>Aceitar {n.counterField === 'prize' ? `${n.counterValue}% premiação` : n.counterField === 'years' ? `${n.counterValue} anos` : `${fmtMoney(n.wantSalary)}/mês`}</Button>
+                        <Button size="sm" variant="secondary" onClick={() => E.openModal({ type: 'contract', playerId: n.playerId, fromTeamId: n.fromTeamId, negId: n.id })}>Renegociar</Button>
+                      </>}
+                      {actionable
+                        ? <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.withdrawNegotiation(n.id)}>Desistir</Button>
+                        : <Button size="sm" variant="secondary" onClick={() => onNav?.('mercado')}>Ver no mercado <ChevronRight className="ml-1 h-3.5 w-3.5" /></Button>}
                     </div>
                   </div>
                 </div>
@@ -178,7 +205,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
                   <Avatar cat={cat} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      {n.detail && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary/70" />}
+                      {!n.seen && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary animate-pulse" />}
                       <Chip cat={cat} />
                       <span className="truncate text-[11px] text-muted-foreground">{n.who}</span>
                       <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{n.date}</span>

@@ -1,4 +1,4 @@
-import { useEffect, Component } from 'react'
+import { useEffect, useState, Component } from 'react'
 import type { ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
 import { useGame, bindToast, E } from '@/store'
@@ -37,8 +37,22 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
   }
 }
 
+function BootSplash() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+      <div className="font-deco text-4xl font-bold tracking-[0.12em]">CS <span className="text-primary">MANAGER</span></div>
+      <div className="h-1 w-40 overflow-hidden rounded-full bg-foreground/10">
+        <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
+      </div>
+      <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">carregando seu save…</p>
+    </div>
+  )
+}
+
 export default function App() {
   useEffect(() => { bindToast((m: string) => { if (m) toast(m) }) }, [])
+  const [booting, setBooting] = useState(true)
+  useEffect(() => { E.bootLoad().finally(() => setBooting(false)) }, [])
   const { G, M } = useGame()
 
   const userName: string | null = G ? (E.userTeam()?.name ?? null) : null
@@ -47,7 +61,8 @@ export default function App() {
   }, [userName])
 
   let screen: React.ReactNode
-  if (!G) screen = <Setup />
+  if (booting) screen = <BootSplash />
+  else if (!G) screen = <Setup />
   else if (M) screen = <MatchScreen />
   else if (G.activeTournament) screen = <TournamentHub />
   else screen = <Management />

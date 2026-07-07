@@ -59,6 +59,17 @@ export default function Management() {
   const next = findNextStop()
   const alerts = u.roster.filter((p: any) => p.demandPending || p.wantsOut).length
     + (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + (E.userNegPending() ? 1 : 0)
+  const unseen = (G.news || []).filter((n: any) => !n.seen).length
+
+  function onAdvance() {
+    if (G.matchToday) { E.enterTournament(); return }
+    if (G.pendingInvite || G.pendingOffer || E.userNegPending()) { setView('inicio'); return }
+    const before = G.news.length
+    E.advance()
+    const g2 = E.getState()
+    // pulou os dias e algo novo apareceu → leva pra caixa de entrada
+    if (g2.news.length !== before || g2.matchToday || g2.pendingInvite || g2.pendingOffer || E.userNegPending()) setView('inicio')
+  }
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -107,7 +118,7 @@ export default function Management() {
             ><HelpCircle className="h-4 w-4" /></button>
             <ThemeToggle />
             <button
-              onClick={() => { if (G.matchToday) E.enterTournament(); else if (G.pendingInvite || G.pendingOffer) setView('inicio'); else if (E.userNegPending()) setView('mercado'); else E.advance() }}
+              onClick={onAdvance}
               className={cn(
                 'cta-grad flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-bold transition sm:px-4',
                 (G.matchToday || G.pendingInvite || G.pendingOffer || E.userNegPending()) && 'animate-pulse',
@@ -132,6 +143,7 @@ export default function Management() {
               )}
             >
               {l}
+              {k === 'inicio' && unseen > 0 && view !== 'inicio' && <span className="absolute right-0.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />}
               {view === k && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
             </button>
           ))}

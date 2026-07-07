@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useGame, E } from '@/store'
-import { fmtMoney, flag, MAPS, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
+import { fmtMoney, flag, teamMapStrength, effectiveOv, scaleColor, perfLabel, scoutData, teamPrimaryHSL } from '@/engine'
 import { Panel, Notice } from '@/components/game/Panel'
 import { PlayerAvatar } from '@/components/game/PlayerAvatar'
 import { TacticalBoard } from '@/components/game/TacticalBoard'
@@ -124,24 +124,56 @@ function Setup() {
         </Panel>
 
         <Panel>
-          <h2 className="mb-3 flex items-center gap-1.5 text-[15px] font-bold"><MapIcon className="h-4 w-4 text-gold" /> Veto de mapas</h2>
-          <div className="mb-2 flex gap-2">
-            <Button size="sm" variant={M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: true, map: null })}>Deixar o IGL decidir</Button>
-            <Button size="sm" variant={!M.vetoByIGL ? 'default' : 'secondary'} onClick={() => E.setMatchSetup({ vetoByIGL: false })}>Eu escolho</Button>
-          </div>
-          {M.vetoByIGL ? (
-            <small className="text-muted-foreground">O IGL escolherá um dos mapas fortes da sua org.</small>
+          <h2 className="mb-1 flex items-center gap-1.5 text-[15px] font-bold"><MapIcon className="h-4 w-4 text-gold" /> Veto de mapas</h2>
+          {!M.veto ? (
+            <>
+              <p className="mb-2.5 text-[13px] text-muted-foreground">Bans alternados até sobrar{M.series.bo > 1 ? `em ${M.series.bo} mapas` : ' 1 mapa'} para a série. O rival vai mirar nos seus mapas fortes — bana os fracos.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => E.startVeto(true)}>Fazer o veto eu mesmo</Button>
+                <Button size="sm" variant="secondary" onClick={() => E.startVeto(false)}>Deixar o IGL vetar</Button>
+              </div>
+            </>
           ) : (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {MAPS.map(mp => { const v = teamMapStrength(u, mp)
-                return (
-                  <button key={mp} onClick={() => E.setMatchSetup({ map: mp })}
-                    className={cn('rounded-lg border px-2 py-2 text-[13px] font-semibold', M.map === mp ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:border-primary/50')}>
-                    {mp} <b style={{ color: v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))' }}>{v >= 0 ? '+' : ''}{v.toFixed(1)}</b>
-                  </button>
-                )
-              })}
-            </div>
+            <>
+              {M.veto.log.length > 0 && (
+                <div className="my-2 flex flex-wrap gap-1.5">
+                  {M.veto.log.map((b: any, i: number) => (
+                    <span key={i} className={cn('rounded px-1.5 py-0.5 text-[11px] font-semibold line-through', b.by === 'us' ? 'bg-primary/10 text-primary' : 'bg-[hsl(var(--red))]/10 text-red2')}>
+                      {b.by === 'us' ? 'você' : opp.name} baniu {b.map}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {!M.veto.done ? (
+                M.veto.order[M.veto.idx] === 'us' ? (
+                  <>
+                    <p className="mb-2 text-[13px]">Sua vez de <b className="text-red2">banir</b> um mapa (clique):</p>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {M.veto.pool.map((mp: string) => { const v = teamMapStrength(u, mp)
+                        return (
+                          <button key={mp} onClick={() => E.userBanMap(mp)}
+                            className="rounded-lg border border-border px-2 py-2 text-[13px] font-semibold transition-colors hover:border-red2/60 hover:bg-[hsl(var(--red))]/5">
+                            {mp} <b style={{ color: v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))' }}>{v >= 0 ? '+' : ''}{v.toFixed(1)}</b>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </>
+                ) : <small className="text-muted-foreground">O IGL está fazendo o veto…</small>
+              ) : (
+                <>
+                  <p className="mb-1.5 mt-2 text-[13px]">Mapa{M.veto.maps.length > 1 ? 's' : ''} da série (o rival escolheu o resto no veto):</p>
+                  <div className="flex flex-wrap gap-2">
+                    {M.veto.maps.map((mp: string, i: number) => (
+                      <span key={mp} className={cn('rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold', i === 0 ? 'border-primary bg-primary/15 text-primary' : 'border-border')}>
+                        {i === 0 ? '▶ ' : ''}{mp}
+                      </span>
+                    ))}
+                  </div>
+                  <Button size="sm" variant="ghost" className="mt-2 text-muted-foreground" onClick={() => E.resetVeto()}>Refazer veto</Button>
+                </>
+              )}
+            </>
           )}
         </Panel>
 
@@ -200,7 +232,7 @@ function Setup() {
           {mapNo === 1 && (
             <Button variant="secondary" onClick={() => E.simulateCurrentMatch()}>Simular resultado</Button>
           )}
-          <Button className="flex-1 font-bold" onClick={() => E.startMatchMap()}>Iniciar mapa {mapNo} ▶</Button>
+          <Button className="flex-1 font-bold" disabled={!M.map} onClick={() => E.startMatchMap()}>{M.map ? `Iniciar mapa ${mapNo} ▶` : 'Faça o veto de mapas ↑'}</Button>
         </div>
       </div>
     </div>
@@ -212,7 +244,6 @@ function Live() {
   const M = E.getMatch()
   const u = E.userTeam()
   const opp = M.opp
-  const momPct = 50 + M.momentum / 2
   const avgT = Math.round(M.usP.reduce((s: number, x: any) => s + x.tech, 0) / M.usP.length)
   const avgM = Math.round(M.usP.reduce((s: number, x: any) => s + x.mental, 0) / M.usP.length)
   const moodLbl = (v: number) => v >= 5 ? ['Acima do esperado', 'hsl(var(--grn))'] : v <= -5 ? ['Abaixo do esperado', 'hsl(var(--red))'] : ['Na média', '#c9d1d9']
@@ -230,10 +261,19 @@ function Live() {
           <div>
             <div className="font-bold">{M.map}</div>
             <small className="text-muted-foreground">{M.t.name} · {M.ctx.stage} · {M.ot ? <b className="text-primary">Prorrogação {M.ot.period} · {M.ot.us}-{M.ot.them}</b> : `Round ${M.round}`}</small>
-            <div className="relative my-1.5 h-3.5 rounded-full" style={{ background: 'linear-gradient(90deg,hsl(var(--red)),#444 50%,hsl(var(--grn)))' }}>
-              <i className="absolute -top-1 h-[22px] w-1.5 -translate-x-1/2 rounded bg-white transition-all" style={{ left: `${momPct}%` }} />
+            <div className="my-1.5">
+              <div className="mb-0.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <span className="max-w-[40%] truncate">{opp.name}</span>
+                <span className="shrink-0 px-1">Momentum</span>
+                <span className="max-w-[40%] truncate text-right">{u.name}</span>
+              </div>
+              <div className="relative h-3 overflow-hidden rounded-full bg-foreground/10">
+                <span className="absolute left-1/2 top-0 z-10 h-full w-px -translate-x-1/2 bg-foreground/30" />
+                {M.momentum >= 0
+                  ? <div className="absolute left-1/2 top-0 h-full rounded-r-full transition-all" style={{ width: `${Math.min(100, M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(u.name)})` }} />
+                  : <div className="absolute right-1/2 top-0 h-full rounded-l-full transition-all" style={{ width: `${Math.min(100, -M.momentum) / 2}%`, background: `hsl(${teamPrimaryHSL(opp.name)})` }} />}
+              </div>
             </div>
-            <small className="text-muted-foreground">Momentum</small>
           </div>
         }
         scoreR={<span className="font-mono-num text-4xl font-extrabold" style={{ color: `hsl(${teamPrimaryHSL(opp.name)})` }}>{M.score.them}</span>}
@@ -289,7 +329,19 @@ function Live() {
                 <>
                   <h2 className="flex items-center justify-center gap-1.5 text-[15px] font-bold">{M.score.us > M.score.them ? <><Check className="h-4 w-4 text-grn" /> Mapa vencido</> : <><X className="h-4 w-4 text-red2" /> Mapa perdido</>} ({M.score.us}-{M.score.them})</h2>
                   <p className="my-1.5 text-xs text-muted-foreground">{M.series.label} · MD{M.series.bo} — série <b>{M.series.usMaps}-{M.series.themMaps}</b></p>
-                  <Button className="w-full" onClick={() => E.startNextMap()}>Próximo mapa ▶</Button>
+                  {M.nextMap && <p className="mb-2 text-[13px]">Próximo mapa: <b className="text-primary">{M.nextMap}</b></p>}
+                  <div className="mb-2 text-left">
+                    <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Ajuste a tática para o próximo mapa</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {TACTICS.map(([k, l, d]) => (
+                        <button key={k} title={d} onClick={() => E.setLiveTactic(k)}
+                          className={cn('rounded-md border px-1.5 py-1.5 text-[12px] font-semibold transition-colors', M.tactic === k ? 'border-primary bg-primary/15 text-primary' : 'border-border hover:border-primary/50')}>{l}</button>
+                      ))}
+                    </div>
+                    <label className="mb-1 mt-2 block text-[10px] uppercase text-muted-foreground">Agressividade <b className="text-primary">{M.aggression}</b></label>
+                    <Slider value={[M.aggression]} min={0} max={100} step={1} onValueChange={v => E.setLiveAgg(v[0])} />
+                  </div>
+                  <Button className="w-full" onClick={() => E.startNextMap()}>Iniciar próximo mapa ▶</Button>
                 </>
               ) : (
                 <>

@@ -570,7 +570,7 @@ function injectDebutEvent(u, startY, day) {
 let G: any = null;
 let M: any = null;
 export const MAPS = ['Mirage', 'Inferno', 'Nuke', 'Ancient', 'Anubis', 'Dust2', 'Train'];
-export const VERSION = '1.8.0';
+export const VERSION = '1.9.0';
 let G_scratchCountry = 'br';
 
 /* ---------- INFRA SEED (do mundo real) ----------

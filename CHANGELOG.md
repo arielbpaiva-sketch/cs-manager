@@ -2,13 +2,24 @@
 
 Mudanças do circuito de eventos, simulação e QA de realismo.
 
+## v2.0 — Feedback do 2º playtest
+- **Bandeiras dos jogadores** voltam a aparecer no Windows (fonte de bandeiras embutida).
+- **Negociação de contrato reformulada**, tudo na própria tela: campos abrem no ideal do jogador, ele avalia o **pacote inteiro** (dá pra pagar menos num campo e compensar em outro) e responde na hora com contraproposta; **empacar ou insistir na pechincha esgota a paciência** dele (pode desistir). Craque de ego alto não abre mão do salário; a **multa** vira indenização (quanto maior, mais seguro ele fica); a **duração** ideal mistura idade × qualidade × potencial (velho tende a preferir contrato longo, craque/jovem prefere curto). O "contentamento" aparece como estimativa, sem número exato.
+- **Cláusula de rescisão paga** = liberação instantânea e já cai na negociação de contrato.
+- **Vantagem de lado (CT/TR)** agora conta no round + **comparativo do adversário** na tela pré-partida.
+- **Overtime** corrigido: fecha em 16 (MR3), não em 15.
+- **Conversa/pep** recarregam a cada parada e a conversa **nem sempre ajuda** (depende do jogador, da relação e do momento).
+- **Onboarding sempre disponível**: um "?" em cada aba e em cada card de Táticas explica o que dá pra fazer ali.
+- Vários ajustes de UX: máscara de milhar nos valores, momentum mais claro (pende pro lado do time com seta), tooltips de "Forma" e dos ícones de conversa.
+
 ## Partida ao vivo
-- **Pep talk**: 1×/mapa, só em timeout ou virada de lado; resultado imprevisível (grande ↑/↓, pequeno ↑/↓ ou nada) enviesado pela receptividade do time (coach + moral + psicólogo).
-- **Conversar com jogador** (técnico/mental): 1×/mapa, só em timeout/virada.
+- **Pep talk**: recarrega a cada parada (timeout / virada de lado); resultado imprevisível (grande ↑/↓, pequeno ↑/↓ ou nada) enviesado pela receptividade do time (coach + moral + psicólogo).
+- **Conversar com jogador** (técnico/mental): recarrega a cada parada; **nem sempre ajuda** — a receptividade depende do jogador (ego/traços), do time, da relação (moral/frustração/vontade de sair), do momento e de aleatoriedade, e uma conversa malsucedida ainda aumenta a frustração dele.
 - **Timeout** atenua levemente o momentum (puxa pra perto de zero, os dois lados).
 - **Desempenho in-game** redesenhado em "crescente": momentum por jogador (−10 a +10 = overall ganho/perdido), puxado pelo próprio desempenho na partida + aleatoriedade; craque sofre menos numa má fase; fatores de fora pesam pouco (ex-time, renovação recente).
 - Momentum **persiste** de mapa→mapa, jogo→jogo e entre torneios (decaindo conforme o intervalo em dias).
-- **Prorrogação (overtime) MR2** ao chegar em 12-12: melhor de 4 (2 CT + 2 TR), vence quem fizer 3; 2-2 joga outra prorrogação.
+- **Vantagem de lado (CT/TR)** afeta o round: cada mapa tem um viés natural e a composição do time puxa para ataque ou defesa; visível como aproveitamento estimado por lado.
+- **Prorrogação (overtime) MR3** ao chegar em 12-12: melhor de 6 (3 CT + 3 TR), vence quem fizer 4 (o mapa fecha em 16); 3-3 joga outra prorrogação.
 - Tabela de **KDA da partida ordenada por abates** (decrescente) naquele mapa.
 
 ## Torneios

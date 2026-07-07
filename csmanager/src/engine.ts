@@ -1257,9 +1257,10 @@ function makeDemand(p) {
 /* ---------------- FINANCE ---------------- */
 /* Patrocínio depende de ATIVIDADE COMPETITIVA: quem não joga eventos vê a receita minguar.
    Ajuste fino aqui — grace = fôlego inicial/pós-evento; fulldecay = quando bate o piso. */
-const SPONSOR_GRACE_DAYS = 45;      // recém-fundado ou recém-ativo: patrocínio cheio
-const SPONSOR_FULLDECAY_DAYS = 150; // parado até aqui → patrocínio no piso
-const SPONSOR_IDLE_FLOOR = 0.10;    // fração mínima do patrocínio com a org parada (mingua, quase zera)
+const SPONSOR_GRACE_DAYS = 30;      // recém-fundado ou recém-ativo: patrocínio cheio
+const SPONSOR_FULLDECAY_DAYS = 90;  // parado até aqui → patrocínio no piso (zera)
+const SPONSOR_IDLE_FLOOR = 0.0;     // parado de vez = patrocínio zerado (org só queima caixa)
+const SPONSOR_IDLE_PENALTY = 60000; // multa mensal MÁX. por org parada (multas de patrocínio/estrutura ociosa); some quando você compete
 function lastActivity(team) {
   let d = team.lastPlayedDate || 0;
   if (team.results && team.results.length) d = Math.max(d, team.results[team.results.length - 1].day);
@@ -1299,10 +1300,11 @@ function monthlyFinance() {
   const staffCost = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
   const sponsor = sponsorIncome(u) + rnd(-6000, 10000);
   const af = activityFactor(u);
-  const net = sponsor - wages - staffCost;
+  const idlePenalty = Math.round((1 - af) * SPONSOR_IDLE_PENALTY);   // só morde org parada; zero quando ativo
+  const net = sponsor - wages - staffCost - idlePenalty;
   u.budget += net;
   pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `Fechamento do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}. Caixa: ${fmtMoney(u.budget)}.`,
-    `Receita de patrocínios: ${fmtMoney(sponsor)}${af < 0.98 ? ` (${Math.round(af * 100)}% — patrocínio reduzido por inatividade)` : ''}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia — e MINGUA se você ficar muito tempo sem disputar eventos. Premiações de campeonato são o maior salto de caixa.`);
+    `Receita de patrocínios: ${fmtMoney(sponsor)}${af < 0.98 ? ` (${Math.round(af * 100)}% — patrocínio reduzido por inatividade)` : ''}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}${idlePenalty > 0 ? `\nMulta por inatividade: -${fmtMoney(idlePenalty)}` : ''}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia — e MINGUA se você ficar muito tempo sem disputar eventos. Premiações de campeonato são o maior salto de caixa.`);
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
 }
 

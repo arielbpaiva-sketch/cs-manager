@@ -1,5 +1,5 @@
 import { E } from '@/store'
-import { flag, teamMapPool, startingFive, styleFamiliarity, scaleColor } from '@/engine'
+import { flag, teamMapPool, startingFive, styleFamiliarity, scaleColor, mapSideOutlook } from '@/engine'
 import { Panel } from '@/components/game/Panel'
 import { PageHeader, SectionTitle } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
@@ -67,14 +67,22 @@ export default function Tatica() {
 
       <Panel>
         <SectionTitle icon={<Map className="h-[18px] w-[18px]" />}>Pool de mapas da org</SectionTitle>
-        <p className="mb-2 text-xs text-muted-foreground">Soma das preferências dos seus 5 titulares. Mapas fortes valem pontos no veto; treine os fracos (evolução gradual e incerta).</p>
+        <p className="mb-2 text-xs text-muted-foreground">Soma das preferências dos seus 5 titulares + aproveitamento estimado por lado (composição + o mapa). Mapas fortes valem pontos no veto; treine os fracos.</p>
         <div className="space-y-1.5">
           {teamMapPool(u).map((x: any) => {
             const c = x.v >= 3 ? 'text-grn' : x.v <= -3 ? 'text-red2' : 'text-muted-foreground'
             const trained = u.trainMap === x.m
+            const so = mapSideOutlook(u, x.m)
             return (
               <div key={x.m} className="flex items-center justify-between border-b border-border py-1.5 text-[13px]">
-                <span className="flex items-center gap-1.5 font-semibold">{trained && <Target className="h-3.5 w-3.5 text-gold" />}{x.m}</span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 font-semibold">{trained && <Target className="h-3.5 w-3.5 text-gold" />}{x.m}</span>
+                  <span className="mt-0.5 block font-mono-num text-[11px] text-muted-foreground">
+                    <b style={{ color: so.strong === 'T' ? 'hsl(var(--grn))' : undefined }}>TR {so.t}%</b>
+                    {' · '}
+                    <b style={{ color: so.strong === 'CT' ? 'hsl(var(--grn))' : undefined }}>CT {so.ct}%</b>
+                  </span>
+                </span>
                 <span className="flex items-center gap-3">
                   <b className={cn('font-mono-num', c)}>{x.v >= 0 ? '+' : ''}{x.v.toFixed(1)}</b>
                   <Button size="sm" variant={trained ? 'default' : 'secondary'} onClick={() => { u.trainMap = trained ? null : x.m; commit() }}>{trained ? 'Treinando' : 'Treinar'}</Button>
@@ -83,9 +91,25 @@ export default function Tatica() {
             )
           })}
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {u.trainMap ? <>Foco atual: <b>{u.trainMap}</b>. Ganhos chegam aos poucos e nem todo jogador responde igual.</> : 'Selecione um mapa para focar o treino da org.'}
-        </p>
+        {u.trainMap ? (() => {
+          const five = startingFive(u)
+          const affs = five.map((p: any) => (p.mapAff && p.mapAff[u.trainMap]) || 0)
+          const avg = affs.length ? affs.reduce((a: number, b: number) => a + b, 0) / affs.length : 0
+          const maxed = affs.filter((a: number) => a >= 14).length
+          const pct = Math.max(0, Math.min(100, (avg / 14) * 100))
+          return (
+            <div className="mt-2 space-y-1">
+              <div className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 text-muted-foreground"><Target className="h-3.5 w-3.5 text-gold" /> Treinando <b className="text-foreground">{u.trainMap}</b></span>
+                <span className="font-mono-num text-muted-foreground">afinidade média {avg.toFixed(1)} / 14{maxed > 0 ? ` · ${maxed}/5 no teto` : ''}</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'hsl(var(--border))' }}>
+                <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: 'hsl(var(--gold))' }} />
+              </div>
+              <p className="text-[11px] text-muted-foreground">Evolução gradual e incerta: a cada dia alguns titulares sobem um pouco (nem todos respondem igual). Sem prazo fixo — acompanhe pela média subir.</p>
+            </div>
+          )
+        })() : <p className="mt-2 text-xs text-muted-foreground">Selecione um mapa para focar o treino da org.</p>}
       </Panel>
 
       <Panel>

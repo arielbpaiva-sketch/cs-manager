@@ -107,6 +107,7 @@ export default function Elenco() {
                   <th
                     key={i}
                     onClick={() => key && toggle(key)}
+                    title={key === 'form' ? 'Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo.' : undefined}
                     className={cn('px-2 py-2 text-left', cls, key && 'cursor-pointer select-none hover:text-foreground')}
                   >
                     {label}{key && arrow(key)}

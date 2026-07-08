@@ -1100,16 +1100,25 @@ function atStop() {
 }
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-function stepOneDay() {
-  G.date = new Date(G.date.getTime() + 86400000);
-  if (G.date.getMonth() === 0 && G.date.getDate() === 1) {
-    G.year = G.date.getFullYear();
+/* Rollover de ano ROBUSTO a saltos de data: um torneio pode empurrar G.date por cima do 1º/jan
+   (finishTournament salta p/ o fim do evento), o que antes pulava a virada e o calendário do ano seguinte
+   NUNCA era gerado (efeito: temporadas alternadas ficavam sem eventos). Aqui recuperamos cada ano perdido. */
+function rolloverYears() {
+  let rolled = false;
+  while (G.date.getFullYear() > G.year) {
+    G.year++;
     G.calendar = G.calendar.concat(buildCalendar(G.year, G.era));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
     ageAndDevelop();
+    rolled = true;
   }
+  return rolled;
+}
+function stepOneDay() {
+  G.date = new Date(G.date.getTime() + 86400000);
+  rolloverYears();
   if (G.date.getDate() === 1) { monthlyFinance(); developPlayers(); aiMarketTick(); aiBidForUserPlayers(); }
   resolveNegotiations();
   replenishAITeams();
@@ -1917,6 +1926,7 @@ function finishTournament(placement, label) {
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
   u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
   G.date = new Date(Math.max(G.date.getTime(), t.end.getTime()));
+  rolloverYears();   // o salto p/ o fim do evento pode cruzar o 1º/jan — garante o calendário do novo ano
   scheduleNext();
 }
 function stageLabelT(at) {

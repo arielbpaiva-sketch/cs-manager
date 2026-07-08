@@ -1139,7 +1139,9 @@ function stepOneDay() {
     } else {
       const champ = simulateFullTournament(t);
       G.nextTournamentDone.add(eventKey(t));
-      pushNews('serio', 'Imprensa', `${t.name} ocorreu sem ${userTeam().name}.${champ ? ` Campeão: ${champ.name}.` : ''} Acompanhe o ranking.`);
+      const u2 = userTeam();
+      pushNews('serio', 'Imprensa', champ ? `🏆 ${champ.name} conquista o ${t.name}` : `${t.name} chega ao fim`,
+        `${champ ? `A ${champ.name} levantou o troféu do ${t.name}, em ${t.city}, num campeonato que a ${u2.name} ficou de fora.` : `O ${t.name} (${t.city}) foi concluído sem a presença da ${u2.name}.`}\n\nO circuito não para: cada evento redistribui os pontos do ranking mundial. A ${u2.name} aparece agora em #${u2.rank} — ficar de fora dos grandes torneios custa posições e esfria o apelo comercial. De olho no calendário para garantir as próximas vagas.\n\nCampeão: ${champ ? champ.name : '—'}\nSede: ${t.city}\nSeu ranking: #${u2.rank}`);
     }
   }
   scheduleNext();
@@ -2475,8 +2477,23 @@ function finishTournament(placement, label) {
   updateRanksWithDelta();
   G.nextTournamentDone.add(at.tId);
   const champ = findTeamById(finalOrder[0].id);
-  pushNews(placement <= 2 ? 'bom' : placement <= 4 ? 'serio' : 'ruim', 'Resultado', `${at.tName}: ${label}! +${pts} pts · prêmio ${fmtMoney(net)}.`,
-    `Campanha em ${at.city}:\n${at.log.join('\n')}\n\nColocação: ${label}\nRanking: +${pts} pts\nPrêmio líquido: ${fmtMoney(net)}\nCampeão: ${champ ? champ.name : '—'}`);
+  {
+    const isChamp = placement === 1, isVice = placement === 2;
+    const head = isChamp ? `🏆 ${u.name} é CAMPEÃO do ${at.tName}!`
+      : isVice ? `🥈 ${u.name} para na grande final do ${at.tName}`
+      : placement <= 4 ? `${u.name} chega ao Top 4 do ${at.tName}`
+      : placement <= 8 ? `${u.name} é eliminado nos playoffs do ${at.tName}`
+      : `${u.name} cai na fase suíça do ${at.tName}`;
+    const lead = isChamp ? `É TÍTULO! Diante da torcida em ${at.city}, a ${u.name} levantou o troféu do ${at.tName} após uma campanha impecável, embolsando ${fmtMoney(net)} em premiação líquida e ${pts} pontos no ranking mundial.`
+      : isVice ? `Tão perto. A ${u.name} fez uma campanha de gala no ${at.tName}, em ${at.city}, mas esbarrou na grande final e ficou com o vice-campeonato — mesmo assim, leva ${fmtMoney(net)} e ${pts} pts para casa.`
+      : placement <= 4 ? `A ${u.name} brigou entre os melhores do ${at.tName} (${at.city}) e só parou na semifinal, garantindo ${pts} pts de ranking e ${fmtMoney(net)} em premiação.`
+      : placement <= 8 ? `Fim de linha no mata-mata. A ${u.name} chegou aos playoffs do ${at.tName}, em ${at.city}, mas não passou das rodadas decisivas.`
+      : `Decepção em ${at.city}: a ${u.name} não superou a fase suíça do ${at.tName} e deu adeus cedo ao campeonato.`;
+    const campaign = `Como foi a caminhada — ${at.log.join(' · ')}.`;
+    const closing = `${champ && !isChamp ? `O título ficou com a ${champ.name}. ` : ''}Com o resultado, a ${u.name} figura agora em #${u.rank} no ranking mundial. ${isChamp || placement <= 4 ? 'É hora de capitalizar: campanhas de alto nível valorizam as cotas de patrocínio e atraem melhores contratos.' : 'A comissão técnica já vira a chave para o próximo compromisso do calendário.'}`;
+    pushNews(placement <= 2 ? 'bom' : placement <= 4 ? 'serio' : 'ruim', 'Resultado', head,
+      `${lead}\n\n${campaign}\n\n${closing}\n\nColocação final: ${label}\nRanking: +${pts} pts\nPremiação líquida: ${fmtMoney(net)}\nCampeão: ${champ ? champ.name : '—'}\nSede: ${at.city}`);
+  }
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
   u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
@@ -3369,8 +3386,8 @@ function completeTransfer(neg) {
   computeChemistry(u);
   G.transferLog.unshift({ in: player.n, from: src ? src.name : 'Agente livre', price: fee, date: fmtDate(G.date) });
   neg.stage = 'done';
-  pushNews('bom', 'Mercado', `✍️ ${u.name} contratou ${player.n}${src ? ' do ' + src.name : ' (agente livre)'} por ${fmtMoney(fee)}!`,
-    `Salário ${fmtMoney(player.salary)}/mês · ${player.contract} anos · OV ${player.ov} (potencial ${potentialLabel(player)}).${src ? ' ' + src.name + ' agora precisa repor o elenco antes do próximo evento.' : ''}`);
+  pushNews('bom', 'Mercado', `✍️ Oficial: ${player.n} é o novo reforço da ${u.name}`,
+    `Está fechado. A ${u.name} anunciou a contratação de ${player.n} (${player.age} anos, ${player.nat ? flag(player.nat) + ' ' : ''}OV ${player.ov})${src ? `, que estava no ${src.name}` : ', que estava livre no mercado'}, num acordo que movimenta ${fmtMoney(fee)}.\n\n${player.ov >= 82 ? `Trata-se de uma contratação de peso: um ${(player.roles && player.roles[0]) || 'jogador'} de nível internacional que chega para elevar imediatamente o teto da equipe.` : `Aposta com espaço para crescer — potencial ${potentialLabel(player)} — que a comissão vê como peça de rotação e projeto de médio prazo.`} ${src ? `Do outro lado, o ${src.name} perde uma peça e já corre atrás de reposição antes do próximo evento.` : ''}\n\nJogador: ${player.n} (OV ${player.ov})\nFunção: ${(player.roles && player.roles[0]) || '—'}\nOrigem: ${src ? src.name : 'Agente livre'}\nValor da transferência: ${fmtMoney(fee)}\nSalário: ${fmtMoney(player.salary)}/mês\nContrato: ${player.contract} ano(s)\nPotencial: ${potentialLabel(player)}`);
   if (src) replenishTeam(src);
 }
 export function withdrawNegotiation(negId) {

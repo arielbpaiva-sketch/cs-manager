@@ -52,6 +52,17 @@ const ACCENT: Record<string, { text: string; bg: string; border: string; soft: s
 }
 export function newsAccent(kind: NewsKind) { return ACCENT[NEWS_KIND[kind].accent] || ACCENT.blu }
 
+/* ===== Assinatura editorial (repórter + veículo), estável por id da notícia ===== */
+const REPORTERS = ['Lucas Aoki', 'Marina Prado', 'Rafael Bini', 'Camila Reis', 'Thiago Nunes', 'Bruno Sato', 'Letícia Rocha', 'Diego Farias', 'André Kist', 'Paula Menezes']
+const OUTLET: Partial<Record<NewsKind, string>> = {
+  jornal: 'Redação · CS Daily', oficial: 'Assessoria · Circuito Global', relatorio: 'Departamento de Análise',
+  financeiro: 'Financeiro · CS Daily', mercado: 'Mesa de Transferências', medico: 'Depto. Médico',
+  patrocinio: 'Comercial', memo: 'Diretoria', torcida: 'Arquibancada', vestiario: 'Bastidores', evento: 'Bastidores',
+}
+export function newsByline(id: number, kind: NewsKind) {
+  return { reporter: REPORTERS[Math.abs(id) % REPORTERS.length], outlet: OUTLET[kind] || 'Redação · CS Daily' }
+}
+
 /* ===== Parser do corpo: separa "Label: valor" (linhas de dados) de parágrafos ===== */
 export type NewsBlock = { kind: 'kv'; rows: [string, string][] } | { kind: 'p'; text: string }
 export function parseDetail(detail: string): NewsBlock[] {

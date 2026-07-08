@@ -714,6 +714,8 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   G.freeAgents = makeFreeAgents(eraKey, teamIdx < 0 ? 26 : 16);  // scratch tem mercado mais rico p/ montar o time do zero
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   normalizeState();
+  // normalizeState() acima já semeou a carteira de patrocínios (seedSponsors) para o time novo
+  G.nextEventDay = G.date.getTime() + rnd(90, 200) * DAY_MS;             // primeiro evento aleatório em ~3–7 meses
   if (teamIdx < 0) injectDebutEvent(userTeamObj, startY, 45);            // scratch: ~1,5 mês p/ montar o elenco antes de estrear
   else if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY, 14); // base com elenco: estreia rápida
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
@@ -1291,7 +1293,6 @@ function makeDemand(p) {
 const SPONSOR_GRACE_DAYS = 30;      // recém-fundado ou recém-ativo: patrocínio cheio
 const SPONSOR_FULLDECAY_DAYS = 90;  // parado até aqui → patrocínio no piso (zera)
 const SPONSOR_IDLE_FLOOR = 0.0;     // parado de vez = patrocínio zerado (org só queima caixa)
-const SPONSOR_IDLE_PENALTY = 60000; // multa mensal MÁX. por org parada (multas de patrocínio/estrutura ociosa); some quando você compete
 function lastActivity(team) {
   let d = team.lastPlayedDate || 0;
   if (team.results && team.results.length) d = Math.max(d, team.results[team.results.length - 1].day);
@@ -1315,6 +1316,53 @@ function decayInactive() {
   if (idle > 120 && idle < 160) pushNews('ruim', 'Ranking', `⏳ ${u.name} está há ${Math.round(idle)} dias sem competir — seus pontos antigos estão desbotando e expiram após 1 ano. Jogue torneios para não despencar no ranking.`);
   recalcRanking();
 }
+/* Ledger de caixa do usuário: cada movimentação de dinheiro vira uma linha, consultável na aba Financeiro.
+   Categorias: patrocinio, premiacao, folha, staff, multa, transferencia, rescisao, infra, diretoria. */
+function recordFinance(dir, cat, amount, note) {
+  if (!G) return;
+  const amt = Math.round(Math.abs(amount || 0));
+  if (!amt) return;
+  (G.finance = G.finance || []).push({
+    day: G.date.getTime(), date: fmtDate(G.date),
+    ym: G.date.getFullYear() * 12 + G.date.getMonth(),
+    dir, cat, amount: amt, note: note || '',
+  });
+  if (G.finance.length > 600) G.finance = G.finance.slice(-600);   // ~ vários anos de histórico; save enxuto
+}
+/* divide a premiação de um evento: jogadores levam sua % de PREMIAÇÃO (teto coletivo 60%); do que sobra p/ a org,
+   jogadores com % de LUCRO levam sua fatia (teto 40%). Rastreia ganhos por jogador e acumula totais. Retorna o líquido da org. */
+function distributePrize(u, prize, tName, label) {
+  const rawPrizePct = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
+  const prizePct = Math.min(rawPrizePct, 60);
+  const prizeScale = rawPrizePct > 0 ? prizePct / rawPrizePct : 0;          // proporcional se estourar o teto
+  const playersPrize = Math.round(prize * prizePct / 100);
+  const orgGross = prize - playersPrize;
+  const rawProfitPct = u.roster.reduce((a, p) => a + (p.profitShare || 0), 0);
+  const profitPct = Math.min(rawProfitPct, 40);
+  const profitScale = rawProfitPct > 0 ? profitPct / rawProfitPct : 0;
+  const playersProfit = Math.round(orgGross * profitPct / 100);
+  const net = orgGross - playersProfit;
+  u.budget += net;
+  recordFinance('in', 'premiacao', net, `Premiação · ${tName} (${label})`);
+  u.prizeGross = (u.prizeGross || 0) + prize;
+  u.prizePlayersPaid = (u.prizePlayersPaid || 0) + playersPrize;
+  u.prizeProfitPaid = (u.prizeProfitPaid || 0) + playersProfit;
+  u.prizeOrgNet = (u.prizeOrgNet || 0) + net;
+  u.roster.forEach(p => {
+    const pr = Math.round(prize * (p.prizeShare || 0) / 100 * prizeScale);
+    const pf = Math.round(orgGross * (p.profitShare || 0) / 100 * profitScale);
+    if (pr) p.earnPrize = (p.earnPrize || 0) + pr;
+    if (pf) p.earnProfit = (p.earnProfit || 0) + pf;
+  });
+  return net;
+}
+/* divisão de premiação acumulada, para a aba Financeiro. */
+export function prizeSplit() {
+  const u = userTeam(); if (!u) return null;
+  const players = (u.roster || []).map(p => ({ n: p.n, nat: p.nat, prizeShare: p.prizeShare || 0, profitShare: p.profitShare || 0, earnPrize: p.earnPrize || 0, earnProfit: p.earnProfit || 0 }))
+    .sort((a, b) => (b.earnPrize + b.earnProfit) - (a.earnPrize + a.earnProfit));
+  return { gross: u.prizeGross || 0, orgNet: u.prizeOrgNet || 0, playersPrize: u.prizePlayersPaid || 0, playersProfit: u.prizeProfitPaid || 0, players, hasProfit: players.some(p => p.profitShare > 0) };
+}
 function monthlyFinance() {
   recalcRanking();
   decayInactive();
@@ -1327,16 +1375,267 @@ function monthlyFinance() {
     t.budget = Math.max(-3000000, t.budget + income - Math.round(wages * 1.4) - Math.round(income * 0.5) - 15000);
   } });
   const u = userTeam();
-  const wages = u.roster.reduce((a, p) => a + p.salary, 0) + 10000 * (1 + u.infra.midia);
-  const staffCost = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
-  const sponsor = sponsorIncome(u) + rnd(-6000, 10000);
-  const af = activityFactor(u);
-  const idlePenalty = Math.round((1 - af) * SPONSOR_IDLE_PENALTY);   // só morde org parada; zero quando ativo
-  const net = sponsor - wages - staffCost - idlePenalty;
-  u.budget += net;
+  const { payroll: wages, staff: staffCost } = fixedCosts(u);
+  u.budget -= (wages + staffCost);
+  recordFinance('out', 'folha', wages, 'Folha salarial do elenco');
+  recordFinance('out', 'staff', staffCost, 'Staff & operação');
+  const paid = tickSponsors(u);          // paga as cotas anuais vencidas e renova/repõe contratos
+  fillSponsorGaps(u);                    // a diretoria busca reposição para vagas de patrocínio
+  const net = paid - wages - staffCost;
   pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `Fechamento do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}. Caixa: ${fmtMoney(u.budget)}.`,
-    `Receita de patrocínios: ${fmtMoney(sponsor)}${af < 0.98 ? ` (${Math.round(af * 100)}% — patrocínio reduzido por inatividade)` : ''}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}${idlePenalty > 0 ? `\nMulta por inatividade: -${fmtMoney(idlePenalty)}` : ''}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia — e MINGUA se você ficar muito tempo sem disputar eventos. Premiações de campeonato são o maior salto de caixa.`);
+    `Custos fixos do mês:\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}${paid > 0 ? `\nCotas de patrocínio recebidas: ${fmtMoney(paid)}` : ''}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nPatrocínios são pagos em cotas ANUAIS — acompanhe os contratos na aba Financeiro. Bons resultados valorizam as renovações; sequências ruins podem levar um patrocinador a rescindir.`);
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
+}
+
+/* ---- Aba Financeiro: resumo do passado + projeção do futuro (não muta estado) ---- */
+function financeMonthLabel(ym) { const y = Math.floor(ym / 12), m = ((ym % 12) + 12) % 12; return `${MONTHS[m]}/${String(y).slice(2)}`; }
+/* Custos fixos mensais do usuário (folha + staff) — fonte única usada pelo fechamento e pela projeção. */
+function fixedCosts(u) {
+  const payroll = u.roster.reduce((a, p) => a + (p.salary || 0), 0) + 10000 * (1 + u.infra.midia);
+  const staff = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
+  return { payroll: Math.round(payroll), staff: Math.round(staff) };
+}
+/* Custos recorrentes + média mensal de patrocínio (cotas anuais / 12), para os cartões da aba Financeiro. */
+function recurringFinance(u) {
+  const { payroll, staff } = fixedCosts(u);
+  const sponsorAnnual = sponsorList(u).reduce((a, s) => a + s.annual, 0);
+  return { payroll, staff, sponsorAnnual, sponsor: Math.round(sponsorAnnual / 12) };
+}
+/* Resumo dos últimos `back` meses (inclui o mês corrente), agregado por categoria. */
+export function financePast(back = 6) {
+  const u = userTeam(); if (!u) return [];
+  const cur = G.date.getFullYear() * 12 + G.date.getMonth();
+  const out = [];
+  for (let i = back - 1; i >= 0; i--) {
+    const ym = cur - i;
+    const rows = (G.finance || []).filter(f => f.ym === ym);
+    const cats = {}; let inflow = 0, outflow = 0;
+    rows.forEach(f => {
+      const signed = f.dir === 'in' ? f.amount : -f.amount;
+      cats[f.cat] = (cats[f.cat] || 0) + signed;
+      if (f.dir === 'in') inflow += f.amount; else outflow += f.amount;
+    });
+    out.push({ ym, label: financeMonthLabel(ym), current: ym === cur, inflow, outflow, net: inflow - outflow, cats, count: rows.length });
+  }
+  return out;
+}
+/* Colocação esperada num evento a partir do rank atual — heurística honesta p/ estimar premiação futura. */
+function expectedPlacement(rank) { return rank <= 2 ? 2 : rank <= 6 ? 4 : rank <= 12 ? 8 : 16; }
+/* Projeção de fluxo de caixa dos próximos `months` meses. Recorrentes assumem atividade competitiva
+   contínua; premiação é ESTIMATIVA baseada no rank atual vs. o field provável de cada evento. */
+export function financeForecast(months = 6) {
+  const u = userTeam();
+  const rec = u ? recurringFinance(u) : { payroll: 0, staff: 0, sponsor: 0, sponsorAnnual: 0 };
+  if (!u) return { months: [], startCash: 0, ...rec };
+  const cur = G.date.getFullYear() * 12 + G.date.getMonth();
+  const today = stripTime(G.date);
+  // torneios futuros para os quais a org é elegível (por rank) ou já convidada/no field
+  const upcoming = (G.calendar || []).filter(t =>
+    t.date >= today && !G.nextTournamentDone.has(eventKey(t)) &&
+    (u.rank <= (t.minRank || 99) || userParticipates(t)));
+  const out = []; let cash = u.budget;
+  for (let i = 0; i < months; i++) {
+    const ym = cur + i, y = Math.floor(ym / 12), m = ((ym % 12) + 12) % 12;
+    const evs = upcoming.filter(t => t.date.getFullYear() === y && t.date.getMonth() === m);
+    let prizeEst = 0; const prizeEvents = [];
+    evs.forEach(t => { const est = placementPrize(t, expectedPlacement(u.rank));
+      prizeEst += est; prizeEvents.push({ name: t.name, tier: t.tier, prize: t.prize, est }); });
+    // cotas de patrocínio caem em meses específicos (aniversário do contrato); projeta assumindo renovação
+    let sponsor = 0; const sponsorEvents = [];
+    sponsorList(u).forEach(s => { const due = Math.max(s.nextPayYM, cur); if (ym >= due && (ym - due) % 12 === 0) { sponsor += s.annual; sponsorEvents.push({ name: s.name, tier: s.tier, annual: s.annual }); } });   // cota vencida (nextPayYM<cur) cai no mês corrente
+    // o mês corrente já fechou (folha/staff já refletidos no caixa); cotas vencidas já pagas → nextPayYM > cur
+    const closes = i > 0;
+    const payroll = closes ? rec.payroll : 0;
+    const staff = closes ? rec.staff : 0;
+    const net = sponsor + prizeEst - payroll - staff;
+    cash += net;
+    out.push({ ym, label: financeMonthLabel(ym), current: i === 0, sponsor, sponsorEvents, payroll, staff, prizeEst, prizeEvents, net, endCash: cash });
+  }
+  return { months: out, startCash: u.budget, ...rec };
+}
+
+/* ================= PATROCÍNIOS (contratos anuais, gestão da diretoria) ================= */
+/* Marcas reais do cenário de CS. `pull` = porte da marca (multiplica o valor da cota). */
+const MASTER_SPONSORS = [
+  { n: 'Betway', cat: 'aposta', pull: 1.12 }, { n: 'GG.BET', cat: 'aposta', pull: 1.02 }, { n: '1xBet', cat: 'aposta', pull: 1.05 },
+  { n: 'Stake', cat: 'aposta', pull: 1.15 }, { n: 'Betano', cat: 'aposta', pull: 1.08 }, { n: 'Rivalry', cat: 'aposta', pull: 0.96 },
+  { n: 'Pinnacle', cat: 'aposta', pull: 0.98 }, { n: 'Red Bull', cat: 'energia', pull: 1.18 }, { n: 'Monster Energy', cat: 'energia', pull: 1.1 },
+  { n: 'Intel', cat: 'tech', pull: 1.2 }, { n: 'HyperX', cat: 'periférico', pull: 1.0 }, { n: 'Logitech G', cat: 'periférico', pull: 1.06 },
+  { n: 'ASUS ROG', cat: 'tech', pull: 1.08 }, { n: 'BMW', cat: 'automotivo', pull: 1.16 }, { n: 'Mercedes-AMG', cat: 'automotivo', pull: 1.14 },
+  { n: 'Vodafone', cat: 'telecom', pull: 1.04 }, { n: 'Mastercard', cat: 'financeiro', pull: 1.12 }, { n: 'Puma', cat: 'vestuário', pull: 1.0 },
+];
+const MINOR_SPONSORS = [
+  { n: 'SteelSeries', cat: 'periférico', pull: 0.9 }, { n: 'Corsair', cat: 'periférico', pull: 0.9 }, { n: 'Razer', cat: 'periférico', pull: 0.95 },
+  { n: 'Secretlab', cat: 'cadeira', pull: 0.85 }, { n: 'Noblechairs', cat: 'cadeira', pull: 0.78 }, { n: 'Turtle Beach', cat: 'periférico', pull: 0.7 },
+  { n: 'Zowie by BenQ', cat: 'periférico', pull: 0.82 }, { n: 'MSI', cat: 'tech', pull: 0.88 }, { n: 'Gigabyte', cat: 'tech', pull: 0.84 },
+  { n: 'G FUEL', cat: 'energia', pull: 0.72 }, { n: 'Grubhub', cat: 'alimentação', pull: 0.75 }, { n: 'Aim Lab', cat: 'software', pull: 0.68 },
+  { n: 'DXRacer', cat: 'cadeira', pull: 0.7 }, { n: 'Alienware', cat: 'tech', pull: 0.92 }, { n: 'Lenovo Legion', cat: 'tech', pull: 0.86 },
+  { n: 'Predator', cat: 'tech', pull: 0.8 }, { n: 'JBL', cat: 'áudio', pull: 0.76 }, { n: 'Philips', cat: 'monitor', pull: 0.74 },
+  { n: 'Bitskins', cat: 'cripto', pull: 0.72 }, { n: 'DMarket', cat: 'cripto', pull: 0.7 }, { n: 'Sportsbet.io', cat: 'aposta', pull: 0.82 },
+  { n: 'Parimatch', cat: 'aposta', pull: 0.84 }, { n: 'Melbet', cat: 'aposta', pull: 0.76 }, { n: 'Betcity', cat: 'aposta', pull: 0.72 },
+];
+function sponsorList(u) { const s = u.sponsors; return s ? [s.master, ...(s.minors || [])].filter(Boolean) : []; }
+function starCount(u) { return (u.roster || []).filter(p => p.ov >= 78).length; }
+function topOv(u) { return (u.roster || []).length ? Math.max(...u.roster.map(p => p.ov)) : 50; }
+/* momento da equipe: moral + colocações recentes (bom desempenho valoriza as cotas). */
+function teamMomentum(u) {
+  let form = 0; (u.history || []).slice(-4).forEach(h => { const pos = h.finalPos || (h.dnp ? 20 : 16); form += pos <= 1 ? 3 : pos <= 2 ? 2 : pos <= 4 ? 1 : pos <= 8 ? 0 : -1.5; });
+  return clamp(0.85 + ((u.morale || 60) - 60) / 120 + form * 0.05, 0.55, 1.45);
+}
+/* valor anual base do patrocínio master, a partir de reputação, ranking, estrelas e momento. */
+function sponsorMasterBase(u) {
+  const rankF = clamp((31 - (u.rank || 30)) / 30, 0.03, 1);
+  const v = 150000 + (u.rep || 40) * 5000 + rankF * 550000 + starCount(u) * 90000 + Math.max(0, topOv(u) - 78) * 15000;
+  return Math.max(120000, Math.round(v * teamMomentum(u) / 10000) * 10000);
+}
+const MINOR_SLOT_FACTOR = [0.32, 0.24, 0.18, 0.13];   // cotas menores decrescentes por slot (até 4 menores)
+/* apelo comercial da org: quantos patrocinadores MENORES ela sustenta (0–4, além do master obrigatório).
+   Depende de ranking, reputação, estrelas do elenco, momento da equipe e participação em eventos. */
+function sponsorAppeal(u) {
+  const rankF = clamp((31 - (u.rank || 30)) / 30, 0, 1);
+  const repF = clamp(((u.rep || 40) - 40) / 50, 0, 1);
+  const activity = activityFactor(u);                     // quem não compete perde apelo comercial
+  return (rankF * 2.2 + repF * 1.4 + starCount(u) * 0.5 + (teamMomentum(u) - 1) * 1.5) * (0.6 + 0.4 * activity);
+}
+function sponsorTargetMinors(u) { return clamp(Math.round(sponsorAppeal(u)), 0, 4); }   // total = 1 master + 0–4 = 1–5
+const SPONSOR_STREAK_LIMIT = 6;   // resultados ruins acumulados (nível do time) que disparam a rescisão de UM patrocinador
+/* cota anual de um contrato, a partir do momento atual da org — fonte única p/ assinatura e renovação. */
+function sponsorAnnual(u, tier, brand, slotIdx) {
+  const base = sponsorMasterBase(u);
+  const f = MINOR_SLOT_FACTOR[clamp(slotIdx, 0, MINOR_SLOT_FACTOR.length - 1)];
+  const raw = tier === 'master' ? base * brand.pull : base * f * brand.pull;
+  return Math.max(30000, Math.round(raw / 10000) * 10000);
+}
+function makeSponsorContract(u, tier, brand, slotIdx, ym, offset, years) {
+  return {
+    id: hash(brand.n + tier + ym + slotIdx), name: brand.n, cat: brand.cat, tier,
+    annual: sponsorAnnual(u, tier, brand, slotIdx),
+    years, yearsLeft: years, signedYM: ym, nextPayYM: ym + offset,
+    strikes: 0, tolerance: SPONSOR_STREAK_LIMIT,   // espelham a pressão do time (u.sponsorStreak) para a UI de satisfação
+    buyoutPct: Math.round((0.3 + Math.random() * 0.2) * 100) / 100,   // paga 30–50% do restante ao rescindir
+  };
+}
+function usedSponsorNames(u) { return new Set(sponsorList(u).map(s => s.name)); }
+function pickBrand(poolArr, used) { const opts = poolArr.filter(b => !used.has(b.n)); return opts.length ? pick(opts) : null; }
+/* semeia a carteira de patrocínios no início do jogo (contratos escalonados por mês de aniversário). */
+function seedSponsors(u) {
+  const ym = (G ? G.date : new Date(u.foundedDate || Date.now())).getFullYear
+    ? (G ? G.date.getFullYear() * 12 + G.date.getMonth() : 0) : 0;
+  u.sponsors = { master: null, minors: [] };
+  const used = new Set();
+  const mb = pickBrand(MASTER_SPONSORS, used); if (mb) { used.add(mb.n); u.sponsors.master = makeSponsorContract(u, 'master', mb, 0, ym, rnd(1, 4), rnd(2, 5)); }
+  const nMinor = sponsorTargetMinors(u);
+  for (let i = 0; i < nMinor; i++) { const b = pickBrand(MINOR_SPONSORS, used); if (!b) break; used.add(b.n); u.sponsors.minors.push(makeSponsorContract(u, 'minor', b, i, ym, ((i * 2 + 3) % 12) + 1, rnd(1, 5))); }
+}
+/* paga as cotas vencidas no mês e renova contratos que chegaram ao fim. Retorna o total pago. */
+function tickSponsors(u) {
+  if (!u.sponsors) seedSponsors(u);
+  const ym = G.date.getFullYear() * 12 + G.date.getMonth();
+  // atividade competitiva: quem fica parado vê a cota MINGUAR (patrocínio paga por exposição). Ativo = 1.0, parado ~90d = piso 0.35.
+  const actMul = 0.35 + 0.65 * activityFactor(u);
+  let paid = 0;
+  sponsorList(u).forEach(sp => {
+    while (sp.nextPayYM <= ym && sp.yearsLeft > 0) {
+      const pay = Math.round(sp.annual * actMul);
+      u.budget += pay; paid += pay;
+      recordFinance('in', 'patrocinio', pay, `Cota anual · ${sp.name}${sp.tier === 'master' ? ' (master)' : ''}${actMul < 0.9 ? ` (${Math.round(actMul * 100)}% — inatividade)` : ''}`);
+      sp.yearsLeft -= 1; sp.nextPayYM += 12;
+      if (sp.yearsLeft <= 0) {
+        // se a org encolheu (menos apelo), deixa um contrato menor expirar em vez de renovar
+        if (sp.tier === 'minor' && u.sponsors.minors.length > sponsorTargetMinors(u)) {
+          u.sponsors.minors = u.sponsors.minors.filter(x => x !== sp);
+          pushNews('serio', 'Patrocínio', `📉 ${sp.name} não renovou o contrato — a carteira de patrocínios encolheu.`);
+        } else renewSponsor(u, sp);
+      }
+    }
+  });
+  return paid;
+}
+/* renova (mesmo ou novo patrocinador) ao fim do contrato — valor recalculado pelo momento atual da org. */
+function renewSponsor(u, sp) {
+  const used = usedSponsorNames(u); used.delete(sp.name);
+  const pool = sp.tier === 'master' ? MASTER_SPONSORS : MINOR_SPONSORS;
+  const slotIdx = sp.tier === 'master' ? 0 : Math.max(0, (u.sponsors.minors || []).indexOf(sp));
+  const keep = Math.random() < 0.6;
+  const brand = keep ? (pool.find(b => b.n === sp.name) || pool[0]) : (pickBrand(pool, used) || pool.find(b => b.n === sp.name));
+  const oldAnnual = sp.annual;
+  sp.name = brand.n; sp.cat = brand.cat;
+  sp.annual = sponsorAnnual(u, sp.tier, brand, slotIdx);
+  sp.years = rnd(1, 5); sp.yearsLeft = sp.years; sp.strikes = 0;
+  sp.buyoutPct = Math.round((0.3 + Math.random() * 0.2) * 100) / 100;
+  const dir = sp.annual >= oldAnnual ? '↑' : '↓';
+  pushNews(sp.annual >= oldAnnual ? 'bom' : 'serio', 'Patrocínio',
+    `🤝 ${keep ? `Renovação com ${sp.name}` : `Novo patrocinador ${sp.tier === 'master' ? 'master' : ''}: ${sp.name}`} · ${fmtMoney(sp.annual)}/ano por ${sp.years} ano(s) ${dir}`,
+    `A diretoria ${keep ? 'renovou' : 'fechou um novo contrato'} de patrocínio ${sp.tier === 'master' ? 'MASTER (cota principal de camisa/naming)' : 'secundário'} com ${sp.name}.\nCota anual: ${fmtMoney(sp.annual)} (antes ${fmtMoney(oldAnnual)}).\nDuração: ${sp.years} ano(s).\n\nO valor das cotas acompanha o desempenho: ranking, estrelas no elenco e momento da equipe puxam para cima.`);
+}
+/* a diretoria busca reposição para vagas de patrocínio (após rescisão ou crescimento da org). */
+function fillSponsorGaps(u) {
+  if (!u.sponsors) return;
+  const ym = G.date.getFullYear() * 12 + G.date.getMonth();
+  if (!u.sponsors.master && Math.random() < 0.5) {
+    const b = pickBrand(MASTER_SPONSORS, usedSponsorNames(u));
+    if (b) { u.sponsors.master = makeSponsorContract(u, 'master', b, 0, ym, rnd(1, 3), rnd(1, 4));
+      pushNews('bom', 'Patrocínio', `🤝 Novo patrocinador master: ${b.n} · ${fmtMoney(u.sponsors.master.annual)}/ano.`); }
+  }
+  const target = sponsorTargetMinors(u);
+  if ((u.sponsors.minors || []).length < target && Math.random() < 0.4) {
+    const idx = u.sponsors.minors.length; const b = pickBrand(MINOR_SPONSORS, usedSponsorNames(u));
+    if (b) { const c = makeSponsorContract(u, 'minor', b, idx, ym, rnd(1, 6), rnd(1, 5)); u.sponsors.minors.push(c);
+      pushNews('serio', 'Patrocínio', `🤝 Novo patrocinador: ${b.n} · ${fmtMoney(c.annual)}/ano.`); }
+  }
+}
+/* pressão por resultados: colocações ruins acumulam "strikes"; ao atingir a tolerância, o patrocinador rescinde. */
+function terminateSponsor(u, sp) {
+  const remaining = sp.annual * Math.max(0, sp.yearsLeft);
+  const payout = Math.round(remaining * sp.buyoutPct / 1000) * 1000;
+  if (payout > 0) { u.budget += payout; recordFinance('in', 'patrocinio', payout, `Rescisão ${sp.name} (${Math.round(sp.buyoutPct * 100)}% do restante)`); }
+  u.morale = clamp((u.morale || 60) - 4);
+  if (sp.tier === 'master') u.sponsors.master = null; else u.sponsors.minors = u.sponsors.minors.filter(x => x !== sp);
+  pushNews('ruim', 'Patrocínio', `❌ ${sp.name} rescindiu o contrato por maus resultados.`,
+    `Cláusula de desempenho acionada: após uma sequência de resultados ruins, ${sp.name} encerrou o patrocínio ${sp.tier === 'master' ? 'MASTER' : 'secundário'} antes do prazo.\nPagou apenas ${Math.round(sp.buyoutPct * 100)}% do que faltava do contrato: ${fmtMoney(payout)}.\nVocê perde a receita anual de ${fmtMoney(sp.annual)}.\n\nA diretoria buscará um novo patrocinador — mas, vindo de uma má fase, a nova cota tende a ser menor. Boa hora para engatar bons resultados.`);
+}
+function sponsorPressureOnResult(u, placement, at) {
+  if (!u.sponsors) return;
+  const playoffSize = (at && at.fmt && at.fmt.playoffSize) || 8;
+  const dnp = !placement;
+  // Sequência de desempenho no NÍVEL DO TIME (não por patrocinador — evita todos caírem em cascata).
+  u.sponsorStreak = u.sponsorStreak || 0;
+  if (placement && placement <= 2) u.sponsorStreak -= 3;             // título/vice zera a pressão
+  else if (placement && placement <= 4) u.sponsorStreak -= 2;        // semi alivia bem
+  else if (placement && placement <= playoffSize) u.sponsorStreak -= 1;  // chegar aos playoffs alivia
+  else u.sponsorStreak += dnp ? 2 : 1;                              // não chegou aos playoffs (9–16) / DNP = pressão
+  u.sponsorStreak = clamp(u.sponsorStreak, 0, SPONSOR_STREAK_LIMIT + 1);
+  const list = sponsorList(u);
+  if (u.sponsorStreak >= SPONSOR_STREAK_LIMIT && u._sponsorWarned && list.length) {
+    // já avisado e a má fase persistiu → rescinde UM contrato (menor cota primeiro; master é o último a cair)
+    const minors = u.sponsors.minors || [];
+    const victim = minors.length ? minors.reduce((a, b) => (a.annual <= b.annual ? a : b)) : u.sponsors.master;
+    if (victim) terminateSponsor(u, victim);
+    u.sponsorStreak = 0; u._sponsorWarned = false;   // zera após a perda — dá respiro
+  } else if (u.sponsorStreak >= SPONSOR_STREAK_LIMIT - 1 && !u._sponsorWarned && list.length) {
+    // PRIMEIRO o aviso — segura no limiar antes de rescindir, mesmo que o streak tenha saltado +2 (DNP)
+    u._sponsorWarned = true;
+    u.sponsorStreak = SPONSOR_STREAK_LIMIT - 1;
+    pushNews('serio', 'Patrocínio', `⚠️ Patrocinadores insatisfeitos com a sequência de resultados.`,
+      `A cláusula de desempenho acendeu o alerta: se os maus resultados continuarem, um patrocinador pode rescindir (pagando só uma fração do restante).\nChegar aos playoffs — e principalmente vencer — alivia a pressão.`);
+  } else if (u.sponsorStreak <= 1) { u._sponsorWarned = false; }
+  // espelha a pressão final do time em cada contrato remanescente (só para a UI de satisfação)
+  sponsorList(u).forEach(sp => { sp.strikes = u.sponsorStreak; sp.tolerance = SPONSOR_STREAK_LIMIT; });
+}
+/* status legível da satisfação do patrocinador (usado na UI). */
+export function sponsorStatus(sp) {
+  const r = sp.strikes / Math.max(1, sp.tolerance);
+  if (sp.strikes >= sp.tolerance - 1) return { label: 'Insatisfeito', tone: 'red' };
+  if (sp.strikes >= 1 || r >= 0.4) return { label: 'Atento', tone: 'gold' };
+  return { label: 'Satisfeito', tone: 'grn' };
+}
+/* carteira de patrocínios para a UI. */
+export function sponsorPortfolio() {
+  const u = userTeam(); if (!u) return { master: null, minors: [], annualTotal: 0, monthlyAvg: 0, count: 0 };
+  if (!u.sponsors) seedSponsors(u);
+  const list = sponsorList(u);
+  const annualTotal = list.reduce((a, s) => a + s.annual, 0);
+  return { master: u.sponsors.master, minors: u.sponsors.minors || [], annualTotal, monthlyAvg: Math.round(annualTotal / 12), count: list.length, targetMinors: sponsorTargetMinors(u), payMonthLabel: (ym) => financeMonthLabel(ym) };
 }
 
 /* ---------------- RANKING (janela móvel 12 meses, estilo VRS/HLTV) ---------------- */
@@ -2055,9 +2354,10 @@ function finishTournament(placement, label) {
   const pts = placementPoints(t, placement);
   addTeamResult(u, pts);
   const prize = placementPrize(t, placement);
-  const cut = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
-  const net = Math.round(prize * (1 - Math.min(cut, 60) / 100)); u.budget += net;
+  const net = distributePrize(u, prize, at.tName, label);   // divide entre jogadores (prize/profit share) e org
+  if (t.major) { const sticker = stickerRevenue(u); u.budget += sticker; recordFinance('in', 'comercial', sticker, `Adesivos do Major · ${at.tName}`); }   // receita de marca, não é premiação dividida com jogadores
   u.lastPlayedDate = G.date.getTime();
+  sponsorPressureOnResult(u, placement, at);   // cláusula de desempenho dos patrocinadores
   u.morale = clamp(u.morale + (placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4));
   const kda = at.userKDA || {}; const standouts = [];
   u.roster.forEach(p => { const e = kda[p.id]; if (!e || e.maps === 0) return;
@@ -2189,6 +2489,7 @@ function forfeitTournament(t) {
   if (repl && t.field.length < t.fieldSize) { t.field.push(repl.id); repl.lastPlayedDate = G.date.getTime(); if (t.tier === 3) repl.minorsThisYear = (repl.minorsThisYear || 0) + 1; }
   pushNews('ruim', 'Circuito', `⛔ ${u.name} foi ELIMINADO do ${t.name}: é obrigatório registrar 5 jogadores e seu elenco tem ${availableForLineup(u).length} disponível(is).${repl ? ` A vaga foi para ${repl.name}.` : ''}`);
   u.history.push({ t: t.name, year: t.date.getFullYear(), key: eventKey(t), result: 'DNP', placement: 'Eliminado · elenco incompleto', dnp: true });
+  sponsorPressureOnResult(u, null, t);   // não comparecer conta como resultado ruim p/ os patrocinadores
   const champ = simulateFullTournament(t);
   G.nextTournamentDone.add(eventKey(t));
   G.matchToday = null;
@@ -2968,6 +3269,7 @@ function completeTransfer(neg) {
   if (u.budget < fee) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Negócio por ${player.n} caiu: caixa insuficiente (${fmtMoney(fee)}).`); return; }
   if (u.roster.length >= 7) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Elenco cheio — não foi possível registrar ${player.n}.`); return; }
   u.budget -= fee;
+  recordFinance('out', 'transferencia', fee, `Contratação de ${player.n}${neg.fromTeamId != null ? '' : ' (agente livre)'}`);
   const src = neg.fromTeamId != null ? findTeamById(neg.fromTeamId) : null;
   if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; player.exTeamId = src.id; }
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
@@ -3152,6 +3454,7 @@ export function respondOffer(accept) {
   if (!p || !buyer) { saveLocal(); render(); return; }
   if (accept) {
     u.roster = u.roster.filter(x => x.id !== p.id); u.budget += o.fee;
+    recordFinance('in', 'transferencia', o.fee, `Venda de ${p.n} ao ${buyer.name}`);
     p.exTeamId = u.id; p.salary = o.salary; p.contract = o.years; p.frustration = 0; p.wantsOut = false; p.demandPending = null;
     p.benched = buyer.roster.filter(x => !x.benched).length >= 5;
     buyer.budget -= o.fee; buyer.roster.push(p);
@@ -3179,6 +3482,7 @@ export function doSell(playerId, offer, buyerId) {
   if (u.roster.length <= 5) { toast('Você precisa de pelo menos 5 jogadores.'); return; }
   const buyer = buyerId != null ? findTeamById(buyerId) : null;
   u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id); player.exTeamId = u.id;
+  recordFinance('in', 'transferencia', offer, `Venda de ${player.n}${buyer ? ' ao ' + buyer.name : ' (mercado)'}`);
   if (buyer) { buyer.budget -= offer; buyer.roster.push(player); } else G.freeAgents.push(player);
   computeChemistry(u);
   G.transferLog.unshift({ out: player.n, to: buyer ? buyer.name : 'Mercado', price: offer, date: fmtDate(G.date) });
@@ -3191,6 +3495,7 @@ export function doRelease(playerId) {
   if (u.roster.length <= 5) { toast('Precisa de no mínimo 5 jogadores.'); return; }
   const fee = releaseFee(player);
   u.budget -= fee; u.roster = u.roster.filter(p => p.id !== player.id); G.freeAgents.push(player);
+  recordFinance('out', 'rescisao', fee, `Rescisão de ${player.n}`);
   computeChemistry(u);
   pushNews('serio', 'Mercado', `${player.n} foi dispensado (rescisão ${fmtMoney(fee)}).`);
   closeModal(); saveLocal(); render();
@@ -3325,6 +3630,9 @@ function normalizeState() {
   if (G.retiredNames == null) G.retiredNames = [];
   if (G.marketBaseline == null || G.marketBaseline <= 0) G.marketBaseline = G.world.reduce((s, t) => s + Math.max(0, t.budget || 0), 0);
   if (G.eventNews === undefined) G.eventNews = [];
+  if (G.finance == null) G.finance = [];
+  if (G.nextEventDay == null) G.nextEventDay = now + 120 * DAY_MS;
+  if (G.eventsThisYear == null) { G.eventsThisYear = 0; G.eventYear = (G.date instanceof Date ? G.date : new Date(G.date)).getFullYear(); }
   G.world.forEach(t => {
     if (t.lastPlayedDate == null) t.lastPlayedDate = now;
     if (t.qualSlots == null) t.qualSlots = [];
@@ -3344,6 +3652,7 @@ function normalizeState() {
     if (t.fieldLocked === undefined) t.fieldLocked = false;
   });
   recalcRanking(); // rank inicial via janela móvel (já popula t.points dos resultados)
+  const u = userTeam(); if (u && !u.sponsors) seedSponsors(u);   // migra saves antigos: carteira de patrocínios
 }
 export { normalizeState };
 

@@ -41,6 +41,9 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        grn: "hsl(var(--grn) / <alpha-value>)",
+        red2: "hsl(var(--red) / <alpha-value>)",
+        gold: "hsl(var(--gold) / <alpha-value>)",
       },
       borderRadius: {
         lg: "var(--radius)",

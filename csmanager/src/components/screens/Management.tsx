@@ -14,12 +14,13 @@ import Tatica from './views/Tatica'
 import Mercado from './views/Mercado'
 import Calendario from './views/Calendario'
 import Infra from './views/Infra'
+import Financeiro from './views/Financeiro'
 import Rank from './views/Rank'
 import SaveView from './views/SaveView'
 
 const NAV: [string, string][] = [
   ['inicio', 'Início'], ['elenco', 'Elenco'], ['quimica', 'Química'], ['tatica', 'Táticas'],
-  ['mercado', 'Mercado'], ['calendario', 'Calendário'], ['infra', 'Infra'], ['rank', 'Ranking'], ['save', 'Saves'],
+  ['mercado', 'Mercado'], ['calendario', 'Calendário'], ['infra', 'Infra'], ['financeiro', 'Financeiro'], ['rank', 'Ranking'], ['save', 'Saves'],
 ]
 
 function nextStopLabel(G: any) {
@@ -164,6 +165,7 @@ export default function Management() {
         {view === 'mercado' && <Mercado />}
         {view === 'calendario' && <Calendario />}
         {view === 'infra' && <Infra />}
+        {view === 'financeiro' && <Financeiro />}
         {view === 'rank' && <Rank />}
         {view === 'save' && <SaveView />}
       </main>

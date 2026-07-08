@@ -1448,10 +1448,18 @@ function placementPoints(t, placement) {
   const base = ({ 1: 240, 2: 160, 3: 120, 4: 100, 5: 60, 8: 35 }[placement]) ?? Math.max(12, 35 - (placement - 8) * 3);
   return Math.round(base * tierWeight(t) * (t.major ? 1.3 : 1));
 }
-/* prêmio em dinheiro por colocação (fração do prize pool) */
+/* prêmio em dinheiro por colocação (fração do prize pool). PRIZE_SCALE eleva o peso das premiações
+   no caixa da org (antes uma vitória rendia pouco perto do patrocínio). */
+const PRIZE_SCALE = 1.3;
 function placementPrize(t, placement) {
   const frac = ({ 1: 0.35, 2: 0.18, 3: 0.11, 4: 0.09, 5: 0.045, 8: 0.02 }[placement]) ?? 0.012;
-  return Math.round((t.prize || 0) * frac);
+  return Math.round((t.prize || 0) * frac * PRIZE_SCALE);
+}
+/* receita de ADESIVOS do Major: paga a todo time participante (~$2,5M), escalada por reputação/fama.
+   Vai direto para a org (não é dividida com jogadores como a premiação). */
+function stickerRevenue(u) {
+  const rep = u.rep || 40;
+  return Math.round((900000 + rep * rep * 260) / 50000) * 50000;   // rep40≈$1,3M · rep78≈$2,5M · rep92≈$3,1M
 }
 
 /* ordem de elegibilidade para preencher o field de um evento */
@@ -1678,8 +1686,8 @@ function simulateFullTournament(t) {
 function findTeamById(id) { return G.world.find(t => t.id == id); }
 function simMapAI(a, b) {
   // prob no NÍVEL DE MAPA (não round-a-round): evita o quase-determinismo que matava as zebras.
-  const diff = teamStrength(a) - teamStrength(b) + (Math.random() + Math.random() + Math.random() - 1.5) * 4;
-  const pMap = clamp(1 / (1 + Math.pow(10, -diff / 16)), 0.10, 0.90);   // gap6→~70%, gap10→~80%, teto 90%
+  const diff = teamStrength(a) - teamStrength(b) + (Math.random() + Math.random() + Math.random() - 1.5) * 5;
+  const pMap = clamp(1 / (1 + Math.pow(10, -diff / 20)), 0.16, 0.80);   // mais paridade: gap6→~63%, gap10→~74%, teto 80% (antes 90%)
   const aWon = Math.random() < pMap;
   const dom = Math.abs(pMap - 0.5) * 2;                                  // 0 parelho .. 1 massacre
   const loser = clamp(Math.round(11 - dom * 7 + rnd(-2, 2)), 2, 11);    // placar do perdedor (vencedor = 13)

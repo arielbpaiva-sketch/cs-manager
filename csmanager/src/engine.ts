@@ -3232,16 +3232,19 @@ export function dismissNews(id) { G.news = G.news.filter(n => n.id !== id); save
 export function clearNews() { G.news = []; saveLocal(); render(); }
 
 /* ---------------- INFRA ---------------- */
+/* `build(l)` = meses para CONCLUIR o nível l, por tipo:
+   - OBRA física (HQ, Centro de Treino): lenta e escala forte com o nível (construção/mudança de sede).
+   - STAFF (analista, psico, nutri, fisio): rápida — é contratar e integrar profissional (1–3 meses).
+   - SETOR (mídia): intermediária (montar equipe/estrutura). */
 export const INFRA = [
-  { k: 'hq', n: 'HQ / Gaming House', max: 5, desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l },
-  { k: 'treino', n: 'Centro de Treino', max: 5, desc: 'Acelera evolução dos jogadores e a forma.', cost: l => 180000 * l },
-  { k: 'analista', n: 'Analista', max: 3, desc: 'Dossiês de scouting mais profundos e anti-strats.', cost: l => 120000 * l },
-  { k: 'psico', n: 'Psicólogo', max: 3, desc: 'Reduz tilt, melhora moral e pep talks.', cost: l => 100000 * l },
-  { k: 'nutri', n: 'Nutricionista', max: 3, desc: 'Reduz fadiga de viagem e melhora stamina.', cost: l => 90000 * l },
-  { k: 'fisio', n: 'Fisioterapeuta', max: 3, desc: 'Recuperação de lesões mais rápida.', cost: l => 90000 * l },
-  { k: 'midia', n: 'Setor de Mídia', max: 3, desc: 'Aumenta receita de patrocínio e engajamento.', cost: l => 110000 * l },
+  { k: 'hq', n: 'HQ / Gaming House', max: 5, cat: 'obra', desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l, build: l => Math.round(6 * Math.pow(1.42, l - 1)) },   // 6·9·12·17·24 meses
+  { k: 'treino', n: 'Centro de Treino', max: 5, cat: 'obra', desc: 'Acelera evolução dos jogadores e a forma.', cost: l => 180000 * l, build: l => Math.round(4 * Math.pow(1.40, l - 1)) },   // 4·6·8·11·15 meses
+  { k: 'analista', n: 'Analista', max: 3, cat: 'staff', desc: 'Dossiês de scouting mais profundos e anti-strats.', cost: l => 120000 * l, build: l => l },   // 1·2·3 meses
+  { k: 'psico', n: 'Psicólogo', max: 3, cat: 'staff', desc: 'Reduz tilt, melhora moral e pep talks.', cost: l => 100000 * l, build: l => l },
+  { k: 'nutri', n: 'Nutricionista', max: 3, cat: 'staff', desc: 'Reduz fadiga de viagem e melhora stamina.', cost: l => 90000 * l, build: l => l },
+  { k: 'fisio', n: 'Fisioterapeuta', max: 3, cat: 'staff', desc: 'Recuperação de lesões mais rápida.', cost: l => 90000 * l, build: l => l },
+  { k: 'midia', n: 'Setor de Mídia', max: 3, cat: 'setor', desc: 'Aumenta receita de patrocínio e engajamento.', cost: l => 110000 * l, build: l => 2 * l },   // 2·4·6 meses
 ];
-function buildMonths(toLevel) { return Math.round(6 * Math.pow(1.32, toLevel - 1)); }   // ~6 meses (nv1) a ~17 (nv5)
 export function upgradeInfra(k) {
   const u = userTeam(); const item = INFRA.find(x => x.k === k); const lvl = u.infra[k];
   u.infraBuild = u.infraBuild || {};
@@ -3250,9 +3253,11 @@ export function upgradeInfra(k) {
   const cost = item.cost(lvl + 1);
   if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
   u.budget -= cost;
-  const months = buildMonths(lvl + 1);
+  recordFinance('out', 'infra', cost, `${item.cat === 'staff' ? 'Contratação' : 'Obra'}: ${item.n} → nível ${lvl + 1}`);
+  const months = item.build(lvl + 1);
   u.infraBuild[k] = { kind: 'upgrade', monthsLeft: months, to: lvl + 1 };
-  pushNews('serio', 'Infraestrutura', `🏗️ Obra iniciada: ${item.n} → nível ${lvl + 1} (${fmtMoney(cost)}). Conclusão em ~${months} meses.`);
+  const verb = item.cat === 'staff' ? '🧑‍💼 Contratação iniciada' : item.cat === 'setor' ? '📡 Montagem iniciada' : '🏗️ Obra iniciada';
+  pushNews('serio', 'Infraestrutura', `${verb}: ${item.n} → nível ${lvl + 1} (${fmtMoney(cost)}). Conclusão em ~${months} ${months === 1 ? 'mês' : 'meses'}.`);
   saveLocal(); render();
 }
 export function maintainInfra(k) {
@@ -3263,6 +3268,7 @@ export function maintainInfra(k) {
   const cost = Math.round(item.cost(lvl) * 0.4);
   if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
   u.budget -= cost;
+  recordFinance('out', 'infra', cost, `Manutenção: ${item.n}`);
   u.infraBuild[k] = { kind: 'maint', monthsLeft: 2 };
   pushNews('serio', 'Infraestrutura', `🔧 Manutenção iniciada: ${item.n} (${fmtMoney(cost)}). ~2 meses para renovar.`);
   saveLocal(); render();

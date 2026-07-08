@@ -259,6 +259,20 @@ export default function Financeiro() {
                       <span className="ml-auto shrink-0 font-mono-num text-grn">~{fmtMoney(ev.est)}</span>
                     </div>
                   ))}
+                  {m.payroll > 0 && (
+                    <div className="mt-1 flex items-center gap-1.5 text-[10px]">
+                      <Users className="h-3 w-3 text-red2/70" />
+                      <span className="truncate text-muted-foreground">Folha (jogadores)</span>
+                      <span className="ml-auto shrink-0 font-mono-num text-red2">−{fmtMoney(m.payroll)}</span>
+                    </div>
+                  )}
+                  {m.staff > 0 && (
+                    <div className="mt-1 flex items-center gap-1.5 text-[10px]">
+                      <Building2 className="h-3 w-3 text-red2/70" />
+                      <span className="truncate text-muted-foreground">Staff &amp; operação</span>
+                      <span className="ml-auto shrink-0 font-mono-num text-red2">−{fmtMoney(m.staff)}</span>
+                    </div>
+                  )}
                 </div>
               )
             })}

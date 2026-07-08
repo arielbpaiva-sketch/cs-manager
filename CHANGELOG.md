@@ -2,6 +2,15 @@
 
 Mudanças do circuito de eventos, simulação e QA de realismo.
 
+## v2.1 — Financeiro, patrocínios e caixa de entrada
+- **Nova aba Financeiro**: para onde vai e de onde vem o dinheiro. Extrato de caixa, projeção dos próximos 6 meses (com detalhe de despesas: folha × staff/operação), fluxo de caixa e a **divisão de premiação por jogador** (a % de premiação e de lucro do contrato de cada um).
+- **Patrocínios de verdade**: a diretoria fecha um **master + até 5 menores** (marcas reais do cenário), com contratos anuais cujo valor depende de ranking, estrelas, momento e atividade do time. Cada patrocinador tem uma **demanda própria** — disputar Majors, chegar a uma colocação, contratar um jogador de um país/OV até um prazo, ou manter o craque. Cumprir mantém ele satisfeito; **falhar gera aviso e, se persistir, ele rescinde** pagando só uma fração do contrato.
+- **Receita de adesivos do Major** e premiações maiores: participar e vencer os grandes agora pesa no caixa.
+- **Eventos aleatórios reformulados**: no máximo ~2 por ano, com muito mais variedade e imprevisibilidade (dinheiro, vestiário, lesões, mercado, imprensa, easter eggs), incluindo **gastos operacionais** inesperados.
+- **Infraestrutura com tempo realista**: a obra demora conforme o que se melhora e o nível — uma gaming house de nível alto leva muito mais que contratar um nutricionista.
+- **Caixa de entrada repaginada**: cada notícia tem cara própria e vira **matéria** ao abrir (estilo HLTV/dust2) — resultados de campeonato viram recap, transferências viram matéria com ficha do jogador, financeiro vira memorando, e por aí vai.
+- **Correção**: bug que fazia o time ficar **um ano sim, um ano não sem calendário** (a virada de ano era pulada quando um torneio terminava em janeiro).
+
 ## v2.0 — Feedback do 2º playtest
 - **Bandeiras dos jogadores** voltam a aparecer no Windows (fonte de bandeiras embutida).
 - **Negociação de contrato reformulada**, tudo na própria tela: campos abrem no ideal do jogador, ele avalia o **pacote inteiro** (dá pra pagar menos num campo e compensar em outro) e responde na hora com contraproposta; **empacar ou insistir na pechincha esgota a paciência** dele (pode desistir). Craque de ego alto não abre mão do salário; a **multa** vira indenização (quanto maior, mais seguro ele fica); a **duração** ideal mistura idade × qualidade × potencial (velho tende a preferir contrato longo, craque/jovem prefere curto). O "contentamento" aparece como estimativa, sem número exato.

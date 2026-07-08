@@ -1374,61 +1374,218 @@ function updateRanksWithDelta() {
 function qualifies(team, t) { recalcRanking(); return team.rank <= t.minRank; }
 export { recalcRanking, qualifies, teamStrength, computeChemistry, startingFive, teamMapPool, teamMapStrength, teamStyleAff, effectiveOv };
 
-/* ---------------- RANDOM EVENTS ---------------- */
+/* ---------------- RANDOM EVENTS (raros: ~2/ano, muita variedade e variância) ----------------
+   Agendamento: cada evento marca o próximo para daqui a ~5–9 meses (rnd 150–265 dias) → ~2/ano.
+   Banco EVENTS: >70 cenários (dinheiro, vestiário, lesão/saúde, mercado, moral, imprensa, tática, easter eggs),
+   muitos com 2 escolhas de desfecho distinto → bem mais de 100 possibilidades combinando jogadores e ramos. */
+function scheduleNextEvent() { G.nextEventDay = G.date.getTime() + rnd(150, 300) * DAY_MS; }
+const EVENT_FIRE_CHANCE = 0.7;   // nem toda janela vira evento → alguns anos ficam com 0 ou 1
 function maybeRandomEvent() {
   if (G.matchToday || G.pendingEvent) return;
-  if (G.lastEventDay && (G.date - G.lastEventDay) < 86400000 * 26) return;
-  if (Math.random() > 0.05) return;
-  const u = userTeam(); const roster = u.roster;
-  if (roster.length < 2) return;                        // sem elenco não há drama de vestiário
-  G.lastEventDay = G.date;
-  const pool = [
-    () => { const p = pick(roster); if (p.tr.includes('festeiro') || Math.random() < .4) {
-      G.pendingEvent = { title: '🌃 Foi pra night!', text: `${p.n} foi flagrado de madrugada numa balada poucos dias antes do campeonato. A torcida tá em polvorosa.`,
-        choices: [
-          { t: 'Multar e botar pra treinar dobrado', fn: () => { p.form = clamp(p.form - 8); p.morale = clamp(p.morale - 6); u.morale = clamp(u.morale + 4); pushNews('evento', 'Vestiário', `${p.n} foi multado. Disciplina restaurada, mas o clima esquentou.`); } },
-          { t: 'Passar pano (somos família)', fn: () => { p.morale = clamp(p.morale + 8); p.frustration = clamp(p.frustration - 10); u.morale = clamp(u.morale - 3); if (Math.random() < .3) { p.form = clamp(p.form - 12); } pushNews('evento', 'Bastidores', `Você passou pano. ${p.n} agradeceu... resta saber se rende em quadra.`); } }
-        ] };
-    } },
-    () => { const p = pick(roster); G.pendingEvent = { title: '🤒 Jogador doente', text: `${p.n} acordou com febre e mal-estar. O médico recomenda descanso.`,
-      choices: [
-        { t: 'Descansar (poupar)', fn: () => { p.injuredDays = rnd(3, 7); pushNews('evento', 'Médico', `${p.n} vai ficar ${p.injuredDays} dias de molho.`); } },
-        { t: 'Forçar a presença', fn: () => { p.form = clamp(p.form - 10); p.morale = clamp(p.morale - 5); if (Math.random() < .4) p.injuredDays = rnd(5, 10); pushNews('evento', 'Médico', `${p.n} jogou doente. Risco de piorar.`); } }
-      ] }; },
-    () => { const p = roster.find(x => x.tr.includes('vidro')) || pick(roster); G.pendingEvent = { title: '🩼 Lesão', text: `${p.n} sentiu dores ${pick(['no pulso', 'nas costas', 'no ombro'])} durante o treino.`,
-      choices: [
-        { t: 'Tratar com o fisio', fn: () => { const d = u.infra.fisio > 0 ? rnd(4, 8) : rnd(8, 16); p.injuredDays = d; pushNews('evento', 'Fisio', `${p.n} fora por ~${d} dias. ${u.infra.fisio > 0 ? 'Fisio acelerou a recuperação.' : 'Sem fisio no clube, recuperação mais lenta.'}`); } },
-        { t: 'Ignorar e seguir', fn: () => { p.injuredDays = rnd(12, 24); p.form = clamp(p.form - 15); pushNews('ruim', 'Médico', `Decisão arriscada: ${p.n} agravou a lesão (${p.injuredDays} dias).`); } }
-      ] }; },
-    () => { const amount = Math.round((rnd(500, 1100) + (u.rep || 60) * 6) * 1000 / 10000) * 10000; u.budget += amount;
-      pushNews('bom', 'Diretoria', `💰 Novo patrocinador máster: +${fmtMoney(amount)} no caixa!`,
-      `A diretoria fechou um contrato de patrocínio máster (cota principal de camisa/naming).\nEntrada imediata: ${fmtMoney(amount)}.\nCaixa após o aporte: ${fmtMoney(u.budget)}.\n\nOrganizações de maior reputação atraem cotas mais altas — continuar vencendo valoriza a marca e abre patrocínios maiores no futuro.`);
-      G.lastEventDay = G.date; },
-    () => { const drop = Math.round(rnd(100, 350) * 1000); u.budget -= drop; G.pendingEvent = { title: '📉 Crise econômica', text: `O mercado de esports esfriou e um patrocinador rompeu o contrato. Perda de ${fmtMoney(drop)}.`, choices: [{ t: 'Entendido', fn: () => {} }] }; },
-    () => { G.pendingEvent = { title: '🏢 Mudança de dono', text: `A organização foi comprada por um novo investidor. Ele promete aporte — mas quer resultados rápidos.`, choices: [
-      { t: 'Aceitar o aporte e a pressão', fn: () => { u.budget += 600000; u.morale = clamp(u.morale - 4); pushNews('evento', 'Diretoria', `Aporte de ${fmtMoney(600000)} recebido. A régua subiu.`); } },
-      { t: 'Pedir paciência ao novo dono', fn: () => { u.budget += 200000; pushNews('evento', 'Diretoria', `Aporte modesto, mas com expectativas alinhadas.`); } }
-    ] }; },
-    () => { const p = pick(roster); G.pendingEvent = { title: '💥 Atrito no vestiário', text: `${p.n} e ${pick(roster.filter(x => x !== p) || roster).n} bateram boca no treino sobre chamadas de estratégia.`, choices: [
-      { t: 'Levar pro psicólogo', fn: () => { u.morale = clamp(u.morale + (u.infra.psico > 0 ? 8 : 2)); pushNews('evento', 'Bastidores', u.infra.psico > 0 ? 'O psicólogo mediou e o clima melhorou.' : 'Sem psicólogo, a conversa foi improvisada.'); } },
-      { t: 'Deixar resolverem sozinhos', fn: () => { if (Math.random() < .5) { u.morale = clamp(u.morale - 7); computeChemistry(u); } else { u.morale = clamp(u.morale + 3); } pushNews('evento', 'Bastidores', 'Eles que se entendam...'); } }
-    ] }; },
-    () => { eggEvent(); }
-  ];
-  pick(pool)();
+  const u = userTeam(); if (!u || u.roster.length < 2) return;
+  const yr = G.date.getFullYear();
+  if (G.eventYear !== yr) { G.eventYear = yr; G.eventsThisYear = 0; }   // reinicia a cota anual
+  if (G.nextEventDay == null) { scheduleNextEvent(); return; }
+  if (G.date.getTime() < G.nextEventDay) return;
+  scheduleNextEvent();
+  if ((G.eventsThisYear || 0) >= 2) return;                 // teto rígido de 2 por ano
+  if (Math.random() >= EVENT_FIRE_CHANCE) return;           // variância: às vezes não acontece nada
+  G.eventsThisYear = (G.eventsThisYear || 0) + 1;
+  fireRandomEvent(u);
 }
-function eggEvent() {
-  const eggs = [
-    { title: '🐭 "Just go fast"', text: 'Um analista anônimo deixou um bilhete na mesa: "às vezes a melhor tática é só ir rápido e confiar no aim". Filosofia ou preguiça?' },
-    { title: '🔫 One tap, one kill', text: 'Um veterano da casa contou pros novatos a lenda do clutch impossível de 1v5 que decidiu um Major. Os jovens ficaram inspirados.', fn: () => { userTeam().morale = clamp(userTeam().morale + 5); } },
-    { title: '🥤 "Aspas no chat"', text: 'A torcida começou um meme com sua organização que viralizou. Engajamento nas redes explodiu.', fn: () => { userTeam().budget += 80000; } },
-    { title: '🧱 Wallbang da sorte', text: 'No treino, um jogador acertou um wallbang absurdo de olhos quase fechados. Viraram piada interna pro resto do ano.' },
-    { title: '🐐 GOAT talk', text: 'Um podcast colocou seu astro na conversa de GOAT. O ego subiu junto com a moral.', fn: () => { const s = userTeam().roster.sort((a, b) => b.ov - a.ov)[0]; if (s) { s.ego = clamp(s.ego + 6); s.morale = clamp(s.morale + 6); } } }
-  ];
-  const e = pick(eggs);
-  if (!G.seenEasterEggs.includes(e.title)) { G.seenEasterEggs.push(e.title); }
-  G.pendingEvent = { title: e.title + ' (easter egg)', text: e.text, choices: [{ t: 'Hahaha bom demais', fn: () => { e.fn && e.fn(); } }] };
+function fireRandomEvent(u) {
+  const roster = u.roster;
+  const p = pick(roster);
+  const p2 = pick(roster.filter(x => x !== p)) || p;
+  const sorted = roster.slice().sort((a, b) => b.ov - a.ov);
+  const star = sorted[0] || p, weak = sorted[sorted.length - 1] || p;
+  const vidro = roster.find(x => (x.tr || []).includes('vidro')) || p;
+  const ctx = { u, roster, p, p2, star, weak, vidro };
+  const pool = EVENTS.filter(e => !e.when || e.when(ctx));
+  const total = pool.reduce((a, e) => a + (e.w || 1), 0);
+  let r = Math.random() * total, chosen = pool[pool.length - 1];
+  for (const e of pool) { r -= (e.w || 1); if (r <= 0) { chosen = e; break; } }
+  const obj = chosen.make(ctx);
+  if (chosen.cat === 'egg' && obj.title && !G.seenEasterEggs.includes(obj.title)) G.seenEasterEggs.push(obj.title);
+  if (!obj.choices) obj.choices = [{ t: 'Entendido', fn: () => {} }];
+  G.pendingEvent = obj;
 }
+/* helpers de efeito (encurtam o banco de eventos) */
+const _mo = (u, d) => u.morale = clamp((u.morale || 60) + d);
+const _fo = (p, d) => p.form = clamp((p.form || 0) + d, -100, 100);
+const _fr = (p, d) => p.frustration = clamp((p.frustration || 0) + d);
+const _eg = (p, d) => p.ego = clamp((p.ego || 50) + d);
+const _pm = (p, d) => p.morale = clamp((p.morale || 60) + d);
+const _inj = (p, d) => p.injuredDays = Math.max(p.injuredDays || 0, d);
+const _gain = (u, amt, note) => { u.budget += amt; recordFinance('in', 'diretoria', amt, note); };
+const _spend = (u, amt, note) => { u.budget -= amt; recordFinance('out', 'diretoria', amt, note); };
+const _news = (type, who, txt, detail) => pushNews(type, who, txt, detail);
+const _egg = (t, tx) => ({ title: t + ' (easter egg)', text: tx });
+const EVENTS = [
+  /* ===== DINHEIRO (entradas e saídas pontuais, fora das cotas de patrocínio) ===== */
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(4, 9) * 10000; return { title: '👕 Coleção de camisas esgotou', text: `A nova jersey esgotou em horas no site. A loja pede reposição em dobro.`, choices: [{ t: `Faturar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Venda de merchandising'); _news('bom', 'Comercial', `Merch esgotado: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(6, 14) * 10000; return { title: '🎟️ Royalties de adesivos do Major', text: `Os stickers do time no último Major renderam royalties da Valve.`, choices: [{ t: `Receber (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Royalties de adesivos (Major)'); _news('bom', 'Comercial', `Royalties de stickers: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(3, 7) * 10000; return { title: '📺 Pico de audiência na Twitch', text: `Uma sequência de jogos empolgante disparou a audiência dos canais da org.`, choices: [{ t: `Monetizar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Receita de streaming/conteúdo'); _news('bom', 'Mídia', `Receita de conteúdo: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 250000, make: ({ u }) => { const a = rnd(5, 12) * 10000; return { title: '✈️ Bootcamp na Europa', text: `O coach quer um bootcamp de duas semanas antes do próximo campeonato.`, choices: [
+      { t: `Bancar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Bootcamp de preparação'); u.roster.forEach(x => _fo(x, rnd(2, 6))); _news('serio', 'Preparação', `Bootcamp realizado: forma do elenco em alta.`); } },
+      { t: 'Treinar em casa (grátis)', fn: () => { _mo(u, -2); _news('evento', 'Preparação', 'Sem bootcamp desta vez.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(4, 9) * 10000; return { title: '🧾 Multa da liga', text: `A organização foi multada por registrar a line-up fora do prazo.`, choices: [{ t: `Pagar (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'multa', a, 'Multa administrativa da liga'); _news('ruim', 'Liga', `Multa paga: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u }) => { const a = rnd(2, 6) * 10000; return { title: '🎒 Bagagem extraviada', text: `Periféricos do time sumiram num voo. Precisam repor às pressas.`, choices: [
+      { t: `Repor tudo (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Reposição de equipamento'); _news('serio', 'Logística', `Equipamento reposto: −${fmtMoney(a)}.`); } },
+      { t: 'Pedir emprestado no evento', fn: () => { u.roster.forEach(x => _fo(x, -rnd(2, 5))); _news('evento', 'Logística', 'Jogaram com mouse emprestado — desconforto na forma.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 300000, make: ({ u }) => { const a = rnd(8, 16) * 10000; return { title: '⚖️ Processo trabalhista', text: `Um ex-funcionário abriu processo. O jurídico sugere acordo.`, choices: [
+      { t: `Fechar acordo (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Acordo judicial'); _news('ruim', 'Jurídico', `Acordo fechado: −${fmtMoney(a)}.`); } },
+      { t: 'Ir até o fim (risco)', fn: () => { if (Math.random() < 0.5) { const b = a * 2; _spend(u, b, 'Condenação judicial'); _news('ruim', 'Jurídico', `Perdeu o processo: −${fmtMoney(b)}.`); } else { _news('bom', 'Jurídico', 'Processo arquivado — sem custo.'); } } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u }) => { const a = rnd(3, 8) * 10000; return { title: '🤝 Ação de marca com influencer', text: `Um creator gigante topou uma collab de conteúdo com a org.`, choices: [{ t: `Fechar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Ação de marketing com influencer'); _mo(u, 2); _news('bom', 'Mídia', `Collab rendeu +${fmtMoney(a)} e engajamento.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(10, 22) * 10000; return { title: '🪙 Airdrop de patrocinador cripto', text: `Um parceiro cripto ofereceu um bônus em tokens — voláteis.`, choices: [
+      { t: 'Sacar na hora (garantido)', fn: () => { _gain(u, a, 'Bônus de parceiro cripto (sacado)'); _news('bom', 'Comercial', `Bônus sacado: +${fmtMoney(a)}.`); } },
+      { t: 'Segurar (pode dobrar ou sumir)', fn: () => { if (Math.random() < 0.5) { const b = a * 2; _gain(u, b, 'Bônus cripto valorizou'); _news('bom', 'Comercial', `Token disparou: +${fmtMoney(b)}!`); } else { _news('ruim', 'Comercial', 'O token despencou — bônus virou pó.'); } } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 150000, make: ({ u }) => { const a = rnd(2, 5) * 10000; return { title: '❤️ Live beneficente', text: `A comunidade propôs uma live de caridade com a line-up.`, choices: [{ t: `Doar a arrecadação (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Doação — live beneficente'); _mo(u, 6); _news('bom', 'Comunidade', 'A torcida amou o gesto — moral em alta.'); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(12, 25) * 10000; return { title: '🏦 Aporte relâmpago de investidor', text: `Um fundo de esports quer entrar com um cheque — mas quer cadeira no conselho.`, choices: [
+      { t: `Aceitar (+${fmtMoney(a)}, mais cobrança)`, fn: () => { _gain(u, a, 'Aporte de investidor'); _mo(u, -3); _news('serio', 'Diretoria', `Aporte de ${fmtMoney(a)} — a régua de resultados subiu.`); } },
+      { t: 'Recusar (manter autonomia)', fn: () => { _mo(u, 2); _news('evento', 'Diretoria', 'Você preferiu manter o controle da org.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u, star }) => { const a = rnd(3, 7) * 10000; return { title: '📈 Recorde de views num clipe', text: `Um clutch do ${star.n} viralizou e monetizou pesado.`, choices: [{ t: `Faturar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Receita de clipe viral'); _eg(star, 4); _news('bom', 'Mídia', `Clipe viral: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', when: c => c.u.budget > 400000, make: ({ u }) => { const a = rnd(9, 18) * 10000; return { title: '🏠 Reajuste da gaming house', text: `O aluguel da gaming house subiu na renovação do contrato.`, choices: [{ t: `Renovar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Reajuste de aluguel da sede'); _news('serio', 'Operação', `Aluguel renovado: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(4, 8) * 10000; return { title: '🎮 Cota de conteúdo com dev', text: `Uma publisher pagou por um vídeo promocional com o time.`, choices: [{ t: `Receber (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Conteúdo patrocinado (publisher)'); _news('bom', 'Comercial', `Conteúdo pago: +${fmtMoney(a)}.`); } }] }; } },
+
+  { w: 2, cat: 'dinheiro', when: c => c.u.sponsors && (c.u.sponsors.minors || []).length < sponsorTargetMinors(c.u), make: ({ u }) => ({ title: '🤝 Marca bate à porta', text: `Uma marca em ascensão quer patrocinar o time, de olho no seu momento.`, choices: [
+      { t: 'Fechar contrato', fn: () => { const b = pickBrand(MINOR_SPONSORS, usedSponsorNames(u)); if (b) { const ym = G.date.getFullYear() * 12 + G.date.getMonth(); const c = makeSponsorContract(u, 'minor', b, u.sponsors.minors.length, ym, rnd(1, 6), rnd(2, 4)); u.sponsors.minors.push(c); _news('bom', 'Patrocínio', `Novo patrocinador: ${b.n} · ${fmtMoney(c.annual)}/ano.`); } } },
+      { t: 'Recusar por ora', fn: () => { _mo(u, -1); _news('evento', 'Patrocínio', 'Você deixou a proposta na mesa.'); } }] }) },
+  { w: 1, cat: 'dinheiro', when: c => c.u.sponsors && sponsorList(c.u).length > 0, make: ({ u }) => ({ title: '📃 Cobrança de patrocinador', text: `Um patrocinador ligou exigindo mais visibilidade e resultados.`, choices: [
+      { t: 'Prometer entregar', fn: () => { _mo(u, -1); const sp = pick(sponsorList(u)); _news('serio', 'Patrocínio', `${sp ? sp.name : 'O patrocinador'} está de olho nos próximos resultados.`); } },
+      { t: 'Ignorar a pressão', fn: () => { u.sponsorStreak = clamp((u.sponsorStreak || 0) + 2, 0, SPONSOR_STREAK_LIMIT + 1); _news('evento', 'Patrocínio', 'Você não deu bola pra cobrança — a pressão por resultados subiu.'); } }] }) },
+
+  /* ===== VESTIÁRIO / CONFLITOS ===== */
+  { w: 3, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '💥 Atrito no vestiário', text: `${p.n} e ${p2.n} bateram boca sobre chamadas de estratégia.`, choices: [
+      { t: 'Levar pro psicólogo', fn: () => { _mo(u, u.infra.psico > 0 ? 8 : 2); _news('evento', 'Bastidores', u.infra.psico > 0 ? 'O psicólogo mediou e o clima melhorou.' : 'Sem psicólogo, foi conversa improvisada.'); } },
+      { t: 'Deixar resolverem sozinhos', fn: () => { if (Math.random() < .5) { _mo(u, -7); computeChemistry(u); } else { _mo(u, 3); } _news('evento', 'Bastidores', 'Eles que se entendam...'); } }] }) },
+  { w: 3, cat: 'vestiario', make: ({ u, p }) => ({ title: '🌃 Foi pra night!', text: `${p.n} foi flagrado numa balada dias antes do campeonato.`, choices: [
+      { t: 'Multar e treinar dobrado', fn: () => { _fo(p, -8); _pm(p, -6); _mo(u, 4); _news('evento', 'Vestiário', `${p.n} foi multado. Disciplina restaurada.`); } },
+      { t: 'Passar pano (somos família)', fn: () => { _pm(p, 8); _fr(p, -10); _mo(u, -3); if (Math.random() < .3) _fo(p, -12); _news('evento', 'Bastidores', `Você passou pano.`); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, star }) => ({ title: '🎤 Estrela quer mais protagonismo', text: `${star.n} reclamou de não ser o foco das jogadas.`, choices: [
+      { t: 'Montar sistema em torno dele', fn: () => { _eg(star, 5); _pm(star, 8); u.roster.filter(x => x !== star).forEach(x => _fr(x, 4)); _news('evento', 'Tática', `Sistema passa pelo ${star.n} — os outros que se ajustem.`); } },
+      { t: 'Cortar as asas', fn: () => { _fr(star, 14); _pm(star, -6); _mo(u, 3); _news('serio', 'Vestiário', `${star.n} não gostou, mas o grupo respeitou.`); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, weak }) => ({ title: '⏰ Sempre atrasado', text: `${weak.n} chegou atrasado ao treino pela terceira vez.`, choices: [
+      { t: 'Dar bronca dura', fn: () => { _pm(weak, -4); _fo(weak, 3); _mo(u, 2); _news('evento', 'Disciplina', `${weak.n} levou bronca e caiu na real.`); } },
+      { t: 'Ignorar', fn: () => { _mo(u, -4); u.roster.forEach(x => _fr(x, 2)); _news('evento', 'Bastidores', 'O grupo achou que faltou pulso.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '📱 Subtweet polêmico', text: `${p.n} soltou uma indireta que parecia mirar ${p2.n}.`, choices: [
+      { t: 'Reunião pra limpar o ar', fn: () => { _mo(u, 4); _fr(p, -6); _fr(p2, -6); _news('evento', 'Bastidores', 'Conversaram e resolveram na moral.'); } },
+      { t: 'Mandar apagar e seguir', fn: () => { _pm(p, -3); _news('evento', 'Mídia', 'Tweet apagado, mas o print já corria.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u }) => ({ title: '🎧 Guerra de playlist', text: `Ninguém concorda com o som da sala de treino.`, choices: [
+      { t: 'Cada um no seu fone', fn: () => { _mo(u, 1); _news('evento', 'Bastidores', 'Paz de fone. Cada um no seu mundo.'); } },
+      { t: 'Rodízio democrático', fn: () => { _mo(u, 3); computeChemistry(u); _news('evento', 'Bastidores', 'Rodízio de playlist aproximou o grupo.'); } }] }) },
+  { w: 1, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '🃏 Guerra de trotes', text: `${p.n} encheu o quarto de ${p2.n} de copos d'água. Vingança a caminho.`, choices: [
+      { t: 'Deixar rolar (é saudável)', fn: () => { _mo(u, 5); computeChemistry(u); _news('evento', 'Bastidores', 'Zoeira uniu o elenco.'); } },
+      { t: 'Cortar a brincadeira', fn: () => { _mo(u, -2); _news('evento', 'Bastidores', 'Você matou o clima da resenha.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u }) => ({ title: '🧑‍🏫 Coach x estrela', text: `O coach e o astro discordam publicamente da abordagem tática.`, choices: [
+      { t: 'Bancar o coach', fn: () => { _mo(u, u.coach && u.coach.tactic > 60 ? 5 : 1); _fr(u.roster[0], 6); _news('serio', 'Comissão', 'Você bancou a comissão técnica.'); } },
+      { t: 'Bancar o jogador', fn: () => { _eg(u.roster[0], 6); _mo(u, -2); _news('serio', 'Comissão', 'O coach ficou desprestigiado.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ weak }) => ({ title: '🪑 Reserva insatisfeito', text: `${weak.n} está frustrado no banco e cogita pedir pra sair.`, choices: [
+      { t: 'Prometer mais oportunidades', fn: () => { _fr(weak, -12); _pm(weak, 6); _news('evento', 'Vestiário', `${weak.n} respirou aliviado.`); } },
+      { t: 'Ser franco (é reserva mesmo)', fn: () => { _fr(weak, 10); _pm(weak, -5); _news('serio', 'Vestiário', `${weak.n} engoliu seco.`); } }] }) },
+  { w: 1, cat: 'vestiario', make: ({ u, p }) => ({ title: '🥗 Treta da dieta', text: `O nutricionista cortou o lanche favorito de ${p.n} e o clima ficou tenso.`, choices: [
+      { t: 'Manter a dieta', fn: () => { _fr(p, 5); if (u.infra.nutri > 0) _fo(p, 3); _news('evento', 'Performance', 'Disciplina alimentar mantida.'); } },
+      { t: 'Liberar o cheat day', fn: () => { _pm(p, 5); _mo(u, 2); _news('evento', 'Bastidores', 'Cheat day aprovado — moral em alta.'); } }] }) },
+
+  /* ===== LESÃO / SAÚDE ===== */
+  { w: 3, cat: 'saude', make: ({ p }) => ({ title: '🤒 Jogador doente', text: `${p.n} acordou com febre e mal-estar.`, choices: [
+      { t: 'Descansar (poupar)', fn: () => { _inj(p, rnd(3, 7)); _news('evento', 'Médico', `${p.n} de molho por alguns dias.`); } },
+      { t: 'Forçar a presença', fn: () => { _fo(p, -10); _pm(p, -5); if (Math.random() < .4) _inj(p, rnd(5, 10)); _news('evento', 'Médico', `${p.n} jogou doente. Arriscado.`); } }] }) },
+  { w: 3, cat: 'saude', make: ({ u, vidro }) => ({ title: '🩼 Lesão no treino', text: `${vidro.n} sentiu dores ${pick(['no pulso', 'nas costas', 'no ombro', 'no cotovelo'])}.`, choices: [
+      { t: 'Tratar com o fisio', fn: () => { const d = u.infra.fisio > 0 ? rnd(4, 8) : rnd(8, 16); _inj(vidro, d); _news('evento', 'Fisio', `${vidro.n} fora ~${d} dias.${u.infra.fisio > 0 ? ' Fisio acelerou.' : ' Sem fisio, mais lento.'}`); } },
+      { t: 'Ignorar e seguir', fn: () => { _inj(vidro, rnd(12, 24)); _fo(vidro, -15); _news('ruim', 'Médico', `${vidro.n} agravou a lesão.`); } }] }) },
+  { w: 2, cat: 'saude', make: ({ u }) => ({ title: '🍔 Intoxicação alimentar', text: `Metade da line-up passou mal com a comida do hotel na véspera do jogo.`, choices: [
+      { t: 'Poupar os afetados', fn: () => { u.roster.slice(0, 3).forEach(x => _inj(x, rnd(2, 4))); _news('serio', 'Médico', 'Alguns titulares vão desfalcar.'); } },
+      { t: 'Medicar e jogar', fn: () => { u.roster.forEach(x => _fo(x, -rnd(3, 7))); _news('evento', 'Médico', 'Jogaram abatidos.'); } }] }) },
+  { w: 2, cat: 'saude', make: ({ star }) => ({ title: '😵 Burnout à vista', text: `${star.n} anda exausto da rotina puxada de viagens e scrims.`, choices: [
+      { t: 'Dar uma folga', fn: () => { _pm(star, 10); _fr(star, -12); _fo(star, -3); _news('evento', 'Saúde mental', `${star.n} recarregou as energias.`); } },
+      { t: 'Segurar o rojão', fn: () => { _fo(star, -6); _fr(star, 8); if (Math.random() < .3) _inj(star, rnd(4, 8)); _news('serio', 'Saúde mental', `${star.n} seguiu no limite.`); } }] }) },
+  { w: 1, cat: 'saude', make: ({ u, p }) => ({ title: '💤 Insônia pré-Major', text: `${p.n} não consegue dormir com a pressão do campeonato.`, choices: [
+      { t: 'Rotina de sono com o psico', fn: () => { _fo(p, u.infra.psico > 0 ? 4 : 1); _pm(p, 4); _news('evento', 'Performance', 'Rotina ajustada.'); } },
+      { t: 'Deixar pra lá', fn: () => { _fo(p, -5); _news('evento', 'Performance', 'Noites mal dormidas cobraram o preço.'); } }] }) },
+  { w: 1, cat: 'saude', make: ({ p }) => ({ title: '🦷 Emergência no dente', text: `${p.n} teve uma dor de dente absurda antes de viajar.`, choices: [{ t: 'Resolver rápido no dentista', fn: () => { _inj(p, rnd(1, 3)); _news('evento', 'Médico', `${p.n} tratou e liberou.`); } }] }) },
+  { w: 1, cat: 'saude', make: ({ p }) => ({ title: '👀 Fadiga visual', text: `${p.n} reclama de vista cansada nas sessões longas de treino.`, choices: [
+      { t: 'Regular telas e pausas', fn: () => { _fo(p, 3); _news('evento', 'Performance', 'Ergonomia ajustada — forma melhora.'); } },
+      { t: 'Seguir o ritmo', fn: () => { _fo(p, -3); _news('evento', 'Performance', 'Mais horas de tela, menos precisão.'); } }] }) },
+
+  /* ===== MERCADO / CENA ===== */
+  { w: 2, cat: 'mercado', make: ({ star }) => ({ title: '🕵️ Assédio ao seu craque', text: `Um top team estrangeiro sondou ${star.n} nos bastidores.`, choices: [
+      { t: 'Blindar com conversa (moral)', fn: () => { _pm(star, 6); _fr(star, -6); _news('serio', 'Mercado', `${star.n} reafirmou compromisso — por ora.`); } },
+      { t: 'Ignorar o assédio', fn: () => { if (Math.random() < .4) { _fr(star, 8); } _news('evento', 'Mercado', 'Você não deu bola pro assédio.'); } }] }) },
+  { w: 2, cat: 'mercado', make: ({ u }) => ({ title: '💎 Joia da base aparece', text: `Um moleque de 17 anos está destruindo nas ligas amadoras e mora perto da sua sede.`, choices: [
+      { t: 'Convidar pra treinar junto', fn: () => { _mo(u, 3); _news('bom', 'Base', 'A promessa vai treinar com o time — de olho no futuro.'); } },
+      { t: 'Deixar pra depois', fn: () => { _news('evento', 'Base', 'Ficou pra outra janela.'); } }] }) },
+  { w: 2, cat: 'mercado', make: ({ weak }) => ({ title: '📞 Proposta de empréstimo', text: `Um time de acesso quer ${weak.n} emprestado pra ganhar ritmo.`, choices: [
+      { t: 'Emprestar (ele evolui)', fn: () => { _fo(weak, 4); _fr(weak, -8); _news('serio', 'Mercado', `${weak.n} vai jogar com regularidade e voltar melhor.`); } },
+      { t: 'Segurar no elenco', fn: () => { _news('evento', 'Mercado', 'Você preferiu manter o plantel completo.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ u, star }) => ({ title: '📰 Vaza rumor de saída', text: `Um jornalista publicou que ${star.n} já estaria de saída — sem fonte confirmada.`, choices: [
+      { t: 'Desmentir oficialmente', fn: () => { _pm(star, 3); _mo(u, 2); _news('evento', 'Mídia', 'Nota oficial acalmou a torcida.'); } },
+      { t: 'Não comentar', fn: () => { _fr(star, 4); _news('evento', 'Mídia', 'O silêncio alimentou a fofoca.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ u }) => ({ title: '🔍 Analista pede reforço', text: `A comissão mapeou uma carência e sugere um alvo no mercado.`, choices: [
+      { t: 'Anotar pra próxima janela', fn: () => { _mo(u, 1); _news('evento', 'Scouting', 'Alvo mapeado para a janela.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ star }) => ({ title: '🎖️ Lenda elogia seu jogador', text: `Um ídolo aposentado rasgou elogios ao ${star.n} num podcast.`, choices: [{ t: 'Que orgulho', fn: () => { _pm(star, 6); _eg(star, 4); _news('bom', 'Cena', `${star.n} ganhou moral com o elogio.`); } }] }) },
+
+  /* ===== MORAL / MOMENTO ===== */
+  { w: 2, cat: 'moral', when: c => c.u.budget > 120000, make: ({ u }) => { const a = rnd(2, 5) * 10000; return { title: '🏝️ Retiro de integração', text: `O grupo quer um fim de semana de integração fora da rotina.`, choices: [
+      { t: `Bancar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Retiro de integração'); _mo(u, 8); computeChemistry(u); _news('bom', 'Bastidores', 'Time voltou unido do retiro.'); } },
+      { t: 'Fica pra outra', fn: () => { _mo(u, -1); _news('evento', 'Bastidores', 'Retiro adiado.'); } }] }; } },
+  { w: 2, cat: 'moral', make: ({ u }) => ({ title: '💌 Enxurrada de fan mail', text: `A caixa postal da org lotou de cartas e desenhos da torcida.`, choices: [{ t: 'Mostrar pro elenco', fn: () => { _mo(u, 5); _news('bom', 'Torcida', 'O carinho da torcida animou o vestiário.'); } }] }) },
+  { w: 2, cat: 'moral', make: ({ u, p }) => ({ title: '🎂 Aniversário na concentração', text: `É aniversário de ${p.n} bem no meio do campeonato.`, choices: [
+      { t: 'Surpresa com bolo', fn: () => { _pm(p, 8); _mo(u, 4); _news('evento', 'Bastidores', `Festinha rápida — ${p.n} ficou feliz.`); } },
+      { t: 'Foco total, comemora depois', fn: () => { _fo(p, 2); _news('evento', 'Bastidores', 'Comemoração ficou pro pós-evento.'); } }] }) },
+  { w: 1, cat: 'moral', make: ({ u }) => ({ title: '🎬 Documentário nos bastidores', text: `Uma produtora quer gravar um doc da temporada do time.`, choices: [
+      { t: 'Abrir as portas', fn: () => { _mo(u, 3); _news('bom', 'Mídia', 'Câmeras entram — exposição e moral em alta.'); } },
+      { t: 'Preservar a privacidade', fn: () => { _mo(u, 1); _news('evento', 'Mídia', 'Bastidores seguem fechados.'); } }] }) },
+  { w: 1, cat: 'moral', make: ({ u, star }) => ({ title: '🏡 Ídolo em casa', text: `${star.n} foi recebido como herói na cidade natal.`, choices: [{ t: 'Aproveitar a energia', fn: () => { _pm(star, 8); _mo(u, 2); _news('bom', 'Torcida', `${star.n} voltou renovado.`); } }] }) },
+  { w: 1, cat: 'moral', when: c => c.u.budget > 100000, make: ({ u }) => { const a = rnd(1, 3) * 10000; return { title: '🗣️ Palestrante motivacional', text: `Um coach de alta performance se ofereceu para uma sessão com o time.`, choices: [
+      { t: `Contratar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Sessão de alta performance'); _mo(u, 6); _news('bom', 'Performance', 'Sessão pegou o grupo — moral em alta.'); } },
+      { t: 'Dispensar', fn: () => { _news('evento', 'Performance', 'Você achou papo furado.'); } }] }; } },
+
+  /* ===== IMPRENSA / TORCIDA ===== */
+  { w: 2, cat: 'imprensa', make: ({ u, star }) => ({ title: '🏆 Indicação ao top da HLTV', text: `${star.n} entrou na lista de cotados para o top mundial do ano.`, choices: [{ t: 'Reconhecimento merecido', fn: () => { _pm(star, 6); _eg(star, 5); _mo(u, 3); _news('bom', 'Cena', `${star.n} nos holofotes globais.`); } }] }) },
+  { w: 2, cat: 'imprensa', make: ({ u, p }) => ({ title: '🎙️ Entrevista polêmica', text: `${p.n} alfinetou um rival numa entrevista quente.`, choices: [
+      { t: 'Comprar a treta (marketing)', fn: () => { _mo(u, 4); _eg(p, 4); _news('evento', 'Mídia', 'A rivalidade bombou o engajamento.'); } },
+      { t: 'Pedir desculpas públicas', fn: () => { _pm(p, -3); _mo(u, 1); _news('evento', 'Mídia', 'Nota de recuo esfriou o barraco.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u, p }) => ({ title: '🧯 Tweet antigo ressurge', text: `Um tweet velho e infeliz de ${p.n} voltou a circular.`, choices: [
+      { t: 'Retratação sincera', fn: () => { _pm(p, -2); _mo(u, 1); _news('serio', 'Mídia', `${p.n} se retratou publicamente.`); } },
+      { t: 'Ignorar a onda', fn: () => { if (Math.random() < .5) _mo(u, -4); _news('evento', 'Mídia', 'A org optou pelo silêncio.'); } }] }) },
+  { w: 2, cat: 'imprensa', make: ({ u }) => ({ title: '📢 Petição da torcida', text: `Fãs criaram uma petição pedindo mudanças na line-up.`, choices: [
+      { t: 'Ouvir e responder', fn: () => { _mo(u, 2); _news('evento', 'Torcida', 'Comunicado alinhou expectativas.'); } },
+      { t: 'Não ceder à pressão', fn: () => { _mo(u, -2); _news('evento', 'Torcida', 'Você bancou o elenco atual.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '🥰 Momento wholesome viral', text: `Um jogador ajudou um fã mirim no meet&greet e a cena viralizou pelo carinho.`, choices: [{ t: 'Que lindo', fn: () => { _mo(u, 5); _news('bom', 'Torcida', 'A internet se derreteu pela org.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '📊 Mesa de análise elogia', text: `Os analistas do desk apontaram seu time como o mais consistente do momento.`, choices: [{ t: 'Bora manter', fn: () => { _mo(u, 4); _news('bom', 'Cena', 'Reconhecimento da crítica animou o grupo.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '🎽 Reveal da nova jersey', text: `O lançamento da camisa dividiu opiniões — metade amou, metade odiou.`, choices: [
+      { t: 'Abraçar o polêmico', fn: () => { _mo(u, 2); _news('evento', 'Comercial', 'A treta vendeu camisa igual.'); } },
+      { t: 'Ajustar o design', fn: () => { _news('evento', 'Comercial', 'Segunda versão agradou mais.'); } }] }) },
+
+  /* ===== TREINO / TÁTICA ===== */
+  { w: 2, cat: 'tatica', make: ({ u }) => ({ title: '🧠 Estratégia nova descoberta', text: `A comissão desenhou um default inédito num mapa do pool.`, choices: [
+      { t: 'Refinar em scrim', fn: () => { u.roster.forEach(x => _fo(x, 2)); _mo(u, 2); _news('bom', 'Tática', 'Nova estratégia afiada nos treinos.'); } },
+      { t: 'Guardar de surpresa', fn: () => { _news('evento', 'Tática', 'Carta na manga para o momento certo.'); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ weak }) => ({ title: '🎯 Slump de mira', text: `${weak.n} está numa seca de mira preocupante nos treinos.`, choices: [
+      { t: 'Rotina extra de aim', fn: () => { _fo(weak, 4); _pm(weak, -1); _news('evento', 'Treino', `${weak.n} focou em recuperar a mira.`); } },
+      { t: 'Dar um tempo da tela', fn: () => { _pm(weak, 5); _news('evento', 'Treino', `${weak.n} respirou pra destravar.`); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ u }) => ({ title: '🎥 VOD review reveladora', text: `A análise de demos expôs um vício de posicionamento do time.`, choices: [{ t: 'Corrigir na raiz', fn: () => { u.roster.forEach(x => _fo(x, 1)); _mo(u, 2); _news('evento', 'Análise', 'Ajuste coletivo aplicado.'); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ u }) => ({ title: '🤼 Bloco de scrims contra top', text: `Um top team topou uma semana de scrims de alto nível.`, choices: [
+      { t: 'Encarar (aprende apanhando)', fn: () => { u.roster.forEach(x => _fo(x, rnd(1, 4))); _mo(u, Math.random() < .5 ? 3 : -2); _news('serio', 'Treino', 'Scrims duras, aprendizado real.'); } },
+      { t: 'Manter scrims tranquilas', fn: () => { _mo(u, 1); _news('evento', 'Treino', 'Semana de scrims mais leve.'); } }] }) },
+
+  /* ===== EASTER EGGS ===== */
+  { w: 1, cat: 'egg', make: () => _egg('🐭 "Just go fast"', 'Um bilhete anônimo na mesa: "às vezes a melhor tática é ir rápido e confiar no aim". Filosofia ou preguiça?') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🔫 One tap, one kill', 'Um veterano contou aos novatos a lenda do clutch 1v5 que decidiu um Major. Inspiração pura.'), choices: [{ t: 'Que história', fn: () => _mo(u, 5) }] }) },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🥤 "Aspas no chat"', 'A torcida criou um meme com a org que viralizou. Engajamento explodiu.'), choices: [{ t: 'kkkk icônico', fn: () => { _gain(u, 80000, 'Meme viralizou — engajamento'); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🧱 Wallbang da sorte', 'No treino, alguém acertou um wallbang absurdo de olhos quase fechados. Virou piada do ano.') },
+  { w: 1, cat: 'egg', make: ({ star }) => ({ ..._egg('🐐 GOAT talk', `Um podcast colocou ${star.n} na conversa de GOAT. O ego subiu junto com a moral.`), choices: [{ t: 'Merecido', fn: () => { _eg(star, 6); _pm(star, 6); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('💿 Saudade de 1.6', 'A galera passou a madrugada relembrando o CS 1.6 e as LANs de antigamente. Nostalgia total.') },
+  { w: 1, cat: 'egg', make: () => _egg('🗺️ de_dust2 forever', 'Discussão eterna: dust2 é clássico atemporal ou já cansou? O vestiário se dividiu.') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🥷 The ninja defuse', 'Alguém tentou um ninja defuse no treino e conseguiu. A sala veio abaixo.'), choices: [{ t: 'INSANO', fn: () => _mo(u, 3) }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('💨 Smoke que ninguém pediu', 'Um jogador soltou a smoke mais aleatória da história e mesmo assim funcionou. Ninguém entendeu.') },
+  { w: 1, cat: 'egg', make: ({ weak }) => ({ ..._egg('💰 Eco round herói', `${weak.n} deu ACE de pistola no eco e a torcida enlouqueceu.`), choices: [{ t: 'LENDÁRIO', fn: () => { _pm(weak, 6); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🌑 AWP no escuro', 'Faltou luz na gaming house e um AWPer acertou uma no escuro só pelo som. Mito.') },
+  { w: 1, cat: 'egg', make: () => _egg('🧀 Cache voltou?', 'Boato de que o Cache seria reformulado agitou o vestiário por um dia inteiro.') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🚀 Boost impossível', 'A dupla descobriu um boost improvável que ninguém sabia que existia no mapa.'), choices: [{ t: 'Anota aí', fn: () => _mo(u, 2) }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🎩 "Trust the process"', 'Um jogador tatuou "trust the process" no braço no dia de folga. O grupo debochou com carinho.') },
+];
 export function resolveEvent(i) {
   const ev = G.pendingEvent; if (!ev) return;
   ev.choices[i].fn();

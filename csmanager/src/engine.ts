@@ -714,6 +714,8 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   G.freeAgents = makeFreeAgents(eraKey, teamIdx < 0 ? 26 : 16);  // scratch tem mercado mais rico p/ montar o time do zero
   world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
   normalizeState();
+  // normalizeState() acima já semeou a carteira de patrocínios (seedSponsors) para o time novo
+  G.nextEventDay = G.date.getTime() + rnd(90, 200) * DAY_MS;             // primeiro evento aleatório em ~3–7 meses
   if (teamIdx < 0) injectDebutEvent(userTeamObj, startY, 45);            // scratch: ~1,5 mês p/ montar o elenco antes de estrear
   else if (userTeamObj.rep < 72) injectDebutEvent(userTeamObj, startY, 14); // base com elenco: estreia rápida
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
@@ -1100,16 +1102,26 @@ function atStop() {
 }
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-function stepOneDay() {
-  G.date = new Date(G.date.getTime() + 86400000);
-  if (G.date.getMonth() === 0 && G.date.getDate() === 1) {
-    G.year = G.date.getFullYear();
+/* Rollover de ano ROBUSTO a saltos de data: um torneio pode empurrar G.date por cima do 1º/jan
+   (finishTournament salta p/ o fim do evento), o que antes pulava a virada e o calendário do ano seguinte
+   NUNCA era gerado (efeito: temporadas alternadas ficavam sem eventos). Aqui recuperamos cada ano perdido. */
+function rolloverYears() {
+  let rolled = false;
+  while (G.date.getFullYear() > G.year) {
+    G.year++;
     G.calendar = G.calendar.concat(buildCalendar(G.year, G.era));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
     ageAndDevelop();
+    evaluateSponsorSeasonEnd(userTeam());   // fecha a temporada dos patrocinadores (avalia demandas + zera trackers)
+    rolled = true;
   }
+  return rolled;
+}
+function stepOneDay() {
+  G.date = new Date(G.date.getTime() + 86400000);
+  rolloverYears();
   if (G.date.getDate() === 1) { monthlyFinance(); developPlayers(); aiMarketTick(); aiBidForUserPlayers(); }
   resolveNegotiations();
   replenishAITeams();
@@ -1127,7 +1139,9 @@ function stepOneDay() {
     } else {
       const champ = simulateFullTournament(t);
       G.nextTournamentDone.add(eventKey(t));
-      pushNews('serio', 'Imprensa', `${t.name} ocorreu sem ${userTeam().name}.${champ ? ` Campeão: ${champ.name}.` : ''} Acompanhe o ranking.`);
+      const u2 = userTeam();
+      pushNews('serio', 'Imprensa', champ ? `🏆 ${champ.name} conquista o ${t.name}` : `${t.name} chega ao fim`,
+        `${champ ? `A ${champ.name} levantou o troféu do ${t.name}, em ${t.city}, num campeonato que a ${u2.name} ficou de fora.` : `O ${t.name} (${t.city}) foi concluído sem a presença da ${u2.name}.`}\n\nO circuito não para: cada evento redistribui os pontos do ranking mundial. A ${u2.name} aparece agora em #${u2.rank} — ficar de fora dos grandes torneios custa posições e esfria o apelo comercial. De olho no calendário para garantir as próximas vagas.\n\nCampeão: ${champ ? champ.name : '—'}\nSede: ${t.city}\nSeu ranking: #${u2.rank}`);
     }
   }
   scheduleNext();
@@ -1169,7 +1183,8 @@ function ageAndDevelop() {
       const p = team.roster[i];
       if (Math.random() < retireChance(p)) {
         team.roster.splice(i, 1); retiredNames.push(p.n); retiredCount++;
-        if (team.isUser) pushNews('serio', 'Aposentadoria', `🎖️ ${p.n} (${p.age}a) pendurou o mouse após ${(p.career || []).length} eventos. Busque um substituto.`);
+        if (team.isUser) { const titles = (p.career || []).filter(c => c.placement === 1).length; pushNews('serio', 'Aposentadoria', `🎖️ ${p.n} pendura o mouse aos ${p.age} anos`,
+          `Fim de uma era: ${p.n} anunciou a aposentadoria e deixa ${team.name}.\n\nJogador: ${p.n} (${p.age} anos, OV ${p.ov})\nEventos na carreira: ${(p.career || []).length}\nTítulos conquistados: ${titles}\nFunção: ${(p.roles && p.roles[0]) || '—'}\n\nAbre-se uma vaga no elenco. Vá ao Mercado buscar um substituto à altura antes do próximo campeonato — jogar curto de elenco custa caro no circuito.`); }
         else if (p.ov >= 82) pushNews('serio', 'Cena', `🎖️ ${p.n} (${p.age}a, OV ${p.ov}) anunciou aposentadoria no ${team.name}.`);
       }
     }
@@ -1199,16 +1214,18 @@ function developPlayers() {
         p.sk = Math.max(35, p.sk - step); changed = true;
       }
       if (changed) { p.attrs = deriveAttrs(p); p.ov = overall(p); p.value = valueOf(p);
-        if (team.isUser) { if (p.ov > before) risers.push(p); else if (p.ov < before) fallers.push(p); } }
+        if (team.isUser) { const e = { n: p.n, role: (p.roles && p.roles[0]) || '', before, ov: p.ov, age: p.age };
+          if (p.ov > before) risers.push(e); else if (p.ov < before) fallers.push(e); } }
     });
   });
+  const devLine = e => `${e.n}${e.role ? ` (${e.role})` : ''}: OV ${e.before} → ${e.ov} (${e.ov > e.before ? '+' : ''}${e.ov - e.before})`;
   if (u.trainMap) { const tf = 0.35 + u.infra.treino * 0.12; let gained = false;
     startingFive(u).forEach(p => { if (!p.mapAff) return; if (Math.random() < tf && (p.mapAff[u.trainMap] || 0) < 14) { p.mapAff[u.trainMap] = Math.min(14, (p.mapAff[u.trainMap] || 0) + (Math.random() < 0.65 ? 1 : 0.5)); gained = true; } });
     if (gained && Math.random() < 0.4) pushNews('serio', 'Treino', `🎯 Treino de ${u.trainMap}: o time evoluiu um pouco no mapa.`, `Foco de treino em ${u.trainMap}. A evolução é gradual e nem todo jogador responde igual — alguns têm mais facilidade que outros.`); }
-  if (risers.length) pushNews('bom', 'Desenvolvimento', `📈 Em evolução: ${[...new Set(risers.map(p => p.n))].join(', ')}.`,
-    `Jovens e atletas no auge subindo de nível${u.infra.treino > 0 ? ' (centro de treino acelerando o processo)' : ''}. Cada um evolui no seu ritmo até atingir o teto individual.`);
-  if (fallers.length) pushNews('serio', 'Desenvolvimento', `📉 Em declínio: ${[...new Set(fallers.map(p => p.n))].join(', ')}.`,
-    `O tempo cobra. Estes jogadores passaram da idade de declínio e começam a perder atributos. Considere renovar o elenco.`);
+  if (risers.length) pushNews('bom', 'Desenvolvimento', `📈 ${risers.length === 1 ? `${risers[0].n} deu um salto de nível` : `${risers.length} atletas do elenco evoluíram este mês`}`,
+    `Relatório de desenvolvimento — evolução de nível dos atletas no último mês.\n\n${risers.map(devLine).join('\n')}\n\nO centro de treino${u.infra.treino > 0 ? ` (nível ${u.infra.treino})` : ' (não construído)'} acelera a evolução de quem ainda não chegou ao teto. Atletas abaixo da idade de pico rendem os maiores saltos — vale segurar contrato antes que valorizem.`);
+  if (fallers.length) pushNews('serio', 'Desenvolvimento', `📉 ${fallers.length === 1 ? `${fallers[0].n} começa a sentir a idade` : `${fallers.length} atletas do elenco em declínio`}`,
+    `Relatório de desenvolvimento — queda de nível por idade no último mês.\n\n${fallers.map(devLine).join('\n')}\n\nEstes atletas passaram da idade de declínio e começam a perder atributos mês a mês. O processo é gradual, mas irreversível — planeje a renovação do elenco e observe o mercado antes que a queda pese em quadra.`);
   // agentes livres: promessa jovem ainda evolui (mais devagar que com time); o resto enferruja parado
   (G.freeAgents || []).forEach(p => {
     p.idleMonths = (p.idleMonths || 0) + 1;
@@ -1282,7 +1299,6 @@ function makeDemand(p) {
 const SPONSOR_GRACE_DAYS = 30;      // recém-fundado ou recém-ativo: patrocínio cheio
 const SPONSOR_FULLDECAY_DAYS = 90;  // parado até aqui → patrocínio no piso (zera)
 const SPONSOR_IDLE_FLOOR = 0.0;     // parado de vez = patrocínio zerado (org só queima caixa)
-const SPONSOR_IDLE_PENALTY = 60000; // multa mensal MÁX. por org parada (multas de patrocínio/estrutura ociosa); some quando você compete
 function lastActivity(team) {
   let d = team.lastPlayedDate || 0;
   if (team.results && team.results.length) d = Math.max(d, team.results[team.results.length - 1].day);
@@ -1306,6 +1322,53 @@ function decayInactive() {
   if (idle > 120 && idle < 160) pushNews('ruim', 'Ranking', `⏳ ${u.name} está há ${Math.round(idle)} dias sem competir — seus pontos antigos estão desbotando e expiram após 1 ano. Jogue torneios para não despencar no ranking.`);
   recalcRanking();
 }
+/* Ledger de caixa do usuário: cada movimentação de dinheiro vira uma linha, consultável na aba Financeiro.
+   Categorias: patrocinio, premiacao, folha, staff, multa, transferencia, rescisao, infra, diretoria. */
+function recordFinance(dir, cat, amount, note) {
+  if (!G) return;
+  const amt = Math.round(Math.abs(amount || 0));
+  if (!amt) return;
+  (G.finance = G.finance || []).push({
+    day: G.date.getTime(), date: fmtDate(G.date),
+    ym: G.date.getFullYear() * 12 + G.date.getMonth(),
+    dir, cat, amount: amt, note: note || '',
+  });
+  if (G.finance.length > 600) G.finance = G.finance.slice(-600);   // ~ vários anos de histórico; save enxuto
+}
+/* divide a premiação de um evento: jogadores levam sua % de PREMIAÇÃO (teto coletivo 60%); do que sobra p/ a org,
+   jogadores com % de LUCRO levam sua fatia (teto 40%). Rastreia ganhos por jogador e acumula totais. Retorna o líquido da org. */
+function distributePrize(u, prize, tName, label) {
+  const rawPrizePct = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
+  const prizePct = Math.min(rawPrizePct, 60);
+  const prizeScale = rawPrizePct > 0 ? prizePct / rawPrizePct : 0;          // proporcional se estourar o teto
+  const playersPrize = Math.round(prize * prizePct / 100);
+  const orgGross = prize - playersPrize;
+  const rawProfitPct = u.roster.reduce((a, p) => a + (p.profitShare || 0), 0);
+  const profitPct = Math.min(rawProfitPct, 40);
+  const profitScale = rawProfitPct > 0 ? profitPct / rawProfitPct : 0;
+  const playersProfit = Math.round(orgGross * profitPct / 100);
+  const net = orgGross - playersProfit;
+  u.budget += net;
+  recordFinance('in', 'premiacao', net, `Premiação · ${tName} (${label})`);
+  u.prizeGross = (u.prizeGross || 0) + prize;
+  u.prizePlayersPaid = (u.prizePlayersPaid || 0) + playersPrize;
+  u.prizeProfitPaid = (u.prizeProfitPaid || 0) + playersProfit;
+  u.prizeOrgNet = (u.prizeOrgNet || 0) + net;
+  u.roster.forEach(p => {
+    const pr = Math.round(prize * (p.prizeShare || 0) / 100 * prizeScale);
+    const pf = Math.round(orgGross * (p.profitShare || 0) / 100 * profitScale);
+    if (pr) p.earnPrize = (p.earnPrize || 0) + pr;
+    if (pf) p.earnProfit = (p.earnProfit || 0) + pf;
+  });
+  return net;
+}
+/* divisão de premiação acumulada, para a aba Financeiro. */
+export function prizeSplit() {
+  const u = userTeam(); if (!u) return null;
+  const players = (u.roster || []).map(p => ({ n: p.n, nat: p.nat, prizeShare: p.prizeShare || 0, profitShare: p.profitShare || 0, earnPrize: p.earnPrize || 0, earnProfit: p.earnProfit || 0 }))
+    .sort((a, b) => (b.earnPrize + b.earnProfit) - (a.earnPrize + a.earnProfit));
+  return { gross: u.prizeGross || 0, orgNet: u.prizeOrgNet || 0, playersPrize: u.prizePlayersPaid || 0, playersProfit: u.prizeProfitPaid || 0, players, hasProfit: players.some(p => p.profitShare > 0) };
+}
 function monthlyFinance() {
   recalcRanking();
   decayInactive();
@@ -1318,16 +1381,335 @@ function monthlyFinance() {
     t.budget = Math.max(-3000000, t.budget + income - Math.round(wages * 1.4) - Math.round(income * 0.5) - 15000);
   } });
   const u = userTeam();
-  const wages = u.roster.reduce((a, p) => a + p.salary, 0) + 10000 * (1 + u.infra.midia);
-  const staffCost = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
-  const sponsor = sponsorIncome(u) + rnd(-6000, 10000);
-  const af = activityFactor(u);
-  const idlePenalty = Math.round((1 - af) * SPONSOR_IDLE_PENALTY);   // só morde org parada; zero quando ativo
-  const net = sponsor - wages - staffCost - idlePenalty;
-  u.budget += net;
-  pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `Fechamento do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}. Caixa: ${fmtMoney(u.budget)}.`,
-    `Receita de patrocínios: ${fmtMoney(sponsor)}${af < 0.98 ? ` (${Math.round(af * 100)}% — patrocínio reduzido por inatividade)` : ''}\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}${idlePenalty > 0 ? `\nMulta por inatividade: -${fmtMoney(idlePenalty)}` : ''}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nDica: patrocínio cresce com reputação, ranking e setor de mídia — e MINGUA se você ficar muito tempo sem disputar eventos. Premiações de campeonato são o maior salto de caixa.`);
+  const { payroll: wages, staff: staffCost } = fixedCosts(u);
+  u.budget -= (wages + staffCost);
+  recordFinance('out', 'folha', wages, 'Folha salarial do elenco');
+  recordFinance('out', 'staff', staffCost, 'Staff & operação');
+  const paid = tickSponsors(u);          // paga as cotas anuais vencidas e renova/repõe contratos
+  fillSponsorGaps(u);                    // a diretoria busca reposição para vagas de patrocínio
+  const net = paid - wages - staffCost;
+  pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `${net >= 0 ? `💰 Mês no azul: +${fmtMoney(net)} no caixa` : `🔻 Mês no vermelho: ${fmtMoney(net)} no caixa`}`,
+    `Balanço mensal da organização — ${DAYS[G.date.getDay()]}, ${fmtDate(G.date)}.\n\nFolha salarial (jogadores): -${fmtMoney(wages)}\nStaff & operação: -${fmtMoney(staffCost)}${paid > 0 ? `\nCotas de patrocínio recebidas: +${fmtMoney(paid)}` : `\nCotas de patrocínio recebidas: —`}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após o fechamento: ${fmtMoney(u.budget)}\n\nLembre-se: patrocínios são pagos em cotas ANUAIS, então a maioria dos meses fecha no vermelho e as cotas (+ premiações) puxam para o azul. Acompanhe os contratos e as demandas de cada patrocinador na aba Financeiro.`);
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
+}
+
+/* ---- Aba Financeiro: resumo do passado + projeção do futuro (não muta estado) ---- */
+function financeMonthLabel(ym) { const y = Math.floor(ym / 12), m = ((ym % 12) + 12) % 12; return `${MONTHS[m]}/${String(y).slice(2)}`; }
+/* Custos fixos mensais do usuário (folha + staff) — fonte única usada pelo fechamento e pela projeção. */
+function fixedCosts(u) {
+  const payroll = u.roster.reduce((a, p) => a + (p.salary || 0), 0) + 10000 * (1 + u.infra.midia);
+  const staff = (u.infra.psico + u.infra.nutri + u.infra.analista + u.infra.fisio) * 9000 + 15000;
+  return { payroll: Math.round(payroll), staff: Math.round(staff) };
+}
+/* Custos recorrentes + média mensal de patrocínio (cotas anuais / 12), para os cartões da aba Financeiro. */
+function recurringFinance(u) {
+  const { payroll, staff } = fixedCosts(u);
+  const sponsorAnnual = sponsorList(u).reduce((a, s) => a + s.annual, 0);
+  return { payroll, staff, sponsorAnnual, sponsor: Math.round(sponsorAnnual / 12) };
+}
+/* Resumo dos últimos `back` meses (inclui o mês corrente), agregado por categoria. */
+export function financePast(back = 6) {
+  const u = userTeam(); if (!u) return [];
+  const cur = G.date.getFullYear() * 12 + G.date.getMonth();
+  const out = [];
+  for (let i = back - 1; i >= 0; i--) {
+    const ym = cur - i;
+    const rows = (G.finance || []).filter(f => f.ym === ym);
+    const cats = {}; let inflow = 0, outflow = 0;
+    rows.forEach(f => {
+      const signed = f.dir === 'in' ? f.amount : -f.amount;
+      cats[f.cat] = (cats[f.cat] || 0) + signed;
+      if (f.dir === 'in') inflow += f.amount; else outflow += f.amount;
+    });
+    out.push({ ym, label: financeMonthLabel(ym), current: ym === cur, inflow, outflow, net: inflow - outflow, cats, count: rows.length });
+  }
+  return out;
+}
+/* Colocação esperada num evento a partir do rank atual — heurística honesta p/ estimar premiação futura. */
+function expectedPlacement(rank) { return rank <= 2 ? 2 : rank <= 6 ? 4 : rank <= 12 ? 8 : 16; }
+/* Projeção de fluxo de caixa dos próximos `months` meses. Recorrentes assumem atividade competitiva
+   contínua; premiação é ESTIMATIVA baseada no rank atual vs. o field provável de cada evento. */
+export function financeForecast(months = 6) {
+  const u = userTeam();
+  const rec = u ? recurringFinance(u) : { payroll: 0, staff: 0, sponsor: 0, sponsorAnnual: 0 };
+  if (!u) return { months: [], startCash: 0, ...rec };
+  const cur = G.date.getFullYear() * 12 + G.date.getMonth();
+  const today = stripTime(G.date);
+  // torneios futuros para os quais a org é elegível (por rank) ou já convidada/no field
+  const upcoming = (G.calendar || []).filter(t =>
+    t.date >= today && !G.nextTournamentDone.has(eventKey(t)) &&
+    (u.rank <= (t.minRank || 99) || userParticipates(t)));
+  const out = []; let cash = u.budget;
+  for (let i = 0; i < months; i++) {
+    const ym = cur + i, y = Math.floor(ym / 12), m = ((ym % 12) + 12) % 12;
+    const evs = upcoming.filter(t => t.date.getFullYear() === y && t.date.getMonth() === m);
+    let prizeEst = 0; const prizeEvents = [];
+    evs.forEach(t => { const est = placementPrize(t, expectedPlacement(u.rank));
+      prizeEst += est; prizeEvents.push({ name: t.name, tier: t.tier, prize: t.prize, est }); });
+    // cotas de patrocínio caem em meses específicos (aniversário do contrato); projeta assumindo renovação
+    let sponsor = 0; const sponsorEvents = [];
+    sponsorList(u).forEach(s => { const due = Math.max(s.nextPayYM, cur); if (ym >= due && (ym - due) % 12 === 0) { sponsor += s.annual; sponsorEvents.push({ name: s.name, tier: s.tier, annual: s.annual }); } });   // cota vencida (nextPayYM<cur) cai no mês corrente
+    // o mês corrente já fechou (folha/staff já refletidos no caixa); cotas vencidas já pagas → nextPayYM > cur
+    const closes = i > 0;
+    const payroll = closes ? rec.payroll : 0;
+    const staff = closes ? rec.staff : 0;
+    const net = sponsor + prizeEst - payroll - staff;
+    cash += net;
+    out.push({ ym, label: financeMonthLabel(ym), current: i === 0, sponsor, sponsorEvents, payroll, staff, prizeEst, prizeEvents, net, endCash: cash });
+  }
+  return { months: out, startCash: u.budget, ...rec };
+}
+
+/* ================= PATROCÍNIOS (contratos anuais, gestão da diretoria) ================= */
+/* Marcas reais do cenário de CS. `pull` = porte da marca (multiplica o valor da cota). */
+const MASTER_SPONSORS = [
+  { n: 'Betway', cat: 'aposta', pull: 1.12 }, { n: 'GG.BET', cat: 'aposta', pull: 1.02 }, { n: '1xBet', cat: 'aposta', pull: 1.05 },
+  { n: 'Stake', cat: 'aposta', pull: 1.15 }, { n: 'Betano', cat: 'aposta', pull: 1.08 }, { n: 'Rivalry', cat: 'aposta', pull: 0.96 },
+  { n: 'Pinnacle', cat: 'aposta', pull: 0.98 }, { n: 'Red Bull', cat: 'energia', pull: 1.18 }, { n: 'Monster Energy', cat: 'energia', pull: 1.1 },
+  { n: 'Intel', cat: 'tech', pull: 1.2 }, { n: 'HyperX', cat: 'periférico', pull: 1.0 }, { n: 'Logitech G', cat: 'periférico', pull: 1.06 },
+  { n: 'ASUS ROG', cat: 'tech', pull: 1.08 }, { n: 'BMW', cat: 'automotivo', pull: 1.16 }, { n: 'Mercedes-AMG', cat: 'automotivo', pull: 1.14 },
+  { n: 'Vodafone', cat: 'telecom', pull: 1.04 }, { n: 'Mastercard', cat: 'financeiro', pull: 1.12 }, { n: 'Puma', cat: 'vestuário', pull: 1.0 },
+];
+const MINOR_SPONSORS = [
+  { n: 'SteelSeries', cat: 'periférico', pull: 0.9 }, { n: 'Corsair', cat: 'periférico', pull: 0.9 }, { n: 'Razer', cat: 'periférico', pull: 0.95 },
+  { n: 'Secretlab', cat: 'cadeira', pull: 0.85 }, { n: 'Noblechairs', cat: 'cadeira', pull: 0.78 }, { n: 'Turtle Beach', cat: 'periférico', pull: 0.7 },
+  { n: 'Zowie by BenQ', cat: 'periférico', pull: 0.82 }, { n: 'MSI', cat: 'tech', pull: 0.88 }, { n: 'Gigabyte', cat: 'tech', pull: 0.84 },
+  { n: 'G FUEL', cat: 'energia', pull: 0.72 }, { n: 'Grubhub', cat: 'alimentação', pull: 0.75 }, { n: 'Aim Lab', cat: 'software', pull: 0.68 },
+  { n: 'DXRacer', cat: 'cadeira', pull: 0.7 }, { n: 'Alienware', cat: 'tech', pull: 0.92 }, { n: 'Lenovo Legion', cat: 'tech', pull: 0.86 },
+  { n: 'Predator', cat: 'tech', pull: 0.8 }, { n: 'JBL', cat: 'áudio', pull: 0.76 }, { n: 'Philips', cat: 'monitor', pull: 0.74 },
+  { n: 'Bitskins', cat: 'cripto', pull: 0.72 }, { n: 'DMarket', cat: 'cripto', pull: 0.7 }, { n: 'Sportsbet.io', cat: 'aposta', pull: 0.82 },
+  { n: 'Parimatch', cat: 'aposta', pull: 0.84 }, { n: 'Melbet', cat: 'aposta', pull: 0.76 }, { n: 'Betcity', cat: 'aposta', pull: 0.72 },
+];
+function sponsorList(u) { const s = u.sponsors; return s ? [s.master, ...(s.minors || [])].filter(Boolean) : []; }
+function starCount(u) { return (u.roster || []).filter(p => p.ov >= 78).length; }
+function topOv(u) { return (u.roster || []).length ? Math.max(...u.roster.map(p => p.ov)) : 50; }
+/* momento da equipe: moral + colocações recentes (bom desempenho valoriza as cotas). */
+function teamMomentum(u) {
+  let form = 0; (u.history || []).slice(-4).forEach(h => { const pos = h.finalPos || (h.dnp ? 20 : 16); form += pos <= 1 ? 3 : pos <= 2 ? 2 : pos <= 4 ? 1 : pos <= 8 ? 0 : -1.5; });
+  return clamp(0.85 + ((u.morale || 60) - 60) / 120 + form * 0.05, 0.55, 1.45);
+}
+/* valor anual base do patrocínio master, a partir de reputação, ranking, estrelas e momento. */
+function sponsorMasterBase(u) {
+  const rankF = clamp((31 - (u.rank || 30)) / 30, 0.03, 1);
+  const v = 150000 + (u.rep || 40) * 5000 + rankF * 550000 + starCount(u) * 90000 + Math.max(0, topOv(u) - 78) * 15000;
+  return Math.max(120000, Math.round(v * teamMomentum(u) / 10000) * 10000);
+}
+const MINOR_SLOT_FACTOR = [0.32, 0.24, 0.18, 0.13];   // cotas menores decrescentes por slot (até 4 menores)
+/* apelo comercial da org: quantos patrocinadores MENORES ela sustenta (0–4, além do master obrigatório).
+   Depende de ranking, reputação, estrelas do elenco, momento da equipe e participação em eventos. */
+function sponsorAppeal(u) {
+  const rankF = clamp((31 - (u.rank || 30)) / 30, 0, 1);
+  const repF = clamp(((u.rep || 40) - 40) / 50, 0, 1);
+  const activity = activityFactor(u);                     // quem não compete perde apelo comercial
+  return (rankF * 2.2 + repF * 1.4 + starCount(u) * 0.5 + (teamMomentum(u) - 1) * 1.5) * (0.6 + 0.4 * activity);
+}
+function sponsorTargetMinors(u) { return clamp(Math.round(sponsorAppeal(u)), 0, 4); }   // total = 1 master + 0–4 = 1–5
+
+/* ---- DEMANDAS: cada patrocinador tem uma vontade/interesse próprio (metas distintas) ----
+   Cumprir só mantém o patrocinador satisfeito (sem bônus); falhar acumula strikes → aviso → rescisão. */
+const SPONSOR_DEMAND_TOL = 2;   // falhas na demanda que levam à rescisão (falha 1 = aviso, falha 2 = rescisão)
+const DEMAND_COUNTRIES = ['br', 'ru', 'ua', 'dk', 'se', 'fr', 'us', 'fi', 'pl', 'de', 'tr'];
+/* pools de demanda por CATEGORIA da marca — aposta/energia querem visibilidade; tech/periférico querem estrela; etc. */
+const DEMAND_BY_CAT = {
+  aposta: ['major', 'placement', 'activity'], energia: ['major', 'activity', 'placement'],
+  telecom: ['major', 'placement'], financeiro: ['placement', 'major'], automotivo: ['placement', 'major'],
+  'vestuário': ['placement', 'signCountry'], tech: ['keepPlayer', 'signOv', 'placement'],
+  'periférico': ['keepPlayer', 'signOv'], cadeira: ['signOv', 'activity'], monitor: ['signOv', 'activity'],
+  'áudio': ['activity', 'keepPlayer'], software: ['activity', 'signOv'], cripto: ['activity', 'signOv'],
+  'alimentação': ['activity', 'signCountry'],
+};
+/* cria a demanda de um patrocinador conforme a categoria da marca, o tier e o nível atual da org. */
+function makeSponsorDemand(u, cat, tier, ym) {
+  const yr = Math.floor(ym / 12);
+  const star = (u.roster || []).slice().sort((a, b) => b.ov - a.ov)[0];
+  const rank = u.rank || 30;
+  const kind = pick(DEMAND_BY_CAT[cat] || ['placement', 'activity']);
+  const d = { kind, done: false, status: 'ok' };
+  if (kind === 'placement') {
+    let target = rank <= 4 ? 1 : rank <= 8 ? 2 : rank <= 14 ? 4 : rank <= 20 ? 8 : 16;
+    if (tier === 'minor') target = Math.min(16, target <= 2 ? 4 : target * 2);   // menores cobram menos
+    d.target = target;
+    d.label = `Exige ${({ 1: 'ser campeão', 2: 'chegar à final', 4: 'chegar ao Top 4', 8: 'chegar aos playoffs', 16: 'disputar a temporada' }[target])} na temporada`;
+  } else if (kind === 'major') {
+    d.label = 'Exige disputar os Majors';
+  } else if (kind === 'activity') {
+    d.minEvents = clamp(tier === 'master' ? rnd(6, 9) : rnd(4, 6), 3, 10);
+    d.label = `Exige disputar ${d.minEvents}+ eventos por temporada`;
+  } else if (kind === 'signCountry') {
+    d.country = pick(DEMAND_COUNTRIES); d.deadline = (yr + rnd(1, 2)) * 12 + 11;
+    d.label = `Exige um jogador ${flag(d.country)} no elenco até ${Math.floor(d.deadline / 12)}`;
+  } else if (kind === 'signOv') {
+    d.ov = clamp(Math.round(topOv(u) + rnd(1, 4)), 74, 90); d.deadline = (yr + rnd(1, 2)) * 12 + 11;
+    d.label = `Exige um jogador OV ${d.ov}+ no elenco até ${Math.floor(d.deadline / 12)}`;
+  } else if (kind === 'keepPlayer') {
+    if (star) { d.playerId = star.id; d.playerName = star.n; d.label = `Exige manter ${star.n} no elenco`; }
+    else { d.kind = 'activity'; d.minEvents = 5; d.label = 'Exige disputar 5+ eventos por temporada'; }
+  }
+  return d;
+}
+/* cumprir a demanda: só alivia a insatisfação (sem bônus, por decisão de design). */
+function meetDemand(sp) { sp.strikes = Math.max(0, (sp.strikes || 0) - 1); sp.warned = false; if (sp.demand && sp.demand.status !== 'cumprida') sp.demand.status = 'ok'; }
+/* falhar a demanda: acumula strike; PRIMEIRO avisa, e só rescinde se persistir (garante aviso→rescisão). */
+function failDemand(u, sp, reason) {
+  if (!sp) return;
+  sp.strikes = (sp.strikes || 0) + 1;
+  if (sp.demand) sp.demand.status = 'risk';
+  if (sp.strikes >= sp.tolerance && sp.warned) { terminateSponsor(u, sp, reason || (sp.demand && sp.demand.label)); }
+  else if (sp.strikes >= sp.tolerance - 1 && !sp.warned) {
+    sp.warned = true; sp.strikes = Math.min(sp.strikes, sp.tolerance - 1);
+    pushNews('serio', 'Patrocínio', `⚠️ ${sp.name} insatisfeito — ${(sp.demand ? sp.demand.label : 'demanda não cumprida').replace(/^Exige /, 'exigia ')}.`,
+      `${sp.name} acionou o alerta da cláusula de desempenho: se a demanda não for cumprida, o contrato pode ser rescindido (pagando só ${Math.round((sp.buyoutPct || 0.4) * 100)}% do restante).`);
+  }
+}
+/* cota anual de um contrato, a partir do momento atual da org — fonte única p/ assinatura e renovação. */
+function sponsorAnnual(u, tier, brand, slotIdx) {
+  const base = sponsorMasterBase(u);
+  const f = MINOR_SLOT_FACTOR[clamp(slotIdx, 0, MINOR_SLOT_FACTOR.length - 1)];
+  const raw = tier === 'master' ? base * brand.pull : base * f * brand.pull;
+  return Math.max(30000, Math.round(raw / 10000) * 10000);
+}
+function makeSponsorContract(u, tier, brand, slotIdx, ym, offset, years) {
+  return {
+    id: hash(brand.n + tier + ym + slotIdx), name: brand.n, cat: brand.cat, tier,
+    annual: sponsorAnnual(u, tier, brand, slotIdx),
+    years, yearsLeft: years, signedYM: ym, nextPayYM: ym + offset,
+    strikes: 0, warned: false, tolerance: SPONSOR_DEMAND_TOL,
+    demand: makeSponsorDemand(u, brand.cat, tier, ym),                       // vontade/interesse próprio deste patrocinador
+    buyoutPct: Math.round((0.3 + Math.random() * 0.2) * 100) / 100,   // paga 30–50% do restante ao rescindir
+  };
+}
+function usedSponsorNames(u) { return new Set(sponsorList(u).map(s => s.name)); }
+function pickBrand(poolArr, used) { const opts = poolArr.filter(b => !used.has(b.n)); return opts.length ? pick(opts) : null; }
+/* semeia a carteira de patrocínios no início do jogo (contratos escalonados por mês de aniversário). */
+function seedSponsors(u) {
+  const ym = (G ? G.date : new Date(u.foundedDate || Date.now())).getFullYear
+    ? (G ? G.date.getFullYear() * 12 + G.date.getMonth() : 0) : 0;
+  u.sponsors = { master: null, minors: [] };
+  const used = new Set();
+  const mb = pickBrand(MASTER_SPONSORS, used); if (mb) { used.add(mb.n); u.sponsors.master = makeSponsorContract(u, 'master', mb, 0, ym, rnd(1, 4), rnd(2, 5)); }
+  const nMinor = sponsorTargetMinors(u);
+  for (let i = 0; i < nMinor; i++) { const b = pickBrand(MINOR_SPONSORS, used); if (!b) break; used.add(b.n); u.sponsors.minors.push(makeSponsorContract(u, 'minor', b, i, ym, ((i * 2 + 3) % 12) + 1, rnd(1, 5))); }
+}
+/* paga as cotas vencidas no mês e renova contratos que chegaram ao fim. Retorna o total pago. */
+function tickSponsors(u) {
+  if (!u.sponsors) seedSponsors(u);
+  const ym = G.date.getFullYear() * 12 + G.date.getMonth();
+  // atividade competitiva: quem fica parado vê a cota MINGUAR (patrocínio paga por exposição). Ativo = 1.0, parado ~90d = piso 0.35.
+  const actMul = 0.35 + 0.65 * activityFactor(u);
+  let paid = 0;
+  sponsorList(u).forEach(sp => {
+    while (sp.nextPayYM <= ym && sp.yearsLeft > 0) {
+      const pay = Math.round(sp.annual * actMul);
+      u.budget += pay; paid += pay;
+      recordFinance('in', 'patrocinio', pay, `Cota anual · ${sp.name}${sp.tier === 'master' ? ' (master)' : ''}${actMul < 0.9 ? ` (${Math.round(actMul * 100)}% — inatividade)` : ''}`);
+      sp.yearsLeft -= 1; sp.nextPayYM += 12;
+      if (sp.yearsLeft <= 0) {
+        // se a org encolheu (menos apelo), deixa um contrato menor expirar em vez de renovar
+        if (sp.tier === 'minor' && u.sponsors.minors.length > sponsorTargetMinors(u)) {
+          u.sponsors.minors = u.sponsors.minors.filter(x => x !== sp);
+          pushNews('serio', 'Patrocínio', `📉 ${sp.name} não renovou o contrato — a carteira de patrocínios encolheu.`);
+        } else renewSponsor(u, sp);
+      }
+    }
+  });
+  return paid;
+}
+/* renova (mesmo ou novo patrocinador) ao fim do contrato — valor recalculado pelo momento atual da org. */
+function renewSponsor(u, sp) {
+  const used = usedSponsorNames(u); used.delete(sp.name);
+  const pool = sp.tier === 'master' ? MASTER_SPONSORS : MINOR_SPONSORS;
+  const slotIdx = sp.tier === 'master' ? 0 : Math.max(0, (u.sponsors.minors || []).indexOf(sp));
+  const keep = Math.random() < 0.6;
+  const brand = keep ? (pool.find(b => b.n === sp.name) || pool[0]) : (pickBrand(pool, used) || pool.find(b => b.n === sp.name));
+  const oldAnnual = sp.annual;
+  sp.name = brand.n; sp.cat = brand.cat;
+  sp.annual = sponsorAnnual(u, sp.tier, brand, slotIdx);
+  sp.years = rnd(1, 5); sp.yearsLeft = sp.years; sp.strikes = 0; sp.warned = false;
+  sp.tolerance = SPONSOR_DEMAND_TOL;
+  sp.demand = makeSponsorDemand(u, brand.cat, sp.tier, G.date.getFullYear() * 12 + G.date.getMonth());   // renova com uma nova demanda
+  sp.buyoutPct = Math.round((0.3 + Math.random() * 0.2) * 100) / 100;
+  const dir = sp.annual >= oldAnnual ? '↑' : '↓';
+  pushNews(sp.annual >= oldAnnual ? 'bom' : 'serio', 'Patrocínio',
+    `🤝 ${keep ? `Renovação com ${sp.name}` : `Novo patrocinador ${sp.tier === 'master' ? 'master' : ''}: ${sp.name}`} · ${fmtMoney(sp.annual)}/ano por ${sp.years} ano(s) ${dir}`,
+    `A diretoria ${keep ? 'renovou' : 'fechou um novo contrato'} de patrocínio ${sp.tier === 'master' ? 'MASTER (cota principal de camisa/naming)' : 'secundário'} com ${sp.name}.\nCota anual: ${fmtMoney(sp.annual)} (antes ${fmtMoney(oldAnnual)}).\nDuração: ${sp.years} ano(s).\n\nO valor das cotas acompanha o desempenho: ranking, estrelas no elenco e momento da equipe puxam para cima.`);
+}
+/* a diretoria busca reposição para vagas de patrocínio (após rescisão ou crescimento da org). */
+function fillSponsorGaps(u) {
+  if (!u.sponsors) return;
+  const ym = G.date.getFullYear() * 12 + G.date.getMonth();
+  if (!u.sponsors.master && Math.random() < 0.5) {
+    const b = pickBrand(MASTER_SPONSORS, usedSponsorNames(u));
+    if (b) { u.sponsors.master = makeSponsorContract(u, 'master', b, 0, ym, rnd(1, 3), rnd(1, 4));
+      pushNews('bom', 'Patrocínio', `🤝 Novo patrocinador master: ${b.n} · ${fmtMoney(u.sponsors.master.annual)}/ano.`); }
+  }
+  const target = sponsorTargetMinors(u);
+  if ((u.sponsors.minors || []).length < target && Math.random() < 0.4) {
+    const idx = u.sponsors.minors.length; const b = pickBrand(MINOR_SPONSORS, usedSponsorNames(u));
+    if (b) { const c = makeSponsorContract(u, 'minor', b, idx, ym, rnd(1, 6), rnd(1, 5)); u.sponsors.minors.push(c);
+      pushNews('serio', 'Patrocínio', `🤝 Novo patrocinador: ${b.n} · ${fmtMoney(c.annual)}/ano.`); }
+  }
+}
+/* rescisão de UM patrocinador por demanda não cumprida — paga só a fração de buyout do restante. */
+function terminateSponsor(u, sp, reason) {
+  const remaining = sp.annual * Math.max(0, sp.yearsLeft);
+  const payout = Math.round(remaining * sp.buyoutPct / 1000) * 1000;
+  if (payout > 0) { u.budget += payout; recordFinance('in', 'patrocinio', payout, `Rescisão ${sp.name} (${Math.round(sp.buyoutPct * 100)}% do restante)`); }
+  u.morale = clamp((u.morale || 60) - 4);
+  if (sp.tier === 'master') u.sponsors.master = null; else u.sponsors.minors = u.sponsors.minors.filter(x => x !== sp);
+  const motivo = reason ? String(reason).replace(/^Exige /, '').replace(/^exigia /, '') : 'demanda não cumprida';
+  pushNews('ruim', 'Patrocínio', `❌ ${sp.name} rescindiu o contrato.`,
+    `Cláusula de desempenho acionada: ${sp.name} encerrou o patrocínio ${sp.tier === 'master' ? 'MASTER' : 'secundário'} antes do prazo porque a demanda não foi cumprida (${motivo}).\nPagou apenas ${Math.round(sp.buyoutPct * 100)}% do que faltava do contrato: ${fmtMoney(payout)}.\nVocê perde a receita anual de ${fmtMoney(sp.annual)}.\n\nA diretoria buscará um novo patrocinador — mas, vindo de uma má fase, a nova cota tende a ser menor.`);
+}
+/* chamado ao fim de cada torneio do usuário: atualiza os trackers da temporada e avalia demandas de MAJOR. */
+function onSponsorTournament(u, placement, at) {
+  if (!u.sponsors) return;
+  u.seasonEvents = (u.seasonEvents || 0) + 1;
+  if (placement) u.seasonBestPlace = Math.min(u.seasonBestPlace == null ? 99 : u.seasonBestPlace, placement);
+  const isMajor = !!(at && (at.major || (at.t && at.t.major)));
+  if (isMajor) sponsorList(u).slice().forEach(sp => {
+    if (sp.demand && sp.demand.kind === 'major') {
+      if (placement) { meetDemand(sp); sp.demand.status = 'cumprida'; }
+      else failDemand(u, sp, 'exigia disputar os Majors');
+    }
+  });
+}
+/* fim de temporada (virada de ano): avalia as demandas de temporada/elenco de cada patrocinador e zera trackers. */
+function evaluateSponsorSeasonEnd(u) {
+  if (!u.sponsors) return;
+  const ym = G.date.getFullYear() * 12 + G.date.getMonth();
+  const best = u.seasonBestPlace == null ? 99 : u.seasonBestPlace;
+  sponsorList(u).slice().forEach(sp => {
+    const d = sp.demand; if (!d) return;
+    if (d.kind === 'placement') { if (best <= d.target) { meetDemand(sp); d.status = 'cumprida'; } else failDemand(u, sp, d.label); }
+    else if (d.kind === 'activity') { if ((u.seasonEvents || 0) >= d.minEvents) { meetDemand(sp); d.status = 'cumprida'; } else failDemand(u, sp, d.label); }
+    else if (d.kind === 'signCountry') { if ((u.roster || []).some(p => p.nat === d.country)) { meetDemand(sp); d.done = true; d.status = 'cumprida'; } else if (ym >= d.deadline) { failDemand(u, sp, d.label); d.deadline += 12; } else d.status = 'pendente'; }
+    else if (d.kind === 'signOv') { if (topOv(u) >= d.ov) { meetDemand(sp); d.done = true; d.status = 'cumprida'; } else if (ym >= d.deadline) { failDemand(u, sp, d.label); d.deadline += 12; } else d.status = 'pendente'; }
+    else if (d.kind === 'keepPlayer') { if ((u.roster || []).some(p => p.id === d.playerId)) { meetDemand(sp); d.status = 'ok'; } else failDemand(u, sp, `deixou ${d.playerName} sair`); }
+    // 'major' é avaliado por Major (onSponsorTournament), não aqui
+  });
+  u.seasonBestPlace = 99; u.seasonEvents = 0;
+}
+/* status legível da satisfação do patrocinador (usado na UI). */
+export function sponsorStatus(sp) {
+  if ((sp.strikes || 0) >= sp.tolerance - 1) return { label: 'Insatisfeito', tone: 'red' };
+  if ((sp.strikes || 0) >= 1) return { label: 'Atento', tone: 'gold' };
+  return { label: 'Satisfeito', tone: 'grn' };
+}
+/* status da DEMANDA específica do patrocinador (usado na UI). */
+export function demandStatus(sp) {
+  const s = sp.demand && sp.demand.status;
+  if (s === 'cumprida') return { label: 'Cumprida', tone: 'grn' };
+  if (s === 'risk') return { label: 'Em risco', tone: 'red' };
+  if (s === 'pendente') return { label: 'Pendente', tone: 'gold' };
+  return { label: 'Em dia', tone: 'grn' };
+}
+/* carteira de patrocínios para a UI. */
+export function sponsorPortfolio() {
+  const u = userTeam(); if (!u) return { master: null, minors: [], annualTotal: 0, monthlyAvg: 0, count: 0 };
+  if (!u.sponsors) seedSponsors(u);
+  const list = sponsorList(u);
+  const annualTotal = list.reduce((a, s) => a + s.annual, 0);
+  return { master: u.sponsors.master, minors: u.sponsors.minors || [], annualTotal, monthlyAvg: Math.round(annualTotal / 12), count: list.length, targetMinors: sponsorTargetMinors(u), payMonthLabel: (ym) => financeMonthLabel(ym) };
 }
 
 /* ---------------- RANKING (janela móvel 12 meses, estilo VRS/HLTV) ---------------- */
@@ -1365,61 +1747,236 @@ function updateRanksWithDelta() {
 function qualifies(team, t) { recalcRanking(); return team.rank <= t.minRank; }
 export { recalcRanking, qualifies, teamStrength, computeChemistry, startingFive, teamMapPool, teamMapStrength, teamStyleAff, effectiveOv };
 
-/* ---------------- RANDOM EVENTS ---------------- */
+/* ---------------- RANDOM EVENTS (raros: ~2/ano, muita variedade e variância) ----------------
+   Agendamento: cada evento marca o próximo para daqui a ~5–9 meses (rnd 150–265 dias) → ~2/ano.
+   Banco EVENTS: >70 cenários (dinheiro, vestiário, lesão/saúde, mercado, moral, imprensa, tática, easter eggs),
+   muitos com 2 escolhas de desfecho distinto → bem mais de 100 possibilidades combinando jogadores e ramos. */
+function scheduleNextEvent() { G.nextEventDay = G.date.getTime() + rnd(150, 300) * DAY_MS; }
+const EVENT_FIRE_CHANCE = 0.7;   // nem toda janela vira evento → alguns anos ficam com 0 ou 1
 function maybeRandomEvent() {
   if (G.matchToday || G.pendingEvent) return;
-  if (G.lastEventDay && (G.date - G.lastEventDay) < 86400000 * 26) return;
-  if (Math.random() > 0.05) return;
-  const u = userTeam(); const roster = u.roster;
-  if (roster.length < 2) return;                        // sem elenco não há drama de vestiário
-  G.lastEventDay = G.date;
-  const pool = [
-    () => { const p = pick(roster); if (p.tr.includes('festeiro') || Math.random() < .4) {
-      G.pendingEvent = { title: '🌃 Foi pra night!', text: `${p.n} foi flagrado de madrugada numa balada poucos dias antes do campeonato. A torcida tá em polvorosa.`,
-        choices: [
-          { t: 'Multar e botar pra treinar dobrado', fn: () => { p.form = clamp(p.form - 8); p.morale = clamp(p.morale - 6); u.morale = clamp(u.morale + 4); pushNews('evento', 'Vestiário', `${p.n} foi multado. Disciplina restaurada, mas o clima esquentou.`); } },
-          { t: 'Passar pano (somos família)', fn: () => { p.morale = clamp(p.morale + 8); p.frustration = clamp(p.frustration - 10); u.morale = clamp(u.morale - 3); if (Math.random() < .3) { p.form = clamp(p.form - 12); } pushNews('evento', 'Bastidores', `Você passou pano. ${p.n} agradeceu... resta saber se rende em quadra.`); } }
-        ] };
-    } },
-    () => { const p = pick(roster); G.pendingEvent = { title: '🤒 Jogador doente', text: `${p.n} acordou com febre e mal-estar. O médico recomenda descanso.`,
-      choices: [
-        { t: 'Descansar (poupar)', fn: () => { p.injuredDays = rnd(3, 7); pushNews('evento', 'Médico', `${p.n} vai ficar ${p.injuredDays} dias de molho.`); } },
-        { t: 'Forçar a presença', fn: () => { p.form = clamp(p.form - 10); p.morale = clamp(p.morale - 5); if (Math.random() < .4) p.injuredDays = rnd(5, 10); pushNews('evento', 'Médico', `${p.n} jogou doente. Risco de piorar.`); } }
-      ] }; },
-    () => { const p = roster.find(x => x.tr.includes('vidro')) || pick(roster); G.pendingEvent = { title: '🩼 Lesão', text: `${p.n} sentiu dores ${pick(['no pulso', 'nas costas', 'no ombro'])} durante o treino.`,
-      choices: [
-        { t: 'Tratar com o fisio', fn: () => { const d = u.infra.fisio > 0 ? rnd(4, 8) : rnd(8, 16); p.injuredDays = d; pushNews('evento', 'Fisio', `${p.n} fora por ~${d} dias. ${u.infra.fisio > 0 ? 'Fisio acelerou a recuperação.' : 'Sem fisio no clube, recuperação mais lenta.'}`); } },
-        { t: 'Ignorar e seguir', fn: () => { p.injuredDays = rnd(12, 24); p.form = clamp(p.form - 15); pushNews('ruim', 'Médico', `Decisão arriscada: ${p.n} agravou a lesão (${p.injuredDays} dias).`); } }
-      ] }; },
-    () => { const amount = Math.round((rnd(500, 1100) + (u.rep || 60) * 6) * 1000 / 10000) * 10000; u.budget += amount;
-      pushNews('bom', 'Diretoria', `💰 Novo patrocinador máster: +${fmtMoney(amount)} no caixa!`,
-      `A diretoria fechou um contrato de patrocínio máster (cota principal de camisa/naming).\nEntrada imediata: ${fmtMoney(amount)}.\nCaixa após o aporte: ${fmtMoney(u.budget)}.\n\nOrganizações de maior reputação atraem cotas mais altas — continuar vencendo valoriza a marca e abre patrocínios maiores no futuro.`);
-      G.lastEventDay = G.date; },
-    () => { const drop = Math.round(rnd(100, 350) * 1000); u.budget -= drop; G.pendingEvent = { title: '📉 Crise econômica', text: `O mercado de esports esfriou e um patrocinador rompeu o contrato. Perda de ${fmtMoney(drop)}.`, choices: [{ t: 'Entendido', fn: () => {} }] }; },
-    () => { G.pendingEvent = { title: '🏢 Mudança de dono', text: `A organização foi comprada por um novo investidor. Ele promete aporte — mas quer resultados rápidos.`, choices: [
-      { t: 'Aceitar o aporte e a pressão', fn: () => { u.budget += 600000; u.morale = clamp(u.morale - 4); pushNews('evento', 'Diretoria', `Aporte de ${fmtMoney(600000)} recebido. A régua subiu.`); } },
-      { t: 'Pedir paciência ao novo dono', fn: () => { u.budget += 200000; pushNews('evento', 'Diretoria', `Aporte modesto, mas com expectativas alinhadas.`); } }
-    ] }; },
-    () => { const p = pick(roster); G.pendingEvent = { title: '💥 Atrito no vestiário', text: `${p.n} e ${pick(roster.filter(x => x !== p) || roster).n} bateram boca no treino sobre chamadas de estratégia.`, choices: [
-      { t: 'Levar pro psicólogo', fn: () => { u.morale = clamp(u.morale + (u.infra.psico > 0 ? 8 : 2)); pushNews('evento', 'Bastidores', u.infra.psico > 0 ? 'O psicólogo mediou e o clima melhorou.' : 'Sem psicólogo, a conversa foi improvisada.'); } },
-      { t: 'Deixar resolverem sozinhos', fn: () => { if (Math.random() < .5) { u.morale = clamp(u.morale - 7); computeChemistry(u); } else { u.morale = clamp(u.morale + 3); } pushNews('evento', 'Bastidores', 'Eles que se entendam...'); } }
-    ] }; },
-    () => { eggEvent(); }
-  ];
-  pick(pool)();
+  const u = userTeam(); if (!u || u.roster.length < 2) return;
+  const yr = G.date.getFullYear();
+  if (G.eventYear !== yr) { G.eventYear = yr; G.eventsThisYear = 0; }   // reinicia a cota anual
+  if (G.nextEventDay == null) { scheduleNextEvent(); return; }
+  if (G.date.getTime() < G.nextEventDay) return;
+  scheduleNextEvent();
+  if ((G.eventsThisYear || 0) >= 2) return;                 // teto rígido de 2 por ano
+  if (Math.random() >= EVENT_FIRE_CHANCE) return;           // variância: às vezes não acontece nada
+  G.eventsThisYear = (G.eventsThisYear || 0) + 1;
+  fireRandomEvent(u);
 }
-function eggEvent() {
-  const eggs = [
-    { title: '🐭 "Just go fast"', text: 'Um analista anônimo deixou um bilhete na mesa: "às vezes a melhor tática é só ir rápido e confiar no aim". Filosofia ou preguiça?' },
-    { title: '🔫 One tap, one kill', text: 'Um veterano da casa contou pros novatos a lenda do clutch impossível de 1v5 que decidiu um Major. Os jovens ficaram inspirados.', fn: () => { userTeam().morale = clamp(userTeam().morale + 5); } },
-    { title: '🥤 "Aspas no chat"', text: 'A torcida começou um meme com sua organização que viralizou. Engajamento nas redes explodiu.', fn: () => { userTeam().budget += 80000; } },
-    { title: '🧱 Wallbang da sorte', text: 'No treino, um jogador acertou um wallbang absurdo de olhos quase fechados. Viraram piada interna pro resto do ano.' },
-    { title: '🐐 GOAT talk', text: 'Um podcast colocou seu astro na conversa de GOAT. O ego subiu junto com a moral.', fn: () => { const s = userTeam().roster.sort((a, b) => b.ov - a.ov)[0]; if (s) { s.ego = clamp(s.ego + 6); s.morale = clamp(s.morale + 6); } } }
-  ];
-  const e = pick(eggs);
-  if (!G.seenEasterEggs.includes(e.title)) { G.seenEasterEggs.push(e.title); }
-  G.pendingEvent = { title: e.title + ' (easter egg)', text: e.text, choices: [{ t: 'Hahaha bom demais', fn: () => { e.fn && e.fn(); } }] };
+function fireRandomEvent(u) {
+  const roster = u.roster;
+  const p = pick(roster);
+  const p2 = pick(roster.filter(x => x !== p)) || p;
+  const sorted = roster.slice().sort((a, b) => b.ov - a.ov);
+  const star = sorted[0] || p, weak = sorted[sorted.length - 1] || p;
+  const vidro = roster.find(x => (x.tr || []).includes('vidro')) || p;
+  const ctx = { u, roster, p, p2, star, weak, vidro };
+  const pool = EVENTS.filter(e => !e.when || e.when(ctx));
+  const total = pool.reduce((a, e) => a + (e.w || 1), 0);
+  let r = Math.random() * total, chosen = pool[pool.length - 1];
+  for (const e of pool) { r -= (e.w || 1); if (r <= 0) { chosen = e; break; } }
+  const obj = chosen.make(ctx);
+  if (chosen.cat === 'egg' && obj.title && !G.seenEasterEggs.includes(obj.title)) G.seenEasterEggs.push(obj.title);
+  if (!obj.choices) obj.choices = [{ t: 'Entendido', fn: () => {} }];
+  G.pendingEvent = obj;
 }
+/* helpers de efeito (encurtam o banco de eventos) */
+const _mo = (u, d) => u.morale = clamp((u.morale || 60) + d);
+const _fo = (p, d) => p.form = clamp((p.form || 0) + d, -100, 100);
+const _fr = (p, d) => p.frustration = clamp((p.frustration || 0) + d);
+const _eg = (p, d) => p.ego = clamp((p.ego || 50) + d);
+const _pm = (p, d) => p.morale = clamp((p.morale || 60) + d);
+const _inj = (p, d) => p.injuredDays = Math.max(p.injuredDays || 0, d);
+const _gain = (u, amt, note) => { u.budget += amt; recordFinance('in', 'diretoria', amt, note); };
+const _spend = (u, amt, note) => { u.budget -= amt; recordFinance('out', 'diretoria', amt, note); };
+const _news = (type, who, txt, detail) => pushNews(type, who, txt, detail);
+const _egg = (t, tx) => ({ title: t + ' (easter egg)', text: tx });
+const EVENTS = [
+  /* ===== DINHEIRO (entradas e saídas pontuais, fora das cotas de patrocínio) ===== */
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(4, 9) * 10000; return { title: '👕 Coleção de camisas esgotou', text: `A nova jersey esgotou em horas no site. A loja pede reposição em dobro.`, choices: [{ t: `Faturar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Venda de merchandising'); _news('bom', 'Comercial', `Merch esgotado: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(6, 14) * 10000; return { title: '🎟️ Royalties de adesivos do Major', text: `Os stickers do time no último Major renderam royalties da Valve.`, choices: [{ t: `Receber (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Royalties de adesivos (Major)'); _news('bom', 'Comercial', `Royalties de stickers: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 3, cat: 'dinheiro', make: ({ u }) => { const a = rnd(3, 7) * 10000; return { title: '📺 Pico de audiência na Twitch', text: `Uma sequência de jogos empolgante disparou a audiência dos canais da org.`, choices: [{ t: `Monetizar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Receita de streaming/conteúdo'); _news('bom', 'Mídia', `Receita de conteúdo: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 250000, make: ({ u }) => { const a = rnd(5, 12) * 10000; return { title: '✈️ Bootcamp na Europa', text: `O coach quer um bootcamp de duas semanas antes do próximo campeonato.`, choices: [
+      { t: `Bancar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Bootcamp de preparação'); u.roster.forEach(x => _fo(x, rnd(2, 6))); _news('serio', 'Preparação', `Bootcamp realizado: forma do elenco em alta.`); } },
+      { t: 'Treinar em casa (grátis)', fn: () => { _mo(u, -2); _news('evento', 'Preparação', 'Sem bootcamp desta vez.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(4, 9) * 10000; return { title: '🧾 Multa da liga', text: `A organização foi multada por registrar a line-up fora do prazo.`, choices: [{ t: `Pagar (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'multa', a, 'Multa administrativa da liga'); _news('ruim', 'Liga', `Multa paga: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u }) => { const a = rnd(2, 6) * 10000; return { title: '🎒 Bagagem extraviada', text: `Periféricos do time sumiram num voo. Precisam repor às pressas.`, choices: [
+      { t: `Repor tudo (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Reposição de equipamento'); _news('serio', 'Logística', `Equipamento reposto: −${fmtMoney(a)}.`); } },
+      { t: 'Pedir emprestado no evento', fn: () => { u.roster.forEach(x => _fo(x, -rnd(2, 5))); _news('evento', 'Logística', 'Jogaram com mouse emprestado — desconforto na forma.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 300000, make: ({ u }) => { const a = rnd(8, 16) * 10000; return { title: '⚖️ Processo trabalhista', text: `Um ex-funcionário abriu processo. O jurídico sugere acordo.`, choices: [
+      { t: `Fechar acordo (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Acordo judicial'); _news('ruim', 'Jurídico', `Acordo fechado: −${fmtMoney(a)}.`); } },
+      { t: 'Ir até o fim (risco)', fn: () => { if (Math.random() < 0.5) { const b = a * 2; _spend(u, b, 'Condenação judicial'); _news('ruim', 'Jurídico', `Perdeu o processo: −${fmtMoney(b)}.`); } else { _news('bom', 'Jurídico', 'Processo arquivado — sem custo.'); } } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u }) => { const a = rnd(3, 8) * 10000; return { title: '🤝 Ação de marca com influencer', text: `Um creator gigante topou uma collab de conteúdo com a org.`, choices: [{ t: `Fechar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Ação de marketing com influencer'); _mo(u, 2); _news('bom', 'Mídia', `Collab rendeu +${fmtMoney(a)} e engajamento.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(10, 22) * 10000; return { title: '🪙 Airdrop de patrocinador cripto', text: `Um parceiro cripto ofereceu um bônus em tokens — voláteis.`, choices: [
+      { t: 'Sacar na hora (garantido)', fn: () => { _gain(u, a, 'Bônus de parceiro cripto (sacado)'); _news('bom', 'Comercial', `Bônus sacado: +${fmtMoney(a)}.`); } },
+      { t: 'Segurar (pode dobrar ou sumir)', fn: () => { if (Math.random() < 0.5) { const b = a * 2; _gain(u, b, 'Bônus cripto valorizou'); _news('bom', 'Comercial', `Token disparou: +${fmtMoney(b)}!`); } else { _news('ruim', 'Comercial', 'O token despencou — bônus virou pó.'); } } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 150000, make: ({ u }) => { const a = rnd(2, 5) * 10000; return { title: '❤️ Live beneficente', text: `A comunidade propôs uma live de caridade com a line-up.`, choices: [{ t: `Doar a arrecadação (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Doação — live beneficente'); _mo(u, 6); _news('bom', 'Comunidade', 'A torcida amou o gesto — moral em alta.'); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(12, 25) * 10000; return { title: '🏦 Aporte relâmpago de investidor', text: `Um fundo de esports quer entrar com um cheque — mas quer cadeira no conselho.`, choices: [
+      { t: `Aceitar (+${fmtMoney(a)}, mais cobrança)`, fn: () => { _gain(u, a, 'Aporte de investidor'); _mo(u, -3); _news('serio', 'Diretoria', `Aporte de ${fmtMoney(a)} — a régua de resultados subiu.`); } },
+      { t: 'Recusar (manter autonomia)', fn: () => { _mo(u, 2); _news('evento', 'Diretoria', 'Você preferiu manter o controle da org.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u, star }) => { const a = rnd(3, 7) * 10000; return { title: '📈 Recorde de views num clipe', text: `Um clutch do ${star.n} viralizou e monetizou pesado.`, choices: [{ t: `Faturar (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Receita de clipe viral'); _eg(star, 4); _news('bom', 'Mídia', `Clipe viral: +${fmtMoney(a)}.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', when: c => c.u.budget > 400000, make: ({ u }) => { const a = rnd(9, 18) * 10000; return { title: '🏠 Reajuste da gaming house', text: `O aluguel da gaming house subiu na renovação do contrato.`, choices: [{ t: `Renovar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Reajuste de aluguel da sede'); _news('serio', 'Operação', `Aluguel renovado: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 1, cat: 'dinheiro', make: ({ u }) => { const a = rnd(4, 8) * 10000; return { title: '🎮 Cota de conteúdo com dev', text: `Uma publisher pagou por um vídeo promocional com o time.`, choices: [{ t: `Receber (+${fmtMoney(a)})`, fn: () => { _gain(u, a, 'Conteúdo patrocinado (publisher)'); _news('bom', 'Comercial', `Conteúdo pago: +${fmtMoney(a)}.`); } }] }; } },
+
+  /* ===== DINHEIRO — gastos operacionais e imprevistos do time ===== */
+  { w: 3, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(6, 13) * 10000; return { title: '🖥️ Upgrade de setup obrigatório', text: `O circuito adotou um novo padrão de monitores/PCs. Sem atualizar, o time joga em desvantagem técnica.`, choices: [
+      { t: `Comprar tudo (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'infra', a, 'Upgrade de equipamento'); u.roster.forEach(x => _fo(x, rnd(1, 3))); _news('serio', 'Operação', `Setup renovado: −${fmtMoney(a)}.`); } },
+      { t: 'Adiar a compra', fn: () => { u.roster.forEach(x => _fo(x, -rnd(2, 4))); _news('evento', 'Operação', 'Jogaram com o setup antigo — desconforto na forma.'); } }] }; } },
+  { w: 3, cat: 'dinheiro', when: c => c.u.budget > 250000, make: ({ u }) => { const a = rnd(7, 15) * 10000; return { title: '🧾 Acerto fiscal', text: `A contabilidade achou impostos em atraso que precisam ser regularizados.`, choices: [{ t: `Regularizar (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'multa', a, 'Acerto fiscal / impostos'); _news('ruim', 'Jurídico', `Impostos regularizados: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', make: ({ u, p }) => { const a = rnd(3, 7) * 10000; return { title: '🚑 Emergência médica em viagem', text: `${p.n} passou mal num evento no exterior e precisou de atendimento particular.`, choices: [{ t: `Cobrir os custos (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Emergência médica em viagem'); _inj(p, rnd(2, 5)); _news('serio', 'Médico', `${p.n} tratado fora: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 150000, make: ({ u }) => { const a = rnd(2, 6) * 10000; return { title: '🛂 Problema de visto', text: `Um visto atrasou e o time teve que refazer voos e hotel de última hora.`, choices: [
+      { t: `Rebook às pressas (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Rebook de viagem (visto)'); _news('serio', 'Logística', `Viagem remarcada: −${fmtMoney(a)}.`); } },
+      { t: 'Ir de van (30h de estrada)', fn: () => { u.roster.forEach(x => _fo(x, -rnd(3, 6))); _news('evento', 'Logística', 'Chegaram acabados da viagem de van.'); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(5, 11) * 10000; return { title: '🏚️ Reparo na gaming house', text: `Um cano estourou e alagou parte da sede. Precisa de reforma.`, choices: [
+      { t: `Reformar direito (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'infra', a, 'Reparo na sede'); _mo(u, 2); _news('serio', 'Operação', `Sede reformada: −${fmtMoney(a)}.`); } },
+      { t: 'Fazer um paliativo', fn: () => { const b = Math.round(a * 0.4); u.budget -= b; recordFinance('out', 'infra', b, 'Reparo paliativo na sede'); _mo(u, -3); _news('evento', 'Operação', 'Gambiarra feita — o pessoal reclamou.'); } }] }; } },
+  { w: 1, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(6, 12) * 10000; return { title: '🔓 Vazamento de dados', text: `Contas da org foram invadidas. O jurídico exige uma auditoria de segurança.`, choices: [{ t: `Contratar auditoria (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Auditoria de segurança'); _news('ruim', 'Operação', `Segurança reforçada: −${fmtMoney(a)}.`); } }] }; } },
+  { w: 2, cat: 'dinheiro', when: c => c.u.budget > 120000, make: ({ u }) => { const a = rnd(2, 5) * 10000; return { title: '🎧 Reforço pré-Major', text: `O coach quer um preparador de performance temporário para a reta final.`, choices: [
+      { t: `Contratar (−${fmtMoney(a)})`, fn: () => { u.budget -= a; recordFinance('out', 'staff', a, 'Staff temporário (preparação)'); u.roster.forEach(x => _fo(x, rnd(1, 3))); _news('bom', 'Performance', 'Reforço na comissão — forma em alta.'); } },
+      { t: 'Confiar no elenco atual', fn: () => { _news('evento', 'Performance', 'Sem reforço — mão na massa mesmo.'); } }] }; } },
+  { w: 1, cat: 'dinheiro', when: c => c.u.budget > 200000, make: ({ u }) => { const a = rnd(4, 9) * 10000; return { title: '📦 Recall de merch', text: `Um lote de camisas veio com defeito e a loja teve que estornar os clientes.`, choices: [{ t: `Estornar e repor (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Recall de merchandising'); _news('ruim', 'Comercial', `Recall custou −${fmtMoney(a)}.`); } }] }; } },
+
+  { w: 2, cat: 'dinheiro', when: c => c.u.sponsors && (c.u.sponsors.minors || []).length < sponsorTargetMinors(c.u), make: ({ u }) => ({ title: '🤝 Marca bate à porta', text: `Uma marca em ascensão quer patrocinar o time, de olho no seu momento.`, choices: [
+      { t: 'Fechar contrato', fn: () => { const b = pickBrand(MINOR_SPONSORS, usedSponsorNames(u)); if (b) { const ym = G.date.getFullYear() * 12 + G.date.getMonth(); const c = makeSponsorContract(u, 'minor', b, u.sponsors.minors.length, ym, rnd(1, 6), rnd(2, 4)); u.sponsors.minors.push(c); _news('bom', 'Patrocínio', `Novo patrocinador: ${b.n} · ${fmtMoney(c.annual)}/ano.`); } } },
+      { t: 'Recusar por ora', fn: () => { _mo(u, -1); _news('evento', 'Patrocínio', 'Você deixou a proposta na mesa.'); } }] }) },
+  { w: 1, cat: 'dinheiro', when: c => c.u.sponsors && sponsorList(c.u).length > 0, make: ({ u }) => { const sp = pick(sponsorList(u)); return ({ title: '📃 Cobrança de patrocinador', text: `${sp ? sp.name : 'Um patrocinador'} cobrou publicamente: "${sp && sp.demand ? sp.demand.label.replace(/^Exige /, 'exigimos que ') : 'queremos mais resultados'}".`, choices: [
+      { t: 'Prometer entregar', fn: () => { _mo(u, -1); _news('serio', 'Patrocínio', `${sp ? sp.name : 'O patrocinador'} está de olho no cumprimento da demanda.`); } },
+      { t: 'Ignorar a pressão', fn: () => { failDemand(u, sp, 'cobrança pública ignorada'); _news('evento', 'Patrocínio', 'Você não deu bola pra cobrança — a insatisfação subiu.'); } }] }); } },
+
+  /* ===== VESTIÁRIO / CONFLITOS ===== */
+  { w: 3, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '💥 Atrito no vestiário', text: `${p.n} e ${p2.n} bateram boca sobre chamadas de estratégia.`, choices: [
+      { t: 'Levar pro psicólogo', fn: () => { _mo(u, u.infra.psico > 0 ? 8 : 2); _news('evento', 'Bastidores', u.infra.psico > 0 ? 'O psicólogo mediou e o clima melhorou.' : 'Sem psicólogo, foi conversa improvisada.'); } },
+      { t: 'Deixar resolverem sozinhos', fn: () => { if (Math.random() < .5) { _mo(u, -7); computeChemistry(u); } else { _mo(u, 3); } _news('evento', 'Bastidores', 'Eles que se entendam...'); } }] }) },
+  { w: 3, cat: 'vestiario', make: ({ u, p }) => ({ title: '🌃 Foi pra night!', text: `${p.n} foi flagrado numa balada dias antes do campeonato.`, choices: [
+      { t: 'Multar e treinar dobrado', fn: () => { _fo(p, -8); _pm(p, -6); _mo(u, 4); _news('evento', 'Vestiário', `${p.n} foi multado. Disciplina restaurada.`); } },
+      { t: 'Passar pano (somos família)', fn: () => { _pm(p, 8); _fr(p, -10); _mo(u, -3); if (Math.random() < .3) _fo(p, -12); _news('evento', 'Bastidores', `Você passou pano.`); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, star }) => ({ title: '🎤 Estrela quer mais protagonismo', text: `${star.n} reclamou de não ser o foco das jogadas.`, choices: [
+      { t: 'Montar sistema em torno dele', fn: () => { _eg(star, 5); _pm(star, 8); u.roster.filter(x => x !== star).forEach(x => _fr(x, 4)); _news('evento', 'Tática', `Sistema passa pelo ${star.n} — os outros que se ajustem.`); } },
+      { t: 'Cortar as asas', fn: () => { _fr(star, 14); _pm(star, -6); _mo(u, 3); _news('serio', 'Vestiário', `${star.n} não gostou, mas o grupo respeitou.`); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, weak }) => ({ title: '⏰ Sempre atrasado', text: `${weak.n} chegou atrasado ao treino pela terceira vez.`, choices: [
+      { t: 'Dar bronca dura', fn: () => { _pm(weak, -4); _fo(weak, 3); _mo(u, 2); _news('evento', 'Disciplina', `${weak.n} levou bronca e caiu na real.`); } },
+      { t: 'Ignorar', fn: () => { _mo(u, -4); u.roster.forEach(x => _fr(x, 2)); _news('evento', 'Bastidores', 'O grupo achou que faltou pulso.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '📱 Subtweet polêmico', text: `${p.n} soltou uma indireta que parecia mirar ${p2.n}.`, choices: [
+      { t: 'Reunião pra limpar o ar', fn: () => { _mo(u, 4); _fr(p, -6); _fr(p2, -6); _news('evento', 'Bastidores', 'Conversaram e resolveram na moral.'); } },
+      { t: 'Mandar apagar e seguir', fn: () => { _pm(p, -3); _news('evento', 'Mídia', 'Tweet apagado, mas o print já corria.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u }) => ({ title: '🎧 Guerra de playlist', text: `Ninguém concorda com o som da sala de treino.`, choices: [
+      { t: 'Cada um no seu fone', fn: () => { _mo(u, 1); _news('evento', 'Bastidores', 'Paz de fone. Cada um no seu mundo.'); } },
+      { t: 'Rodízio democrático', fn: () => { _mo(u, 3); computeChemistry(u); _news('evento', 'Bastidores', 'Rodízio de playlist aproximou o grupo.'); } }] }) },
+  { w: 1, cat: 'vestiario', make: ({ u, p, p2 }) => ({ title: '🃏 Guerra de trotes', text: `${p.n} encheu o quarto de ${p2.n} de copos d'água. Vingança a caminho.`, choices: [
+      { t: 'Deixar rolar (é saudável)', fn: () => { _mo(u, 5); computeChemistry(u); _news('evento', 'Bastidores', 'Zoeira uniu o elenco.'); } },
+      { t: 'Cortar a brincadeira', fn: () => { _mo(u, -2); _news('evento', 'Bastidores', 'Você matou o clima da resenha.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ u }) => ({ title: '🧑‍🏫 Coach x estrela', text: `O coach e o astro discordam publicamente da abordagem tática.`, choices: [
+      { t: 'Bancar o coach', fn: () => { _mo(u, u.coach && u.coach.tactic > 60 ? 5 : 1); _fr(u.roster[0], 6); _news('serio', 'Comissão', 'Você bancou a comissão técnica.'); } },
+      { t: 'Bancar o jogador', fn: () => { _eg(u.roster[0], 6); _mo(u, -2); _news('serio', 'Comissão', 'O coach ficou desprestigiado.'); } }] }) },
+  { w: 2, cat: 'vestiario', make: ({ weak }) => ({ title: '🪑 Reserva insatisfeito', text: `${weak.n} está frustrado no banco e cogita pedir pra sair.`, choices: [
+      { t: 'Prometer mais oportunidades', fn: () => { _fr(weak, -12); _pm(weak, 6); _news('evento', 'Vestiário', `${weak.n} respirou aliviado.`); } },
+      { t: 'Ser franco (é reserva mesmo)', fn: () => { _fr(weak, 10); _pm(weak, -5); _news('serio', 'Vestiário', `${weak.n} engoliu seco.`); } }] }) },
+  { w: 1, cat: 'vestiario', make: ({ u, p }) => ({ title: '🥗 Treta da dieta', text: `O nutricionista cortou o lanche favorito de ${p.n} e o clima ficou tenso.`, choices: [
+      { t: 'Manter a dieta', fn: () => { _fr(p, 5); if (u.infra.nutri > 0) _fo(p, 3); _news('evento', 'Performance', 'Disciplina alimentar mantida.'); } },
+      { t: 'Liberar o cheat day', fn: () => { _pm(p, 5); _mo(u, 2); _news('evento', 'Bastidores', 'Cheat day aprovado — moral em alta.'); } }] }) },
+
+  /* ===== LESÃO / SAÚDE ===== */
+  { w: 3, cat: 'saude', make: ({ p }) => ({ title: '🤒 Jogador doente', text: `${p.n} acordou com febre e mal-estar.`, choices: [
+      { t: 'Descansar (poupar)', fn: () => { _inj(p, rnd(3, 7)); _news('evento', 'Médico', `${p.n} de molho por alguns dias.`); } },
+      { t: 'Forçar a presença', fn: () => { _fo(p, -10); _pm(p, -5); if (Math.random() < .4) _inj(p, rnd(5, 10)); _news('evento', 'Médico', `${p.n} jogou doente. Arriscado.`); } }] }) },
+  { w: 3, cat: 'saude', make: ({ u, vidro }) => ({ title: '🩼 Lesão no treino', text: `${vidro.n} sentiu dores ${pick(['no pulso', 'nas costas', 'no ombro', 'no cotovelo'])}.`, choices: [
+      { t: 'Tratar com o fisio', fn: () => { const d = u.infra.fisio > 0 ? rnd(4, 8) : rnd(8, 16); _inj(vidro, d); _news('evento', 'Fisio', `${vidro.n} fora ~${d} dias.${u.infra.fisio > 0 ? ' Fisio acelerou.' : ' Sem fisio, mais lento.'}`); } },
+      { t: 'Ignorar e seguir', fn: () => { _inj(vidro, rnd(12, 24)); _fo(vidro, -15); _news('ruim', 'Médico', `${vidro.n} agravou a lesão.`); } }] }) },
+  { w: 2, cat: 'saude', make: ({ u }) => ({ title: '🍔 Intoxicação alimentar', text: `Metade da line-up passou mal com a comida do hotel na véspera do jogo.`, choices: [
+      { t: 'Poupar os afetados', fn: () => { u.roster.slice(0, 3).forEach(x => _inj(x, rnd(2, 4))); _news('serio', 'Médico', 'Alguns titulares vão desfalcar.'); } },
+      { t: 'Medicar e jogar', fn: () => { u.roster.forEach(x => _fo(x, -rnd(3, 7))); _news('evento', 'Médico', 'Jogaram abatidos.'); } }] }) },
+  { w: 2, cat: 'saude', make: ({ star }) => ({ title: '😵 Burnout à vista', text: `${star.n} anda exausto da rotina puxada de viagens e scrims.`, choices: [
+      { t: 'Dar uma folga', fn: () => { _pm(star, 10); _fr(star, -12); _fo(star, -3); _news('evento', 'Saúde mental', `${star.n} recarregou as energias.`); } },
+      { t: 'Segurar o rojão', fn: () => { _fo(star, -6); _fr(star, 8); if (Math.random() < .3) _inj(star, rnd(4, 8)); _news('serio', 'Saúde mental', `${star.n} seguiu no limite.`); } }] }) },
+  { w: 1, cat: 'saude', make: ({ u, p }) => ({ title: '💤 Insônia pré-Major', text: `${p.n} não consegue dormir com a pressão do campeonato.`, choices: [
+      { t: 'Rotina de sono com o psico', fn: () => { _fo(p, u.infra.psico > 0 ? 4 : 1); _pm(p, 4); _news('evento', 'Performance', 'Rotina ajustada.'); } },
+      { t: 'Deixar pra lá', fn: () => { _fo(p, -5); _news('evento', 'Performance', 'Noites mal dormidas cobraram o preço.'); } }] }) },
+  { w: 1, cat: 'saude', make: ({ p }) => ({ title: '🦷 Emergência no dente', text: `${p.n} teve uma dor de dente absurda antes de viajar.`, choices: [{ t: 'Resolver rápido no dentista', fn: () => { _inj(p, rnd(1, 3)); _news('evento', 'Médico', `${p.n} tratou e liberou.`); } }] }) },
+  { w: 1, cat: 'saude', make: ({ p }) => ({ title: '👀 Fadiga visual', text: `${p.n} reclama de vista cansada nas sessões longas de treino.`, choices: [
+      { t: 'Regular telas e pausas', fn: () => { _fo(p, 3); _news('evento', 'Performance', 'Ergonomia ajustada — forma melhora.'); } },
+      { t: 'Seguir o ritmo', fn: () => { _fo(p, -3); _news('evento', 'Performance', 'Mais horas de tela, menos precisão.'); } }] }) },
+
+  /* ===== MERCADO / CENA ===== */
+  { w: 2, cat: 'mercado', make: ({ star }) => ({ title: '🕵️ Assédio ao seu craque', text: `Um top team estrangeiro sondou ${star.n} nos bastidores.`, choices: [
+      { t: 'Blindar com conversa (moral)', fn: () => { _pm(star, 6); _fr(star, -6); _news('serio', 'Mercado', `${star.n} reafirmou compromisso — por ora.`); } },
+      { t: 'Ignorar o assédio', fn: () => { if (Math.random() < .4) { _fr(star, 8); } _news('evento', 'Mercado', 'Você não deu bola pro assédio.'); } }] }) },
+  { w: 2, cat: 'mercado', make: ({ u }) => ({ title: '💎 Joia da base aparece', text: `Um moleque de 17 anos está destruindo nas ligas amadoras e mora perto da sua sede.`, choices: [
+      { t: 'Convidar pra treinar junto', fn: () => { _mo(u, 3); _news('bom', 'Base', 'A promessa vai treinar com o time — de olho no futuro.'); } },
+      { t: 'Deixar pra depois', fn: () => { _news('evento', 'Base', 'Ficou pra outra janela.'); } }] }) },
+  { w: 2, cat: 'mercado', make: ({ weak }) => ({ title: '📞 Proposta de empréstimo', text: `Um time de acesso quer ${weak.n} emprestado pra ganhar ritmo.`, choices: [
+      { t: 'Emprestar (ele evolui)', fn: () => { _fo(weak, 4); _fr(weak, -8); _news('serio', 'Mercado', `${weak.n} vai jogar com regularidade e voltar melhor.`); } },
+      { t: 'Segurar no elenco', fn: () => { _news('evento', 'Mercado', 'Você preferiu manter o plantel completo.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ u, star }) => ({ title: '📰 Vaza rumor de saída', text: `Um jornalista publicou que ${star.n} já estaria de saída — sem fonte confirmada.`, choices: [
+      { t: 'Desmentir oficialmente', fn: () => { _pm(star, 3); _mo(u, 2); _news('evento', 'Mídia', 'Nota oficial acalmou a torcida.'); } },
+      { t: 'Não comentar', fn: () => { _fr(star, 4); _news('evento', 'Mídia', 'O silêncio alimentou a fofoca.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ u }) => ({ title: '🔍 Analista pede reforço', text: `A comissão mapeou uma carência e sugere um alvo no mercado.`, choices: [
+      { t: 'Anotar pra próxima janela', fn: () => { _mo(u, 1); _news('evento', 'Scouting', 'Alvo mapeado para a janela.'); } }] }) },
+  { w: 1, cat: 'mercado', make: ({ star }) => ({ title: '🎖️ Lenda elogia seu jogador', text: `Um ídolo aposentado rasgou elogios ao ${star.n} num podcast.`, choices: [{ t: 'Que orgulho', fn: () => { _pm(star, 6); _eg(star, 4); _news('bom', 'Cena', `${star.n} ganhou moral com o elogio.`); } }] }) },
+
+  /* ===== MORAL / MOMENTO ===== */
+  { w: 2, cat: 'moral', when: c => c.u.budget > 120000, make: ({ u }) => { const a = rnd(2, 5) * 10000; return { title: '🏝️ Retiro de integração', text: `O grupo quer um fim de semana de integração fora da rotina.`, choices: [
+      { t: `Bancar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Retiro de integração'); _mo(u, 8); computeChemistry(u); _news('bom', 'Bastidores', 'Time voltou unido do retiro.'); } },
+      { t: 'Fica pra outra', fn: () => { _mo(u, -1); _news('evento', 'Bastidores', 'Retiro adiado.'); } }] }; } },
+  { w: 2, cat: 'moral', make: ({ u }) => ({ title: '💌 Enxurrada de fan mail', text: `A caixa postal da org lotou de cartas e desenhos da torcida.`, choices: [{ t: 'Mostrar pro elenco', fn: () => { _mo(u, 5); _news('bom', 'Torcida', 'O carinho da torcida animou o vestiário.'); } }] }) },
+  { w: 2, cat: 'moral', make: ({ u, p }) => ({ title: '🎂 Aniversário na concentração', text: `É aniversário de ${p.n} bem no meio do campeonato.`, choices: [
+      { t: 'Surpresa com bolo', fn: () => { _pm(p, 8); _mo(u, 4); _news('evento', 'Bastidores', `Festinha rápida — ${p.n} ficou feliz.`); } },
+      { t: 'Foco total, comemora depois', fn: () => { _fo(p, 2); _news('evento', 'Bastidores', 'Comemoração ficou pro pós-evento.'); } }] }) },
+  { w: 1, cat: 'moral', make: ({ u }) => ({ title: '🎬 Documentário nos bastidores', text: `Uma produtora quer gravar um doc da temporada do time.`, choices: [
+      { t: 'Abrir as portas', fn: () => { _mo(u, 3); _news('bom', 'Mídia', 'Câmeras entram — exposição e moral em alta.'); } },
+      { t: 'Preservar a privacidade', fn: () => { _mo(u, 1); _news('evento', 'Mídia', 'Bastidores seguem fechados.'); } }] }) },
+  { w: 1, cat: 'moral', make: ({ u, star }) => ({ title: '🏡 Ídolo em casa', text: `${star.n} foi recebido como herói na cidade natal.`, choices: [{ t: 'Aproveitar a energia', fn: () => { _pm(star, 8); _mo(u, 2); _news('bom', 'Torcida', `${star.n} voltou renovado.`); } }] }) },
+  { w: 1, cat: 'moral', when: c => c.u.budget > 100000, make: ({ u }) => { const a = rnd(1, 3) * 10000; return { title: '🗣️ Palestrante motivacional', text: `Um coach de alta performance se ofereceu para uma sessão com o time.`, choices: [
+      { t: `Contratar (−${fmtMoney(a)})`, fn: () => { _spend(u, a, 'Sessão de alta performance'); _mo(u, 6); _news('bom', 'Performance', 'Sessão pegou o grupo — moral em alta.'); } },
+      { t: 'Dispensar', fn: () => { _news('evento', 'Performance', 'Você achou papo furado.'); } }] }; } },
+
+  /* ===== IMPRENSA / TORCIDA ===== */
+  { w: 2, cat: 'imprensa', make: ({ u, star }) => ({ title: '🏆 Indicação ao top da HLTV', text: `${star.n} entrou na lista de cotados para o top mundial do ano.`, choices: [{ t: 'Reconhecimento merecido', fn: () => { _pm(star, 6); _eg(star, 5); _mo(u, 3); _news('bom', 'Cena', `${star.n} nos holofotes globais.`); } }] }) },
+  { w: 2, cat: 'imprensa', make: ({ u, p }) => ({ title: '🎙️ Entrevista polêmica', text: `${p.n} alfinetou um rival numa entrevista quente.`, choices: [
+      { t: 'Comprar a treta (marketing)', fn: () => { _mo(u, 4); _eg(p, 4); _news('evento', 'Mídia', 'A rivalidade bombou o engajamento.'); } },
+      { t: 'Pedir desculpas públicas', fn: () => { _pm(p, -3); _mo(u, 1); _news('evento', 'Mídia', 'Nota de recuo esfriou o barraco.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u, p }) => ({ title: '🧯 Tweet antigo ressurge', text: `Um tweet velho e infeliz de ${p.n} voltou a circular.`, choices: [
+      { t: 'Retratação sincera', fn: () => { _pm(p, -2); _mo(u, 1); _news('serio', 'Mídia', `${p.n} se retratou publicamente.`); } },
+      { t: 'Ignorar a onda', fn: () => { if (Math.random() < .5) _mo(u, -4); _news('evento', 'Mídia', 'A org optou pelo silêncio.'); } }] }) },
+  { w: 2, cat: 'imprensa', make: ({ u }) => ({ title: '📢 Petição da torcida', text: `Fãs criaram uma petição pedindo mudanças na line-up.`, choices: [
+      { t: 'Ouvir e responder', fn: () => { _mo(u, 2); _news('evento', 'Torcida', 'Comunicado alinhou expectativas.'); } },
+      { t: 'Não ceder à pressão', fn: () => { _mo(u, -2); _news('evento', 'Torcida', 'Você bancou o elenco atual.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '🥰 Momento wholesome viral', text: `Um jogador ajudou um fã mirim no meet&greet e a cena viralizou pelo carinho.`, choices: [{ t: 'Que lindo', fn: () => { _mo(u, 5); _news('bom', 'Torcida', 'A internet se derreteu pela org.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '📊 Mesa de análise elogia', text: `Os analistas do desk apontaram seu time como o mais consistente do momento.`, choices: [{ t: 'Bora manter', fn: () => { _mo(u, 4); _news('bom', 'Cena', 'Reconhecimento da crítica animou o grupo.'); } }] }) },
+  { w: 1, cat: 'imprensa', make: ({ u }) => ({ title: '🎽 Reveal da nova jersey', text: `O lançamento da camisa dividiu opiniões — metade amou, metade odiou.`, choices: [
+      { t: 'Abraçar o polêmico', fn: () => { _mo(u, 2); _news('evento', 'Comercial', 'A treta vendeu camisa igual.'); } },
+      { t: 'Ajustar o design', fn: () => { _news('evento', 'Comercial', 'Segunda versão agradou mais.'); } }] }) },
+
+  /* ===== TREINO / TÁTICA ===== */
+  { w: 2, cat: 'tatica', make: ({ u }) => ({ title: '🧠 Estratégia nova descoberta', text: `A comissão desenhou um default inédito num mapa do pool.`, choices: [
+      { t: 'Refinar em scrim', fn: () => { u.roster.forEach(x => _fo(x, 2)); _mo(u, 2); _news('bom', 'Tática', 'Nova estratégia afiada nos treinos.'); } },
+      { t: 'Guardar de surpresa', fn: () => { _news('evento', 'Tática', 'Carta na manga para o momento certo.'); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ weak }) => ({ title: '🎯 Slump de mira', text: `${weak.n} está numa seca de mira preocupante nos treinos.`, choices: [
+      { t: 'Rotina extra de aim', fn: () => { _fo(weak, 4); _pm(weak, -1); _news('evento', 'Treino', `${weak.n} focou em recuperar a mira.`); } },
+      { t: 'Dar um tempo da tela', fn: () => { _pm(weak, 5); _news('evento', 'Treino', `${weak.n} respirou pra destravar.`); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ u }) => ({ title: '🎥 VOD review reveladora', text: `A análise de demos expôs um vício de posicionamento do time.`, choices: [{ t: 'Corrigir na raiz', fn: () => { u.roster.forEach(x => _fo(x, 1)); _mo(u, 2); _news('evento', 'Análise', 'Ajuste coletivo aplicado.'); } }] }) },
+  { w: 1, cat: 'tatica', make: ({ u }) => ({ title: '🤼 Bloco de scrims contra top', text: `Um top team topou uma semana de scrims de alto nível.`, choices: [
+      { t: 'Encarar (aprende apanhando)', fn: () => { u.roster.forEach(x => _fo(x, rnd(1, 4))); _mo(u, Math.random() < .5 ? 3 : -2); _news('serio', 'Treino', 'Scrims duras, aprendizado real.'); } },
+      { t: 'Manter scrims tranquilas', fn: () => { _mo(u, 1); _news('evento', 'Treino', 'Semana de scrims mais leve.'); } }] }) },
+
+  /* ===== EASTER EGGS ===== */
+  { w: 1, cat: 'egg', make: () => _egg('🐭 "Just go fast"', 'Um bilhete anônimo na mesa: "às vezes a melhor tática é ir rápido e confiar no aim". Filosofia ou preguiça?') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🔫 One tap, one kill', 'Um veterano contou aos novatos a lenda do clutch 1v5 que decidiu um Major. Inspiração pura.'), choices: [{ t: 'Que história', fn: () => _mo(u, 5) }] }) },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🥤 "Aspas no chat"', 'A torcida criou um meme com a org que viralizou. Engajamento explodiu.'), choices: [{ t: 'kkkk icônico', fn: () => { _gain(u, 80000, 'Meme viralizou — engajamento'); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🧱 Wallbang da sorte', 'No treino, alguém acertou um wallbang absurdo de olhos quase fechados. Virou piada do ano.') },
+  { w: 1, cat: 'egg', make: ({ star }) => ({ ..._egg('🐐 GOAT talk', `Um podcast colocou ${star.n} na conversa de GOAT. O ego subiu junto com a moral.`), choices: [{ t: 'Merecido', fn: () => { _eg(star, 6); _pm(star, 6); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('💿 Saudade de 1.6', 'A galera passou a madrugada relembrando o CS 1.6 e as LANs de antigamente. Nostalgia total.') },
+  { w: 1, cat: 'egg', make: () => _egg('🗺️ de_dust2 forever', 'Discussão eterna: dust2 é clássico atemporal ou já cansou? O vestiário se dividiu.') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🥷 The ninja defuse', 'Alguém tentou um ninja defuse no treino e conseguiu. A sala veio abaixo.'), choices: [{ t: 'INSANO', fn: () => _mo(u, 3) }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('💨 Smoke que ninguém pediu', 'Um jogador soltou a smoke mais aleatória da história e mesmo assim funcionou. Ninguém entendeu.') },
+  { w: 1, cat: 'egg', make: ({ weak }) => ({ ..._egg('💰 Eco round herói', `${weak.n} deu ACE de pistola no eco e a torcida enlouqueceu.`), choices: [{ t: 'LENDÁRIO', fn: () => { _pm(weak, 6); } }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🌑 AWP no escuro', 'Faltou luz na gaming house e um AWPer acertou uma no escuro só pelo som. Mito.') },
+  { w: 1, cat: 'egg', make: () => _egg('🧀 Cache voltou?', 'Boato de que o Cache seria reformulado agitou o vestiário por um dia inteiro.') },
+  { w: 1, cat: 'egg', make: ({ u }) => ({ ..._egg('🚀 Boost impossível', 'A dupla descobriu um boost improvável que ninguém sabia que existia no mapa.'), choices: [{ t: 'Anota aí', fn: () => _mo(u, 2) }] }) },
+  { w: 1, cat: 'egg', make: () => _egg('🎩 "Trust the process"', 'Um jogador tatuou "trust the process" no braço no dia de folga. O grupo debochou com carinho.') },
+];
 export function resolveEvent(i) {
   const ev = G.pendingEvent; if (!ev) return;
   ev.choices[i].fn();
@@ -1439,10 +1996,18 @@ function placementPoints(t, placement) {
   const base = ({ 1: 240, 2: 160, 3: 120, 4: 100, 5: 60, 8: 35 }[placement]) ?? Math.max(12, 35 - (placement - 8) * 3);
   return Math.round(base * tierWeight(t) * (t.major ? 1.3 : 1));
 }
-/* prêmio em dinheiro por colocação (fração do prize pool) */
+/* prêmio em dinheiro por colocação (fração do prize pool). PRIZE_SCALE eleva o peso das premiações
+   no caixa da org (antes uma vitória rendia pouco perto do patrocínio). */
+const PRIZE_SCALE = 1.3;
 function placementPrize(t, placement) {
   const frac = ({ 1: 0.35, 2: 0.18, 3: 0.11, 4: 0.09, 5: 0.045, 8: 0.02 }[placement]) ?? 0.012;
-  return Math.round((t.prize || 0) * frac);
+  return Math.round((t.prize || 0) * frac * PRIZE_SCALE);
+}
+/* receita de ADESIVOS do Major: paga a todo time participante (~$2,5M), escalada por reputação/fama.
+   Vai direto para a org (não é dividida com jogadores como a premiação). */
+function stickerRevenue(u) {
+  const rep = u.rep || 40;
+  return Math.round((900000 + rep * rep * 260) / 50000) * 50000;   // rep40≈$1,3M · rep78≈$2,5M · rep92≈$3,1M
 }
 
 /* ordem de elegibilidade para preencher o field de um evento */
@@ -1669,8 +2234,8 @@ function simulateFullTournament(t) {
 function findTeamById(id) { return G.world.find(t => t.id == id); }
 function simMapAI(a, b) {
   // prob no NÍVEL DE MAPA (não round-a-round): evita o quase-determinismo que matava as zebras.
-  const diff = teamStrength(a) - teamStrength(b) + (Math.random() + Math.random() + Math.random() - 1.5) * 4;
-  const pMap = clamp(1 / (1 + Math.pow(10, -diff / 16)), 0.10, 0.90);   // gap6→~70%, gap10→~80%, teto 90%
+  const diff = teamStrength(a) - teamStrength(b) + (Math.random() + Math.random() + Math.random() - 1.5) * 5;
+  const pMap = clamp(1 / (1 + Math.pow(10, -diff / 20)), 0.16, 0.80);   // mais paridade: gap6→~63%, gap10→~74%, teto 80% (antes 90%)
   const aWon = Math.random() < pMap;
   const dom = Math.abs(pMap - 0.5) * 2;                                  // 0 parelho .. 1 massacre
   const loser = clamp(Math.round(11 - dom * 7 + rnd(-2, 2)), 2, 11);    // placar do perdedor (vencedor = 13)
@@ -1881,9 +2446,10 @@ function finishTournament(placement, label) {
   const pts = placementPoints(t, placement);
   addTeamResult(u, pts);
   const prize = placementPrize(t, placement);
-  const cut = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
-  const net = Math.round(prize * (1 - Math.min(cut, 60) / 100)); u.budget += net;
+  const net = distributePrize(u, prize, at.tName, label);   // divide entre jogadores (prize/profit share) e org
+  if (t.major) { const sticker = stickerRevenue(u); u.budget += sticker; recordFinance('in', 'comercial', sticker, `Adesivos do Major · ${at.tName}`); }   // receita de marca, não é premiação dividida com jogadores
   u.lastPlayedDate = G.date.getTime();
+  onSponsorTournament(u, placement, at);   // trackers da temporada + avalia demandas de Major dos patrocinadores
   u.morale = clamp(u.morale + (placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4));
   const kda = at.userKDA || {}; const standouts = [];
   u.roster.forEach(p => { const e = kda[p.id]; if (!e || e.maps === 0) return;
@@ -1911,12 +2477,28 @@ function finishTournament(placement, label) {
   updateRanksWithDelta();
   G.nextTournamentDone.add(at.tId);
   const champ = findTeamById(finalOrder[0].id);
-  pushNews(placement <= 2 ? 'bom' : placement <= 4 ? 'serio' : 'ruim', 'Resultado', `${at.tName}: ${label}! +${pts} pts · prêmio ${fmtMoney(net)}.`,
-    `Campanha em ${at.city}:\n${at.log.join('\n')}\n\nColocação: ${label}\nRanking: +${pts} pts\nPrêmio líquido: ${fmtMoney(net)}\nCampeão: ${champ ? champ.name : '—'}`);
+  {
+    const isChamp = placement === 1, isVice = placement === 2;
+    const head = isChamp ? `🏆 ${u.name} é CAMPEÃO do ${at.tName}!`
+      : isVice ? `🥈 ${u.name} para na grande final do ${at.tName}`
+      : placement <= 4 ? `${u.name} chega ao Top 4 do ${at.tName}`
+      : placement <= 8 ? `${u.name} é eliminado nos playoffs do ${at.tName}`
+      : `${u.name} cai na fase suíça do ${at.tName}`;
+    const lead = isChamp ? `É TÍTULO! Diante da torcida em ${at.city}, a ${u.name} levantou o troféu do ${at.tName} após uma campanha impecável, embolsando ${fmtMoney(net)} em premiação líquida e ${pts} pontos no ranking mundial.`
+      : isVice ? `Tão perto. A ${u.name} fez uma campanha de gala no ${at.tName}, em ${at.city}, mas esbarrou na grande final e ficou com o vice-campeonato — mesmo assim, leva ${fmtMoney(net)} e ${pts} pts para casa.`
+      : placement <= 4 ? `A ${u.name} brigou entre os melhores do ${at.tName} (${at.city}) e só parou na semifinal, garantindo ${pts} pts de ranking e ${fmtMoney(net)} em premiação.`
+      : placement <= 8 ? `Fim de linha no mata-mata. A ${u.name} chegou aos playoffs do ${at.tName}, em ${at.city}, mas não passou das rodadas decisivas.`
+      : `Decepção em ${at.city}: a ${u.name} não superou a fase suíça do ${at.tName} e deu adeus cedo ao campeonato.`;
+    const campaign = `Como foi a caminhada — ${at.log.join(' · ')}.`;
+    const closing = `${champ && !isChamp ? `O título ficou com a ${champ.name}. ` : ''}Com o resultado, a ${u.name} figura agora em #${u.rank} no ranking mundial. ${isChamp || placement <= 4 ? 'É hora de capitalizar: campanhas de alto nível valorizam as cotas de patrocínio e atraem melhores contratos.' : 'A comissão técnica já vira a chave para o próximo compromisso do calendário.'}`;
+    pushNews(placement <= 2 ? 'bom' : placement <= 4 ? 'serio' : 'ruim', 'Resultado', head,
+      `${lead}\n\n${campaign}\n\n${closing}\n\nColocação final: ${label}\nRanking: +${pts} pts\nPremiação líquida: ${fmtMoney(net)}\nCampeão: ${champ ? champ.name : '—'}\nSede: ${at.city}`);
+  }
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
   u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
   G.date = new Date(Math.max(G.date.getTime(), t.end.getTime()));
+  rolloverYears();   // o salto p/ o fim do evento pode cruzar o 1º/jan — garante o calendário do novo ano
   scheduleNext();
 }
 function stageLabelT(at) {
@@ -2014,6 +2596,7 @@ function forfeitTournament(t) {
   if (repl && t.field.length < t.fieldSize) { t.field.push(repl.id); repl.lastPlayedDate = G.date.getTime(); if (t.tier === 3) repl.minorsThisYear = (repl.minorsThisYear || 0) + 1; }
   pushNews('ruim', 'Circuito', `⛔ ${u.name} foi ELIMINADO do ${t.name}: é obrigatório registrar 5 jogadores e seu elenco tem ${availableForLineup(u).length} disponível(is).${repl ? ` A vaga foi para ${repl.name}.` : ''}`);
   u.history.push({ t: t.name, year: t.date.getFullYear(), key: eventKey(t), result: 'DNP', placement: 'Eliminado · elenco incompleto', dnp: true });
+  onSponsorTournament(u, null, t);   // não comparecer conta como falha na demanda de Major
   const champ = simulateFullTournament(t);
   G.nextTournamentDone.add(eventKey(t));
   G.matchToday = null;
@@ -2793,6 +3376,7 @@ function completeTransfer(neg) {
   if (u.budget < fee) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Negócio por ${player.n} caiu: caixa insuficiente (${fmtMoney(fee)}).`); return; }
   if (u.roster.length >= 7) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Elenco cheio — não foi possível registrar ${player.n}.`); return; }
   u.budget -= fee;
+  recordFinance('out', 'transferencia', fee, `Contratação de ${player.n}${neg.fromTeamId != null ? '' : ' (agente livre)'}`);
   const src = neg.fromTeamId != null ? findTeamById(neg.fromTeamId) : null;
   if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; player.exTeamId = src.id; }
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
@@ -2802,8 +3386,8 @@ function completeTransfer(neg) {
   computeChemistry(u);
   G.transferLog.unshift({ in: player.n, from: src ? src.name : 'Agente livre', price: fee, date: fmtDate(G.date) });
   neg.stage = 'done';
-  pushNews('bom', 'Mercado', `✍️ ${u.name} contratou ${player.n}${src ? ' do ' + src.name : ' (agente livre)'} por ${fmtMoney(fee)}!`,
-    `Salário ${fmtMoney(player.salary)}/mês · ${player.contract} anos · OV ${player.ov} (potencial ${potentialLabel(player)}).${src ? ' ' + src.name + ' agora precisa repor o elenco antes do próximo evento.' : ''}`);
+  pushNews('bom', 'Mercado', `✍️ Oficial: ${player.n} é o novo reforço da ${u.name}`,
+    `Está fechado. A ${u.name} anunciou a contratação de ${player.n} (${player.age} anos, ${player.nat ? flag(player.nat) + ' ' : ''}OV ${player.ov})${src ? `, que estava no ${src.name}` : ', que estava livre no mercado'}, num acordo que movimenta ${fmtMoney(fee)}.\n\n${player.ov >= 82 ? `Trata-se de uma contratação de peso: um ${(player.roles && player.roles[0]) || 'jogador'} de nível internacional que chega para elevar imediatamente o teto da equipe.` : `Aposta com espaço para crescer — potencial ${potentialLabel(player)} — que a comissão vê como peça de rotação e projeto de médio prazo.`} ${src ? `Do outro lado, o ${src.name} perde uma peça e já corre atrás de reposição antes do próximo evento.` : ''}\n\nJogador: ${player.n} (OV ${player.ov})\nFunção: ${(player.roles && player.roles[0]) || '—'}\nOrigem: ${src ? src.name : 'Agente livre'}\nValor da transferência: ${fmtMoney(fee)}\nSalário: ${fmtMoney(player.salary)}/mês\nContrato: ${player.contract} ano(s)\nPotencial: ${potentialLabel(player)}`);
   if (src) replenishTeam(src);
 }
 export function withdrawNegotiation(negId) {
@@ -2977,13 +3561,15 @@ export function respondOffer(accept) {
   if (!p || !buyer) { saveLocal(); render(); return; }
   if (accept) {
     u.roster = u.roster.filter(x => x.id !== p.id); u.budget += o.fee;
+    recordFinance('in', 'transferencia', o.fee, `Venda de ${p.n} ao ${buyer.name}`);
     p.exTeamId = u.id; p.salary = o.salary; p.contract = o.years; p.frustration = 0; p.wantsOut = false; p.demandPending = null;
     p.benched = buyer.roster.filter(x => !x.benched).length >= 5;
     buyer.budget -= o.fee; buyer.roster.push(p);
     computeChemistry(u); computeChemistry(buyer);
     G.transferLog.unshift({ out: p.n, from: u.name, to: buyer.name, price: o.fee, date: fmtDate(G.date) });
     u.morale = clamp(u.morale - 2);
-    pushNews('serio', 'Mercado', `✍️ ${p.n} foi vendido ao ${buyer.name} por ${fmtMoney(o.fee)}. Caixa reforçado em ${fmtMoney(o.fee)}.`);
+    pushNews('serio', 'Mercado', `✍️ Negócio fechado: ${p.n} é do ${buyer.name}`,
+      `Transferência confirmada — ${u.name} aceitou a proposta do ${buyer.name} por ${p.n}.\n\nJogador: ${p.n} (OV ${p.ov})\nComprador: ${buyer.name}\nValor recebido: ${fmtMoney(o.fee)}\nCaixa após a venda: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\n${u.roster.length < 5 ? 'ATENÇÃO: elenco abaixo do mínimo de 5 — contrate reforços antes do próximo evento.' : 'Reinvista o valor em reforços ou infraestrutura enquanto a janela estiver aberta.'}`);
     if (u.roster.length < 5) pushNews('ruim', 'Elenco', `⚠️ ${u.name} ficou com ${u.roster.length} jogador(es). Contrate reforços na janela — entrar em eventos curto de elenco é arriscado.`);
   } else {
     pushNews('bom', 'Mercado', `${u.name} recusou a proposta do ${o.fromTeamName} por ${o.playerName}.`);
@@ -3004,10 +3590,12 @@ export function doSell(playerId, offer, buyerId) {
   if (u.roster.length <= 5) { toast('Você precisa de pelo menos 5 jogadores.'); return; }
   const buyer = buyerId != null ? findTeamById(buyerId) : null;
   u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id); player.exTeamId = u.id;
+  recordFinance('in', 'transferencia', offer, `Venda de ${player.n}${buyer ? ' ao ' + buyer.name : ' (mercado)'}`);
   if (buyer) { buyer.budget -= offer; buyer.roster.push(player); } else G.freeAgents.push(player);
   computeChemistry(u);
   G.transferLog.unshift({ out: player.n, to: buyer ? buyer.name : 'Mercado', price: offer, date: fmtDate(G.date) });
-  pushNews('serio', 'Mercado', `${player.n} deixou ${u.name} rumo a ${buyer ? buyer.name : 'mercado'} por ${fmtMoney(offer)}.`);
+  pushNews('serio', 'Mercado', `💸 ${u.name} vende ${player.n}${buyer ? ` ao ${buyer.name}` : ''}`,
+    `Você acionou o mercado e negociou ${player.n}.\n\nJogador: ${player.n} (OV ${player.ov})\nDestino: ${buyer ? buyer.name : 'agente livre'}\nValor recebido: ${fmtMoney(offer)}\nCaixa após a venda: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\n${u.roster.length < 5 ? 'ATENÇÃO: elenco abaixo de 5 — reforce antes do próximo evento.' : 'Boa hora para reinvestir em reforços ou infraestrutura.'}`);
   closeModal(); saveLocal(); render();
 }
 export function releaseFee(player) { return Math.round(player.salary * player.contract * 6); }
@@ -3016,8 +3604,10 @@ export function doRelease(playerId) {
   if (u.roster.length <= 5) { toast('Precisa de no mínimo 5 jogadores.'); return; }
   const fee = releaseFee(player);
   u.budget -= fee; u.roster = u.roster.filter(p => p.id !== player.id); G.freeAgents.push(player);
+  recordFinance('out', 'rescisao', fee, `Rescisão de ${player.n}`);
   computeChemistry(u);
-  pushNews('serio', 'Mercado', `${player.n} foi dispensado (rescisão ${fmtMoney(fee)}).`);
+  pushNews('serio', 'Mercado', `✂️ ${player.n} foi dispensado`,
+    `A diretoria rescindiu o contrato de ${player.n} e o atleta virou agente livre.\n\nJogador: ${player.n} (OV ${player.ov})\nMulta rescisória: ${fmtMoney(fee)}\nCaixa após a rescisão: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\nRescindir custa caro (salário × anos de contrato). Só compensa para abrir vaga a um reforço melhor ou cortar uma folha que não rende.`);
   closeModal(); saveLocal(); render();
 }
 export function resolveDemand(playerId, accept) {
@@ -3057,16 +3647,19 @@ export function dismissNews(id) { G.news = G.news.filter(n => n.id !== id); save
 export function clearNews() { G.news = []; saveLocal(); render(); }
 
 /* ---------------- INFRA ---------------- */
+/* `build(l)` = meses para CONCLUIR o nível l, por tipo:
+   - OBRA física (HQ, Centro de Treino): lenta e escala forte com o nível (construção/mudança de sede).
+   - STAFF (analista, psico, nutri, fisio): rápida — é contratar e integrar profissional (1–3 meses).
+   - SETOR (mídia): intermediária (montar equipe/estrutura). */
 export const INFRA = [
-  { k: 'hq', n: 'HQ / Gaming House', max: 5, desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l },
-  { k: 'treino', n: 'Centro de Treino', max: 5, desc: 'Acelera evolução dos jogadores e a forma.', cost: l => 180000 * l },
-  { k: 'analista', n: 'Analista', max: 3, desc: 'Dossiês de scouting mais profundos e anti-strats.', cost: l => 120000 * l },
-  { k: 'psico', n: 'Psicólogo', max: 3, desc: 'Reduz tilt, melhora moral e pep talks.', cost: l => 100000 * l },
-  { k: 'nutri', n: 'Nutricionista', max: 3, desc: 'Reduz fadiga de viagem e melhora stamina.', cost: l => 90000 * l },
-  { k: 'fisio', n: 'Fisioterapeuta', max: 3, desc: 'Recuperação de lesões mais rápida.', cost: l => 90000 * l },
-  { k: 'midia', n: 'Setor de Mídia', max: 3, desc: 'Aumenta receita de patrocínio e engajamento.', cost: l => 110000 * l },
+  { k: 'hq', n: 'HQ / Gaming House', max: 5, cat: 'obra', desc: 'Base do time. Eleva teto de moral e conforto.', cost: l => 200000 * l, build: l => Math.round(6 * Math.pow(1.42, l - 1)) },   // 6·9·12·17·24 meses
+  { k: 'treino', n: 'Centro de Treino', max: 5, cat: 'obra', desc: 'Acelera evolução dos jogadores e a forma.', cost: l => 180000 * l, build: l => Math.round(4 * Math.pow(1.40, l - 1)) },   // 4·6·8·11·15 meses
+  { k: 'analista', n: 'Analista', max: 3, cat: 'staff', desc: 'Dossiês de scouting mais profundos e anti-strats.', cost: l => 120000 * l, build: l => l },   // 1·2·3 meses
+  { k: 'psico', n: 'Psicólogo', max: 3, cat: 'staff', desc: 'Reduz tilt, melhora moral e pep talks.', cost: l => 100000 * l, build: l => l },
+  { k: 'nutri', n: 'Nutricionista', max: 3, cat: 'staff', desc: 'Reduz fadiga de viagem e melhora stamina.', cost: l => 90000 * l, build: l => l },
+  { k: 'fisio', n: 'Fisioterapeuta', max: 3, cat: 'staff', desc: 'Recuperação de lesões mais rápida.', cost: l => 90000 * l, build: l => l },
+  { k: 'midia', n: 'Setor de Mídia', max: 3, cat: 'setor', desc: 'Aumenta receita de patrocínio e engajamento.', cost: l => 110000 * l, build: l => 2 * l },   // 2·4·6 meses
 ];
-function buildMonths(toLevel) { return Math.round(6 * Math.pow(1.32, toLevel - 1)); }   // ~6 meses (nv1) a ~17 (nv5)
 export function upgradeInfra(k) {
   const u = userTeam(); const item = INFRA.find(x => x.k === k); const lvl = u.infra[k];
   u.infraBuild = u.infraBuild || {};
@@ -3075,9 +3668,11 @@ export function upgradeInfra(k) {
   const cost = item.cost(lvl + 1);
   if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
   u.budget -= cost;
-  const months = buildMonths(lvl + 1);
+  recordFinance('out', 'infra', cost, `${item.cat === 'staff' ? 'Contratação' : 'Obra'}: ${item.n} → nível ${lvl + 1}`);
+  const months = item.build(lvl + 1);
   u.infraBuild[k] = { kind: 'upgrade', monthsLeft: months, to: lvl + 1 };
-  pushNews('serio', 'Infraestrutura', `🏗️ Obra iniciada: ${item.n} → nível ${lvl + 1} (${fmtMoney(cost)}). Conclusão em ~${months} meses.`);
+  const verb = item.cat === 'staff' ? '🧑‍💼 Contratação iniciada' : item.cat === 'setor' ? '📡 Montagem iniciada' : '🏗️ Obra iniciada';
+  pushNews('serio', 'Infraestrutura', `${verb}: ${item.n} → nível ${lvl + 1} (${fmtMoney(cost)}). Conclusão em ~${months} ${months === 1 ? 'mês' : 'meses'}.`);
   saveLocal(); render();
 }
 export function maintainInfra(k) {
@@ -3088,6 +3683,7 @@ export function maintainInfra(k) {
   const cost = Math.round(item.cost(lvl) * 0.4);
   if (u.budget < cost) { toast('Caixa insuficiente.'); return; }
   u.budget -= cost;
+  recordFinance('out', 'infra', cost, `Manutenção: ${item.n}`);
   u.infraBuild[k] = { kind: 'maint', monthsLeft: 2 };
   pushNews('serio', 'Infraestrutura', `🔧 Manutenção iniciada: ${item.n} (${fmtMoney(cost)}). ~2 meses para renovar.`);
   saveLocal(); render();
@@ -3144,6 +3740,9 @@ function normalizeState() {
   if (G.retiredNames == null) G.retiredNames = [];
   if (G.marketBaseline == null || G.marketBaseline <= 0) G.marketBaseline = G.world.reduce((s, t) => s + Math.max(0, t.budget || 0), 0);
   if (G.eventNews === undefined) G.eventNews = [];
+  if (G.finance == null) G.finance = [];
+  if (G.nextEventDay == null) G.nextEventDay = now + 120 * DAY_MS;
+  if (G.eventsThisYear == null) { G.eventsThisYear = 0; G.eventYear = (G.date instanceof Date ? G.date : new Date(G.date)).getFullYear(); }
   G.world.forEach(t => {
     if (t.lastPlayedDate == null) t.lastPlayedDate = now;
     if (t.qualSlots == null) t.qualSlots = [];
@@ -3163,6 +3762,16 @@ function normalizeState() {
     if (t.fieldLocked === undefined) t.fieldLocked = false;
   });
   recalcRanking(); // rank inicial via janela móvel (já popula t.points dos resultados)
+  const u = userTeam();
+  if (u && !u.sponsors) seedSponsors(u);   // migra saves antigos: carteira de patrocínios
+  if (u) {
+    if (u.seasonBestPlace == null) u.seasonBestPlace = 99;
+    if (u.seasonEvents == null) u.seasonEvents = 0;
+    // migra saves pré-demandas: dá uma vontade a cada patrocinador que não tem
+    const cur = (G.date instanceof Date ? G.date : new Date(G.date));
+    const ym = cur.getFullYear() * 12 + cur.getMonth();
+    sponsorList(u).forEach(sp => { if (!sp.demand) { sp.demand = makeSponsorDemand(u, sp.cat, sp.tier, ym); sp.tolerance = SPONSOR_DEMAND_TOL; if (sp.strikes == null) sp.strikes = 0; sp.warned = !!sp.warned; } });
+  }
 }
 export { normalizeState };
 

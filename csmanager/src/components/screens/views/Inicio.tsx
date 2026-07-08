@@ -2,6 +2,8 @@ import { useEffect } from 'react'
 import { E } from '@/store'
 import { fmtMoney, flag, teamStrength, computeChemistry, findNextStop, qualifies, stripTime, MONTHS, fmtDate, boardConfidence } from '@/engine'
 import { Panel } from '@/components/game/Panel'
+import { NewsBadge } from '@/components/game/news'
+import { newsKind, NEWS_KIND } from '@/components/game/news-kind'
 import { StatBar, Trend, HelpTip } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -23,7 +25,6 @@ const CAT: Record<string, Cat> = {
   bom: { Icon: CircleCheck, tone: 'text-grn', bg: 'bg-[hsl(var(--grn))]/15', label: 'Boa' },
   ruim: { Icon: TriangleAlert, tone: 'text-red2', bg: 'bg-[hsl(var(--red))]/15', label: 'Alerta' },
 }
-const catOf = (type: string) => CAT[type] || CAT.serio
 
 function Avatar({ cat }: { cat: Cat }) {
   return <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', cat.bg)}><cat.Icon className={cn('h-[18px] w-[18px]', cat.tone)} /></div>
@@ -196,18 +197,18 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
 
             {/* Notícias / mídia — clicáveis + dispensáveis */}
             {news.map((n: any) => {
-              const cat = catOf(n.type)
+              const meta = NEWS_KIND[newsKind(n.who, n.type)]
               return (
                 <div
                   key={n.id}
                   onClick={() => n.detail && E.openModal({ type: 'news', id: n.id })}
                   className={cn('group flex gap-3 px-4 py-2.5', n.detail && 'cursor-pointer hover:bg-secondary/40')}
                 >
-                  <Avatar cat={cat} />
+                  <NewsBadge n={n} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       {!n.seen && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary animate-pulse" />}
-                      <Chip cat={cat} />
+                      <span className="shrink-0 rounded bg-foreground/[0.07] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-muted-foreground">{meta.label}</span>
                       <span className="truncate text-[11px] text-muted-foreground">{n.who}</span>
                       <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{n.date}</span>
                       <button
@@ -217,7 +218,7 @@ export default function Inicio({ onNav }: { onNav?: (v: string) => void }) {
                       ><X className="h-3.5 w-3.5" /></button>
                     </div>
                     <div className="mt-0.5 text-[13px] font-semibold leading-snug">{n.txt}</div>
-                    {n.detail && <p className="mt-0.5 line-clamp-1 text-[12px] text-muted-foreground">{n.detail.split('\n')[0]} <span className="text-primary">› ler</span></p>}
+                    {n.detail && <p className="mt-0.5 line-clamp-2 text-[12px] text-muted-foreground">{n.detail.split('\n').filter(Boolean)[0]} <span className="whitespace-nowrap text-primary">› abrir</span></p>}
                   </div>
                 </div>
               )

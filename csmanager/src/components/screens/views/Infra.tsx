@@ -2,7 +2,7 @@ import { E } from '@/store'
 import { fmtMoney, INFRA } from '@/engine'
 import { PageHeader } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
-import { Building2, Home, Target, Search, Brain, Salad, Bandage, Megaphone, Wrench, Hammer } from 'lucide-react'
+import { Building2, Home, Target, Search, Brain, Salad, Bandage, Megaphone, Wrench, Hammer, Clock } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -12,13 +12,15 @@ export default function Infra() {
   const u = E.userTeam()
   return (
     <>
-      <PageHeader icon={<Building2 className="h-5 w-5" />} title="Infraestrutura & Staff" subtitle="Obras levam meses · o tempo desgasta a infra — use a manutenção para segurar o nível"
-        help="Aqui você melhora a estrutura da org (treino, análise, psicologia, gaming house…) e contrata o coach. Cada nível soma na força e nos bastidores do time. Obras levam tempo e a infra desgasta — a manutenção segura o nível." />
+      <PageHeader icon={<Building2 className="h-5 w-5" />} title="Infraestrutura & Staff" subtitle="Obras físicas levam mais tempo (e mais a cada nível); contratar staff é rápido — o tempo desgasta a infra"
+        help="Aqui você melhora a estrutura da org (treino, análise, psicologia, gaming house…). Cada nível soma na força e nos bastidores do time. O tempo de conclusão depende do QUE se melhora e do nível: obras físicas (HQ, Centro de Treino) levam meses e escalam forte com o nível; contratar staff (analista, psico, nutri, fisio) leva 1–3 meses. A infra desgasta com o tempo — a manutenção segura o nível." />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {INFRA.map((item: any) => {
           const lvl = u.infra[item.k]
           const cost = item.cost(lvl + 1)
           const maxed = lvl >= item.max
+          const eta = maxed ? 0 : item.build(lvl + 1)
+          const kindWord = item.cat === 'staff' ? 'Contratação' : item.cat === 'setor' ? 'Montagem' : 'Obra'
           const afford = u.budget >= cost
           const build = (u.infraBuild || {})[item.k]
           const wear = (u.infraWear || {})[item.k] || 0
@@ -43,7 +45,7 @@ export default function Infra() {
               </div>
               {build ? (
                 <div className="mt-auto flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-[12px]">
-                  {build.kind === 'upgrade' ? <><Hammer className="h-3.5 w-3.5" /> Obra: nível {build.to}</> : <><Wrench className="h-3.5 w-3.5" /> Manutenção</>} · ~{build.monthsLeft} {build.monthsLeft === 1 ? 'mês' : 'meses'} restantes
+                  {build.kind === 'upgrade' ? <><Hammer className="h-3.5 w-3.5" /> {kindWord}: nível {build.to}</> : <><Wrench className="h-3.5 w-3.5" /> Manutenção</>} · ~{build.monthsLeft} {build.monthsLeft === 1 ? 'mês' : 'meses'} restantes
                 </div>
               ) : (
                 <>
@@ -56,6 +58,12 @@ export default function Infra() {
                       <div className="h-1.5 overflow-hidden rounded-full bg-border">
                         <div className={cn('h-full rounded-full', cond < 40 ? 'bg-red2' : cond < 70 ? 'bg-primary' : 'bg-grn')} style={{ width: `${cond}%` }} />
                       </div>
+                    </div>
+                  )}
+                  {!maxed && (
+                    <div className="mb-1.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <Clock className="h-3 w-3" />
+                      <span>Nível {lvl + 1}: ~{eta} {eta === 1 ? 'mês' : 'meses'} de {kindWord.toLowerCase()}</span>
                     </div>
                   )}
                   <div className="mt-auto flex gap-2">

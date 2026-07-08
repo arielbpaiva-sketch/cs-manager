@@ -4,9 +4,9 @@ Mudanças do circuito de eventos, simulação e QA de realismo.
 
 ## v2.1 — Financeiro, patrocínios e caixa de entrada
 - **Nova aba Financeiro**: para onde vai e de onde vem o dinheiro. Extrato de caixa, projeção dos próximos 6 meses (com detalhe de despesas: folha × staff/operação), fluxo de caixa e a **divisão de premiação por jogador** (a % de premiação e de lucro do contrato de cada um).
-- **Patrocínios de verdade**: a diretoria fecha um **master + até 5 menores** (marcas reais do cenário), com contratos anuais cujo valor depende de ranking, estrelas, momento e atividade do time. Cada patrocinador tem uma **demanda própria** — disputar Majors, chegar a uma colocação, contratar um jogador de um país/OV até um prazo, ou manter o craque. Cumprir mantém ele satisfeito; **falhar gera aviso e, se persistir, ele rescinde** pagando só uma fração do contrato.
+- **Patrocínios de verdade**: a diretoria fecha contratos com marcas reais do cenário, e o valor acompanha o prestígio e o momento do time. Cada patrocinador tem a sua **exigência** — pode querer que você dispute os Majors, brigue por títulos, reforce o elenco com um perfil específico ou segure o seu craque. Corresponder mantém a parceria firme; **decepcionar pode custar o contrato**.
 - **Receita de adesivos do Major** e premiações maiores: participar e vencer os grandes agora pesa no caixa.
-- **Eventos aleatórios reformulados**: no máximo ~2 por ano, com muito mais variedade e imprevisibilidade (dinheiro, vestiário, lesões, mercado, imprensa, easter eggs), incluindo **gastos operacionais** inesperados.
+- **Eventos aleatórios reformulados**: mais raros e imprevisíveis, com muito mais variedade — dinheiro, vestiário, lesões, mercado, imprensa e uns easter eggs, incluindo **gastos inesperados**.
 - **Infraestrutura com tempo realista**: a obra demora conforme o que se melhora e o nível — uma gaming house de nível alto leva muito mais que contratar um nutricionista.
 - **Caixa de entrada repaginada**: cada notícia tem cara própria e vira **matéria** ao abrir (estilo HLTV/dust2) — resultados de campeonato viram recap, transferências viram matéria com ficha do jogador, financeiro vira memorando, e por aí vai.
 - **Correção**: bug que fazia o time ficar **um ano sim, um ano não sem calendário** (a virada de ano era pulada quando um torneio terminava em janeiro).

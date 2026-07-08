@@ -1,11 +1,11 @@
 import { E } from '@/store'
-import { fmtMoney, fmtFull, financePast, financeForecast, sponsorPortfolio, sponsorStatus, prizeSplit, flag } from '@/engine'
+import { fmtMoney, fmtFull, financePast, financeForecast, sponsorPortfolio, sponsorStatus, demandStatus, prizeSplit, flag } from '@/engine'
 import { PageHeader, HelpTip } from '@/components/game/primitives'
 import { cn } from '@/lib/utils'
 import {
   Wallet, TrendingUp, TrendingDown, Timer, ArrowDownRight, ArrowUpRight,
   Handshake, Trophy, Users, Wrench, Building2, Landmark, Coins, Receipt, ArrowRightLeft, Scissors,
-  Crown, ShieldCheck, ShieldAlert, ShieldX, CalendarClock, Sticker,
+  Crown, ShieldCheck, ShieldAlert, ShieldX, CalendarClock, Sticker, Target,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
@@ -80,23 +80,31 @@ const STATUS_TONE: Record<string, string> = { grn: 'text-grn', gold: 'text-gold'
 function SponsorRow({ sp, master, payLabel }: { sp: any; master?: boolean; payLabel: (ym: number) => string }) {
   const st = sponsorStatus(sp)
   const SIcon = STATUS_ICON[st.tone] || ShieldCheck
+  const dm = sp.demand ? demandStatus(sp) : null
   return (
-    <div className={cn('flex items-center gap-2.5 rounded-lg border p-2.5', master ? 'border-gold/40 bg-gold/[0.06]' : 'border-border bg-background/40')}>
-      <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border', master ? 'border-gold/40 text-gold' : 'border-border text-foreground/50')}>
+    <div className={cn('flex items-start gap-2.5 rounded-lg border p-2.5', master ? 'border-gold/40 bg-gold/[0.06]' : 'border-border bg-background/40')}>
+      <div className={cn('mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border', master ? 'border-gold/40 text-gold' : 'border-border text-foreground/50')}>
         {master ? <Crown className="h-5 w-5" /> : <Handshake className="h-4 w-4" />}
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <b className="truncate text-sm">{sp.name}</b>
           {master && <span className="rounded bg-gold/15 px-1 py-0.5 text-[8px] font-bold uppercase tracking-wide text-gold">Master</span>}
+          <span className={cn('ml-auto flex shrink-0 items-center gap-0.5 text-[10px] font-semibold', STATUS_TONE[st.tone])}><SIcon className="h-2.5 w-2.5" />{st.label}</span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-muted-foreground">
           <span className="capitalize">{sp.cat}</span>
           <span className="flex items-center gap-0.5"><CalendarClock className="h-2.5 w-2.5" />{sp.yearsLeft} ano{sp.yearsLeft !== 1 ? 's' : ''} · próx. {payLabel(sp.nextPayYM)}</span>
-          <span className={cn('flex items-center gap-0.5 font-semibold', STATUS_TONE[st.tone])}><SIcon className="h-2.5 w-2.5" />{st.label}</span>
+          <span className="font-mono-num text-grn">{fmtMoney(sp.annual)}/ano</span>
         </div>
+        {sp.demand && (
+          <div className="mt-1 flex items-center gap-1.5 rounded-md border border-border bg-background/50 px-1.5 py-1 text-[10px]">
+            <Target className="h-3 w-3 shrink-0 text-foreground/45" />
+            <span className="min-w-0 flex-1 truncate text-foreground/80">{sp.demand.label}</span>
+            {dm && <span className={cn('shrink-0 font-semibold', STATUS_TONE[dm.tone])}>{dm.label}</span>}
+          </div>
+        )}
       </div>
-      <span className="shrink-0 text-right"><b className="font-mono-num text-sm text-grn">{fmtMoney(sp.annual)}</b><span className="block text-[9px] text-muted-foreground">/ano</span></span>
     </div>
   )
 }
@@ -172,7 +180,7 @@ export default function Financeiro() {
         <div className="mb-2 flex items-center gap-1.5">
           <Handshake className="h-4 w-4 text-foreground/45" />
           <b className="text-sm">Patrocinadores</b>
-          <HelpTip text="A diretoria fecha e renova os contratos (1–5 anos, pagamento anual). O valor das cotas acompanha ranking, estrelas do elenco e o momento da equipe. Cláusula de desempenho: uma sequência de resultados ruins gera aviso e, se persistir, o patrocinador rescinde pagando só uma fração do restante." />
+          <HelpTip text="A diretoria fecha e renova os contratos (1–5 anos, pagamento anual). O valor das cotas acompanha ranking, estrelas e momento da equipe. Cada patrocinador tem uma DEMANDA própria (chegar a uma colocação, disputar Majors, contratar um jogador de um país/OV, manter um jogador…). Cumprir mantém ele satisfeito; falhar gera aviso e, se persistir, ele rescinde pagando só uma fração do restante." />
           <span className="ml-auto text-[11px] text-muted-foreground">Total: <b className="font-mono-num text-grn">{fmtMoney(sp.annualTotal)}</b>/ano · <span className="font-mono-num">{fmtMoney(sp.monthlyAvg)}</span>/mês</span>
         </div>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">

@@ -4,6 +4,7 @@ import {
   fmtMoney, fmtFull, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
 } from '@/engine'
 import PlayerCard from '@/components/game/PlayerCard'
+import { NewsArticle } from '@/components/game/news'
 import { OvBadge, RoleTag, HelpTip } from '@/components/game/primitives'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -197,9 +198,7 @@ function NewsModal({ id }: { id: number }) {
     <Overlay onClose={() => E.closeModal()}>
       <Box>
         <div className="p-5">
-          <div className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">{n.who} · {n.date}</div>
-          <h2 className="mb-3 text-lg font-bold">{n.txt}</h2>
-          <div className="whitespace-pre-line text-[13px] leading-relaxed">{n.detail || 'Sem mais detalhes.'}</div>
+          <NewsArticle n={n} />
         </div>
         <Foot>
           {n.action?.type === 'reoffer'

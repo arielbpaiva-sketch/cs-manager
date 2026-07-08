@@ -1181,7 +1181,8 @@ function ageAndDevelop() {
       const p = team.roster[i];
       if (Math.random() < retireChance(p)) {
         team.roster.splice(i, 1); retiredNames.push(p.n); retiredCount++;
-        if (team.isUser) pushNews('serio', 'Aposentadoria', `🎖️ ${p.n} (${p.age}a) pendurou o mouse após ${(p.career || []).length} eventos. Busque um substituto.`);
+        if (team.isUser) { const titles = (p.career || []).filter(c => c.placement === 1).length; pushNews('serio', 'Aposentadoria', `🎖️ ${p.n} pendura o mouse aos ${p.age} anos`,
+          `Fim de uma era: ${p.n} anunciou a aposentadoria e deixa ${team.name}.\n\nJogador: ${p.n} (${p.age} anos, OV ${p.ov})\nEventos na carreira: ${(p.career || []).length}\nTítulos conquistados: ${titles}\nFunção: ${(p.roles && p.roles[0]) || '—'}\n\nAbre-se uma vaga no elenco. Vá ao Mercado buscar um substituto à altura antes do próximo campeonato — jogar curto de elenco custa caro no circuito.`); }
         else if (p.ov >= 82) pushNews('serio', 'Cena', `🎖️ ${p.n} (${p.age}a, OV ${p.ov}) anunciou aposentadoria no ${team.name}.`);
       }
     }
@@ -1211,16 +1212,18 @@ function developPlayers() {
         p.sk = Math.max(35, p.sk - step); changed = true;
       }
       if (changed) { p.attrs = deriveAttrs(p); p.ov = overall(p); p.value = valueOf(p);
-        if (team.isUser) { if (p.ov > before) risers.push(p); else if (p.ov < before) fallers.push(p); } }
+        if (team.isUser) { const e = { n: p.n, role: (p.roles && p.roles[0]) || '', before, ov: p.ov, age: p.age };
+          if (p.ov > before) risers.push(e); else if (p.ov < before) fallers.push(e); } }
     });
   });
+  const devLine = e => `${e.n}${e.role ? ` (${e.role})` : ''}: OV ${e.before} → ${e.ov} (${e.ov > e.before ? '+' : ''}${e.ov - e.before})`;
   if (u.trainMap) { const tf = 0.35 + u.infra.treino * 0.12; let gained = false;
     startingFive(u).forEach(p => { if (!p.mapAff) return; if (Math.random() < tf && (p.mapAff[u.trainMap] || 0) < 14) { p.mapAff[u.trainMap] = Math.min(14, (p.mapAff[u.trainMap] || 0) + (Math.random() < 0.65 ? 1 : 0.5)); gained = true; } });
     if (gained && Math.random() < 0.4) pushNews('serio', 'Treino', `🎯 Treino de ${u.trainMap}: o time evoluiu um pouco no mapa.`, `Foco de treino em ${u.trainMap}. A evolução é gradual e nem todo jogador responde igual — alguns têm mais facilidade que outros.`); }
-  if (risers.length) pushNews('bom', 'Desenvolvimento', `📈 Em evolução: ${[...new Set(risers.map(p => p.n))].join(', ')}.`,
-    `Jovens e atletas no auge subindo de nível${u.infra.treino > 0 ? ' (centro de treino acelerando o processo)' : ''}. Cada um evolui no seu ritmo até atingir o teto individual.`);
-  if (fallers.length) pushNews('serio', 'Desenvolvimento', `📉 Em declínio: ${[...new Set(fallers.map(p => p.n))].join(', ')}.`,
-    `O tempo cobra. Estes jogadores passaram da idade de declínio e começam a perder atributos. Considere renovar o elenco.`);
+  if (risers.length) pushNews('bom', 'Desenvolvimento', `📈 ${risers.length === 1 ? `${risers[0].n} deu um salto de nível` : `${risers.length} atletas do elenco evoluíram este mês`}`,
+    `Relatório de desenvolvimento — evolução de nível dos atletas no último mês.\n\n${risers.map(devLine).join('\n')}\n\nO centro de treino${u.infra.treino > 0 ? ` (nível ${u.infra.treino})` : ' (não construído)'} acelera a evolução de quem ainda não chegou ao teto. Atletas abaixo da idade de pico rendem os maiores saltos — vale segurar contrato antes que valorizem.`);
+  if (fallers.length) pushNews('serio', 'Desenvolvimento', `📉 ${fallers.length === 1 ? `${fallers[0].n} começa a sentir a idade` : `${fallers.length} atletas do elenco em declínio`}`,
+    `Relatório de desenvolvimento — queda de nível por idade no último mês.\n\n${fallers.map(devLine).join('\n')}\n\nEstes atletas passaram da idade de declínio e começam a perder atributos mês a mês. O processo é gradual, mas irreversível — planeje a renovação do elenco e observe o mercado antes que a queda pese em quadra.`);
   // agentes livres: promessa jovem ainda evolui (mais devagar que com time); o resto enferruja parado
   (G.freeAgents || []).forEach(p => {
     p.idleMonths = (p.idleMonths || 0) + 1;
@@ -1383,8 +1386,8 @@ function monthlyFinance() {
   const paid = tickSponsors(u);          // paga as cotas anuais vencidas e renova/repõe contratos
   fillSponsorGaps(u);                    // a diretoria busca reposição para vagas de patrocínio
   const net = paid - wages - staffCost;
-  pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `Fechamento do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}. Caixa: ${fmtMoney(u.budget)}.`,
-    `Custos fixos do mês:\nFolha salarial: ${fmtMoney(wages)}\nStaff/operação: ${fmtMoney(staffCost)}${paid > 0 ? `\nCotas de patrocínio recebidas: ${fmtMoney(paid)}` : ''}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após fechamento: ${fmtMoney(u.budget)}\n\nPatrocínios são pagos em cotas ANUAIS — acompanhe os contratos na aba Financeiro. Bons resultados valorizam as renovações; sequências ruins podem levar um patrocinador a rescindir.`);
+  pushNews(net >= 0 ? 'bom' : 'ruim', 'Financeiro', `${net >= 0 ? `💰 Mês no azul: +${fmtMoney(net)} no caixa` : `🔻 Mês no vermelho: ${fmtMoney(net)} no caixa`}`,
+    `Balanço mensal da organização — ${DAYS[G.date.getDay()]}, ${fmtDate(G.date)}.\n\nFolha salarial (jogadores): -${fmtMoney(wages)}\nStaff & operação: -${fmtMoney(staffCost)}${paid > 0 ? `\nCotas de patrocínio recebidas: +${fmtMoney(paid)}` : `\nCotas de patrocínio recebidas: —`}\nResultado do mês: ${net >= 0 ? '+' : ''}${fmtMoney(net)}\nCaixa após o fechamento: ${fmtMoney(u.budget)}\n\nLembre-se: patrocínios são pagos em cotas ANUAIS, então a maioria dos meses fecha no vermelho e as cotas (+ premiações) puxam para o azul. Acompanhe os contratos e as demandas de cada patrocinador na aba Financeiro.`);
   if (u.budget < -150000) pushNews('ruim', 'Diretoria', `⚠️ Caixa no vermelho!`, `A diretoria está pressionando por cortes ou venda de jogadores. Vender um atleta valorizado ou cortar salários resolve o rombo.`);
 }
 
@@ -3548,7 +3551,8 @@ export function respondOffer(accept) {
     computeChemistry(u); computeChemistry(buyer);
     G.transferLog.unshift({ out: p.n, from: u.name, to: buyer.name, price: o.fee, date: fmtDate(G.date) });
     u.morale = clamp(u.morale - 2);
-    pushNews('serio', 'Mercado', `✍️ ${p.n} foi vendido ao ${buyer.name} por ${fmtMoney(o.fee)}. Caixa reforçado em ${fmtMoney(o.fee)}.`);
+    pushNews('serio', 'Mercado', `✍️ Negócio fechado: ${p.n} é do ${buyer.name}`,
+      `Transferência confirmada — ${u.name} aceitou a proposta do ${buyer.name} por ${p.n}.\n\nJogador: ${p.n} (OV ${p.ov})\nComprador: ${buyer.name}\nValor recebido: ${fmtMoney(o.fee)}\nCaixa após a venda: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\n${u.roster.length < 5 ? 'ATENÇÃO: elenco abaixo do mínimo de 5 — contrate reforços antes do próximo evento.' : 'Reinvista o valor em reforços ou infraestrutura enquanto a janela estiver aberta.'}`);
     if (u.roster.length < 5) pushNews('ruim', 'Elenco', `⚠️ ${u.name} ficou com ${u.roster.length} jogador(es). Contrate reforços na janela — entrar em eventos curto de elenco é arriscado.`);
   } else {
     pushNews('bom', 'Mercado', `${u.name} recusou a proposta do ${o.fromTeamName} por ${o.playerName}.`);
@@ -3573,7 +3577,8 @@ export function doSell(playerId, offer, buyerId) {
   if (buyer) { buyer.budget -= offer; buyer.roster.push(player); } else G.freeAgents.push(player);
   computeChemistry(u);
   G.transferLog.unshift({ out: player.n, to: buyer ? buyer.name : 'Mercado', price: offer, date: fmtDate(G.date) });
-  pushNews('serio', 'Mercado', `${player.n} deixou ${u.name} rumo a ${buyer ? buyer.name : 'mercado'} por ${fmtMoney(offer)}.`);
+  pushNews('serio', 'Mercado', `💸 ${u.name} vende ${player.n}${buyer ? ` ao ${buyer.name}` : ''}`,
+    `Você acionou o mercado e negociou ${player.n}.\n\nJogador: ${player.n} (OV ${player.ov})\nDestino: ${buyer ? buyer.name : 'agente livre'}\nValor recebido: ${fmtMoney(offer)}\nCaixa após a venda: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\n${u.roster.length < 5 ? 'ATENÇÃO: elenco abaixo de 5 — reforce antes do próximo evento.' : 'Boa hora para reinvestir em reforços ou infraestrutura.'}`);
   closeModal(); saveLocal(); render();
 }
 export function releaseFee(player) { return Math.round(player.salary * player.contract * 6); }
@@ -3584,7 +3589,8 @@ export function doRelease(playerId) {
   u.budget -= fee; u.roster = u.roster.filter(p => p.id !== player.id); G.freeAgents.push(player);
   recordFinance('out', 'rescisao', fee, `Rescisão de ${player.n}`);
   computeChemistry(u);
-  pushNews('serio', 'Mercado', `${player.n} foi dispensado (rescisão ${fmtMoney(fee)}).`);
+  pushNews('serio', 'Mercado', `✂️ ${player.n} foi dispensado`,
+    `A diretoria rescindiu o contrato de ${player.n} e o atleta virou agente livre.\n\nJogador: ${player.n} (OV ${player.ov})\nMulta rescisória: ${fmtMoney(fee)}\nCaixa após a rescisão: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\nRescindir custa caro (salário × anos de contrato). Só compensa para abrir vaga a um reforço melhor ou cortar uma folha que não rende.`);
   closeModal(); saveLocal(); render();
 }
 export function resolveDemand(playerId, accept) {

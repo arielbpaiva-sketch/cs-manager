@@ -2088,7 +2088,8 @@ function openInvites(t) {
   // completa o que faltar (qualquer time por ranking)
   for (const x of eligibleOrder(t, taken).big) { if (invited.length >= t.fieldSize) break; add(x.id); }
   for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
-  const confDeadline = t.date.getTime() - 30 * DAY_MS; // 30 dias p/ confirmar
+  // confirma até 30 dias antes; evento de janeiro abre em cima da hora e dá 5 dias (nunca depois do início)
+  const confDeadline = Math.max(t.date.getTime() - 30 * DAY_MS, Math.min(G.date.getTime() + 5 * DAY_MS, t.date.getTime()));
   t.invites = invited.map(id => ({ teamId: id, status: 'pending', deadline: confDeadline, sub: false }));
   t.fieldLocked = false;
   t.invites.forEach(inv => decideInvite(t, inv));
@@ -2851,6 +2852,7 @@ export function beginMatch() {
   playLoop();
 }
 function playLoop() {
+  clearTimeout(M.timer);   // um relógio por partida: sem isso, pausar e retomar rápido somava relógios e acelerava os rounds
   if (M.paused || M.finished) return;
   M.timer = setTimeout(() => {
     if (!M || M.paused || M.finished) return;

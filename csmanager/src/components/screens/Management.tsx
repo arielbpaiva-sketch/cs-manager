@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useGame, E } from '@/store'
 import { fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime } from '@/engine'
 import { cn } from '@/lib/utils'
@@ -39,6 +39,7 @@ function nextStop(G: any): [string, string] {
 export default function Management() {
   const { G } = useGame()
   const [view, setView] = useState('inicio')
+  useEffect(() => { window.scrollTo(0, 0) }, [view])
   const [tut, setTut] = useState(() => !tutorialDone())
   const u = E.userTeam()
   E.recalcRanking()

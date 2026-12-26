@@ -31,7 +31,7 @@ function PlayerHeader({ p, sub, help }: { p: any; sub?: React.ReactNode; help?: 
         <p className="text-sm font-medium">{flag(p.nat)} {p.roles.join(', ')}, {p.age} anos</p>
         {sub && <p className="num text-sm font-semibold">{sub}</p>}
       </div>
-      <div className="flex flex-col items-center justify-center pr-5"><b className="num wide text-4xl font-black">{ovDisplay(p)}</b><span className="flex items-center gap-1 text-sm font-semibold">Overall {help && <HelpTip text={help} className="[&>button]:border-ink [&>button]:text-ink" />}</span></div>
+      <div className="flex flex-col items-center justify-center pr-5"><b className="num wide text-4xl font-black">{ovDisplay(p)}</b><span className="flex items-center gap-1 text-sm font-semibold">Overall {help && <HelpTip text={help} className={owner ? '[&>button]:border-ink [&>button]:text-ink' : undefined} />}</span></div>
     </div>
   )
 }

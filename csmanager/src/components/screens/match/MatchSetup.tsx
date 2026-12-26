@@ -149,9 +149,10 @@ function Compare({ sd }: { sd: any }) {
   )
 }
 
+const Row = ({ k, children }: { k: string; children: React.ReactNode }) => <div className="flex justify-between gap-3 border-t py-2 text-sm first:border-0 first:pt-0"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-semibold">{children}</dd></div>
+
 function Scouting({ sd }: { sd: any }) {
   const opp = E.getMatch().opp
-  const Row = ({ k, children }: { k: string; children: React.ReactNode }) => <div className="flex justify-between gap-3 border-t py-2 text-sm first:border-0 first:pt-0"><dt className="text-muted-foreground">{k}</dt><dd className="text-right font-semibold">{children}</dd></div>
   return (
     <Panel title={`Scouting: ${opp.name}`}>
       <dl>
@@ -178,17 +179,19 @@ function Matchup() {
   const u = E.userTeam(), opp = E.getMatch().opp
   const md = E.matchupDetail(u, opp), fit = E.positionTeamMod(u), sy = E.synergyMod(u)
   const total = Math.round((md.total + fit + sy) * 10) / 10
+  // com menos de 5 titulares de um lado o engine não fecha a conta e devolve NaN
+  const show = (v: number) => Number.isFinite(v) ? signed(v, 1) : 'sem dado'
   const tone = (v: number) => v > 0 ? 'text-grn' : v < 0 ? 'text-red2' : 'text-muted-foreground'
   return (
-    <Panel className="mt-4" title={`Matchup de funções vs ${opp.name}`} right={<b className={cn('num text-xl font-extrabold', tone(total))}>{signed(total, 1)} OV</b>}>
+    <Panel className="mt-4" title={`Matchup de funções vs ${opp.name}`} right={<b className={cn('num text-xl font-extrabold', tone(total))}>{show(total)}{Number.isFinite(total) && ' OV'}</b>}>
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
         <div>
           {md.rows.map((r: any) => (
             <div key={r.from} className="flex items-center justify-between border-b py-2 text-sm">
-              <span className="text-muted-foreground">{MATCHUP_TXT[r.from]}</span><b className={cn('num', tone(r.value))}>{signed(r.value, 1)}</b>
+              <span className="text-muted-foreground">{MATCHUP_TXT[r.from]}</span><b className={cn('num', tone(r.value))}>{show(r.value)}</b>
             </div>
           ))}
-          <p className="num mt-3 text-sm text-muted-foreground">Matchup {signed(md.total, 1)}, encaixe {fit.toFixed(1)}, sinergias {signed(sy, 1)}.</p>
+          <p className="num mt-3 text-sm text-muted-foreground">Matchup {show(md.total)}, encaixe {fit.toFixed(1)}, sinergias {signed(sy, 1)}.</p>
           <p className="mt-2 text-sm text-muted-foreground">Troque as funções ao lado para buscar um matchup melhor contra este adversário: o que funciona contra uma org pode não funcionar contra outra.</p>
         </div>
         <TacticalBoard compact />

@@ -54,6 +54,10 @@ export default function App() {
     applyTeamColor(userName ? teamPrimaryHSL(userName) : null)
   }, [userName])
 
+  // trocar de tela sempre começa do topo
+  const place = !G ? 'setup' : M ? 'partida' : G.activeTournament ? 'campeonato' : 'gestao'
+  useEffect(() => { window.scrollTo(0, 0) }, [place])
+
   let screen: React.ReactNode
   if (booting) screen = <BootSplash />
   else if (!G) screen = <Setup />

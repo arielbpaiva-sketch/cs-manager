@@ -23,11 +23,11 @@ export function fieldColor(hsl: string): string {
   while (l < 82 && luminance(rgb(h, 82, l)) < 0.31) l++
   return `${h} 82% ${l}%`
 }
-/** Texto: 5:1 contra o card do tema. */
+/** Texto: 4,5:1 ou mais contra o fundo, o card e o item do tema. */
 function textColor(hsl: string, theme: Theme): string {
   const h = hueOf(hsl)
-  if (theme === 'dark') { let l = 50; while (l < 88 && luminance(rgb(h, 82, l)) < 0.27) l++; return `${h} 82% ${l}%` }
-  let l = 45; while (l > 12 && luminance(rgb(h, 86, l)) > 0.15) l--
+  if (theme === 'dark') { let l = 50; while (l < 88 && luminance(rgb(h, 82, l)) < 0.285) l++; return `${h} 82% ${l}%` }
+  let l = 45; while (l > 12 && luminance(rgb(h, 86, l)) > 0.135) l--
   return `${h} 86% ${l}%`
 }
 /** Cor do adversário no confronto. Matizes a menos de 35 graus viram cinza: dois times nunca se confundem. */

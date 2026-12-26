@@ -321,7 +321,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                 <Button variant="destructive" onClick={() => { E.resolveDemand(p.id, false); E.closeModal() }}>Negar</Button>
               </>
             )}
-            <Button onClick={() => E.openModal({ type: 'renew', playerId: p.id })}><FileSignature /> Renovar contrato</Button>
+            <Button disabled={!!E.renewLock(p)} title={E.renewLock(p) ? 'Um contrato por temporada' : undefined} onClick={() => E.openModal({ type: 'renew', playerId: p.id })}><FileSignature /> {E.renewLock(p) ? `Renova em ${E.fmtDate(E.renewLock(p))}` : 'Renovar contrato'}</Button>
             <Button
               variant="secondary"
               onClick={() => {

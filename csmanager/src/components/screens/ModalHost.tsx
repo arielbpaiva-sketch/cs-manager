@@ -260,7 +260,9 @@ function RenewModal({ playerId }: { playerId: number }) {
   const sched = Array.from({ length: years }, (_, i) => y1 + step * i)
   const total = sched.reduce((a, b) => a + b * 12, 0)
   const avg = sched.reduce((a, b) => a + b, 0) / sched.length
-  const ok = avg >= ask * 0.88
+  const floor = E.renewFloor(p)
+  const low = y1 < floor
+  const ok = !low && avg >= ask * 0.88
   return (
     <Modal label={`Renovar com ${p.n}`} onClose={close}>
       <PlayerHeader p={p} sub={`espera ~${fmtMoney(ask)}/mês`} />
@@ -276,7 +278,8 @@ function RenewModal({ playerId }: { playerId: number }) {
           ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(', ')],
           ['Custo total estimado', fmtMoney(total)],
           ['Multa se dispensar', fmtMoney(E.renewedMulta(p, y1, years))],
-          ['Aceite provável', <span className={ok ? 'text-grn' : 'text-red2'}>{ok ? 'sim' : 'média abaixo do pedido'}</span>],
+          ['Mínimo que ele aceita por mês', fmtFull(floor)],
+          ['Aceite provável', <span className={ok ? 'text-grn' : 'text-red2'}>{ok ? 'sim' : low ? 'salário abaixo do mínimo' : 'média abaixo do pedido'}</span>],
         ]} />
       </ModalBody>
       <ModalFoot>

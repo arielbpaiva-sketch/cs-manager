@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { hash, flag as flagText } from '@/engine'
 import { cn } from '@/lib/utils'
 import photos from '@/player-photos.json'
+import { FOCUS, DEFAULT_FOCUS } from './photo-focus'
 
 const MAP = photos as Record<string, string | null>
 
@@ -10,42 +10,40 @@ export function playerPhoto(name: string): string | null {
   return MAP[name] || null
 }
 
-/** Avatar do jogador: foto do Liquipedia quando existir, senão iniciais com
- *  cor determinística pelo nome. Bandeira opcional no canto. */
-export function PlayerAvatar({ player, size = 40, rounded = 'lg', flag = false, className }:
-  { player: any; size?: number; rounded?: 'lg' | 'full'; flag?: boolean; className?: string }) {
+/** Foto do jogador enquadrada no rosto. Sem foto, entra a silhueta com as iniciais.
+ *  `ratio` = largura / altura da caixa; `face` = quanto da altura o rosto ocupa.
+ *  O tamanho vem de `size` (quadrado, em px) ou da classe (w-full, h-24...). */
+export function PlayerPhoto({ player, ratio = 1, face = 0.6, size, dim = false, className }:
+  { player: any; ratio?: number; face?: number; size?: number; dim?: boolean; className?: string }) {
   const url = playerPhoto(player.n)
   const [broken, setBroken] = useState(false)
-  const radius = rounded === 'full' ? '9999px' : Math.round(size * 0.22)
-  const hue = Math.abs(hash(player.n)) % 360
-  const initials = player.n.slice(0, 2).toUpperCase()
+  const box = { aspectRatio: String(ratio), ...(size ? { width: size, height: size / ratio } : null) }
+  const cls = cn('relative block shrink-0 overflow-hidden bg-raised transition-[filter] duration-base', dim && 'brightness-50 grayscale', className)
 
-  return (
-    <div
-      className={cn('relative shrink-0 overflow-hidden border border-white/10', className)}
-      style={{ width: size, height: size, borderRadius: radius }}
-    >
-      {url && !broken ? (
-        <img
-          src={url}
-          alt={player.n}
-          width={size}
-          height={size}
-          loading="lazy"
-          onError={() => setBroken(true)}
-          className="h-full w-full object-cover object-top"
-        />
-      ) : (
-        <div
-          className="flex h-full w-full items-center justify-center font-extrabold"
-          style={{ background: `linear-gradient(150deg, hsl(${hue} 45% 26%), hsl(${hue} 40% 14%))`, color: `hsl(${hue} 70% 72%)`, fontSize: size * 0.36 }}
-        >
-          {initials}
-        </div>
-      )}
-      {flag && (
-        <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-card px-0.5 text-[10px] leading-none">{flagText(player.nat)}</span>
-      )}
-    </div>
+  if (!url || broken) return (
+    <span className={cls} style={box} role="img" aria-label={player.n}>
+      <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full text-foreground/20" preserveAspectRatio="xMidYMax meet" fill="currentColor" aria-hidden>
+        <path d="M50 20c-13 0-22 9-22 23 0 15 9 27 22 27s22-12 22-27c0-14-9-23-22-23ZM12 100c2-17 14-25 27-27 3 4 19 4 22 0 13 2 25 10 27 27Z" />
+        <path d="M24 46C22 26 34 12 50 12s28 14 26 34" fill="none" stroke="currentColor" strokeWidth="5" />
+        <rect x="19" y="40" width="10" height="20" rx="4" /><rect x="71" y="40" width="10" height="20" rx="4" />
+      </svg>
+    </span>
   )
+  const [x, y, h, ar = 1.497] = FOCUS[player.n] || DEFAULT_FOCUS
+  // tudo em % da caixa, pra servir a qualquer tamanho
+  const H = Math.max((face * 100) / h, 1, ratio / ar) * 100
+  const W = (H * ar) / ratio
+  const L = Math.min(0, Math.max(100 - W, 50 - (x / 100) * W))
+  const T = Math.min(0, Math.max(100 - H, 46 - (y / 100) * H))
+  return (
+    <span className={cls} style={box}>
+      <img src={url} alt={player.n} loading="lazy" onError={() => setBroken(true)}
+        className="absolute max-w-none" style={{ width: `${W}%`, height: `${H}%`, left: `${L}%`, top: `${T}%` }} />
+    </span>
+  )
+}
+
+/** Versão pequena, para linhas de tabela e listas. */
+export function PlayerAvatar({ player, size = 40, className }: { player: any; size?: number; className?: string }) {
+  return <PlayerPhoto player={player} size={size} face={0.66} className={cn('rounded', className)} />
 }

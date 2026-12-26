@@ -43,12 +43,12 @@ export function newsKind(who: string, type?: string): NewsKind {
 
 /* classes de acento estáticas (Tailwind precisa ver a string inteira) */
 const ACCENT: Record<string, { text: string; bg: string; border: string; soft: string }> = {
-  blu: { text: 'text-blu', bg: 'bg-[hsl(var(--blu))]/15', border: 'border-[hsl(var(--blu))]/40', soft: 'bg-[hsl(var(--blu))]/[0.06]' },
-  pur: { text: 'text-pur', bg: 'bg-[hsl(var(--pur))]/15', border: 'border-[hsl(var(--pur))]/40', soft: 'bg-[hsl(var(--pur))]/[0.06]' },
-  grn: { text: 'text-grn', bg: 'bg-grn/15', border: 'border-grn/40', soft: 'bg-grn/[0.06]' },
-  red: { text: 'text-red2', bg: 'bg-red2/15', border: 'border-red2/40', soft: 'bg-red2/[0.06]' },
-  gold: { text: 'text-gold', bg: 'bg-gold/15', border: 'border-gold/40', soft: 'bg-gold/[0.06]' },
-  primary: { text: 'text-primary', bg: 'bg-primary/15', border: 'border-primary/40', soft: 'bg-primary/[0.06]' },
+  blu: { text: 'text-blu', bg: 'bg-blu/15', border: 'border-blu/40', soft: 'bg-blu/5' },
+  pur: { text: 'text-pur', bg: 'bg-pur/15', border: 'border-pur/40', soft: 'bg-pur/5' },
+  grn: { text: 'text-grn', bg: 'bg-grn/15', border: 'border-grn/40', soft: 'bg-grn/5' },
+  red: { text: 'text-red2', bg: 'bg-red2/15', border: 'border-red2/40', soft: 'bg-red2/5' },
+  gold: { text: 'text-gold', bg: 'bg-gold/15', border: 'border-gold/40', soft: 'bg-gold/5' },
+  primary: { text: 'text-primary', bg: 'bg-primary/15', border: 'border-primary/40', soft: 'bg-primary/5' },
 }
 export function newsAccent(kind: NewsKind) { return ACCENT[NEWS_KIND[kind].accent] || ACCENT.blu }
 

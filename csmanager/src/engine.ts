@@ -1107,9 +1107,8 @@ function atStop() {
 }
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/* Rollover de ano ROBUSTO a saltos de data: um torneio pode empurrar G.date por cima do 1º/jan
-   (finishTournament salta p/ o fim do evento), o que antes pulava a virada e o calendário do ano seguinte
-   NUNCA era gerado (efeito: temporadas alternadas ficavam sem eventos). Aqui recuperamos cada ano perdido. */
+/* Virada de ano robusta a saltos de data: se G.date passar por cima do 1º/jan, recupera cada ano perdido
+   (sem isso o calendário do ano seguinte não era gerado). */
 function rolloverYears() {
   let rolled = false;
   while (G.date.getFullYear() > G.year) {
@@ -1124,6 +1123,14 @@ function rolloverYears() {
   }
   return rolled;
 }
+/* dois eventos do usuário na mesma data: a estreia no segundo fica para o dia seguinte ao fim do primeiro */
+function postponeDebut(t, current) {
+  const len = t.end.getTime() - t.date.getTime();
+  const next = stripTime(current.end); next.setDate(next.getDate() + 1);
+  t.date = next;
+  if (t.end <= next) t.end = new Date(next.getTime() + len);
+  pushNews('serio', 'Circuito', `As datas do ${t.name} e do ${current.name} batem: ${userTeam().name} estreia no ${t.name} em ${fmtDate(next)}.`);
+}
 function stepOneDay() {
   G.date = new Date(G.date.getTime() + 86400000);
   rolloverYears();
@@ -1136,8 +1143,10 @@ function stepOneDay() {
   frustrationTick();
   maybeRandomEvent();
   processInvites();
-  const t = G.calendar.find(t => sameDay(G.date, t.date) && !G.nextTournamentDone.has(eventKey(t)));
-  if (t) {
+  const busy = G.matchToday && G.matchToday.tournament;   // torneio que o usuário está jogando enquanto os dias passam
+  G.calendar.filter(t => t !== busy && sameDay(G.date, t.date) && !G.nextTournamentDone.has(eventKey(t))).forEach(t => {
+    if (t.invites == null && !t.fieldLocked) openInvites(t);
+    if (G.matchToday && userParticipates(t)) { postponeDebut(t, G.matchToday.tournament); return; }
     if (!t.fieldLocked) lockField(t);
     if ((t.field || []).includes(userTeam().id)) {
       G.matchToday = { tournament: t };
@@ -1148,7 +1157,7 @@ function stepOneDay() {
       pushNews('serio', 'Imprensa', champ ? `🏆 ${champ.name} conquista o ${t.name}` : `${t.name} chega ao fim`,
         `${champ ? `A ${champ.name} levantou o troféu do ${t.name}, em ${t.city}, num campeonato que a ${u2.name} ficou de fora.` : `O ${t.name} (${t.city}) foi concluído sem a presença da ${u2.name}.`}\n\nO circuito não para: cada evento redistribui os pontos do ranking mundial. A ${u2.name} aparece agora em #${u2.rank} — ficar de fora dos grandes torneios custa posições e esfria o apelo comercial. De olho no calendário para garantir as próximas vagas.\n\nCampeão: ${champ ? champ.name : '—'}\nSede: ${t.city}\nSeu ranking: #${u2.rank}`);
     }
-  }
+  });
   scheduleNext();
 }
 
@@ -2103,13 +2112,20 @@ function decideInvite(t, inv) {
   if (!team) { inv.status = 'declined'; return; }
   if (team.isUser) {
     if (t.mandatory) { inv.status = 'confirmed'; return; } // major classificado = obrigatório
-    G.pendingInvite = { eventKey: eventKey(t), tName: t.name, city: t.city, country: t.country, tier: t.tier, major: !!t.major, deadline: inv.deadline };
-    return;
+    return;   // fica pendente; showNextInvite leva para a tela
   }
   inv.status = aiDeclines(team, t) ? 'declined' : 'confirmed';
   if (inv.status === 'declined') pushNews('serio', 'Circuito', `${team.name} declinou o convite do ${t.name} (agenda cheia).`);
 }
 
+/* mostra ao usuário o convite pendente do evento mais próximo (um por vez; os outros esperam a vez) */
+function showNextInvite() {
+  if (G.pendingInvite) return;
+  const uid = userTeam().id;
+  const mine = t => (t.invites || []).find(iv => iv.teamId === uid && iv.status === 'pending');
+  const t = G.calendar.filter(t => !t.fieldLocked && !G.nextTournamentDone.has(eventKey(t)) && mine(t)).sort((a, b) => a.date - b.date)[0];
+  if (t) G.pendingInvite = { eventKey: eventKey(t), tName: t.name, city: t.city, country: t.country, tier: t.tier, major: !!t.major, deadline: mine(t).deadline };
+}
 const inviteAlive = inv => inv.status === 'confirmed' || inv.status === 'pending';
 /* preenche vagas recusadas/não confirmadas com substitutos (5 dias p/ responder) */
 function cascadeFill(t) {
@@ -2136,8 +2152,9 @@ function processInvites() {
     if (t.invites == null) return;
     t.invites.forEach(inv => {
       if (inv.status === 'pending' && today >= inv.deadline) {
-        inv.status = 'declined';
         const tm = teamById(inv.teamId);
+        if (tm && tm.isUser && G.matchToday) return;   // no meio de um torneio não dá para responder: o prazo espera a volta
+        inv.status = 'declined';
         if (tm && tm.isUser && G.pendingInvite && G.pendingInvite.eventKey === eventKey(t)) {
           G.pendingInvite = null;
           pushNews('ruim', 'Circuito', `Prazo de confirmação do ${t.name} expirou — ${tm.name} ficou de fora.`);
@@ -2146,6 +2163,7 @@ function processInvites() {
     });
     if (!t.fieldLocked) cascadeFill(t);
   });
+  showNextInvite();
 }
 
 /* confirma/recusa do usuário (chamado pela UI) */
@@ -2158,6 +2176,7 @@ export function respondInvite(accept) {
   if (inv) inv.status = accept ? 'confirmed' : 'declined';
   pushNews(accept ? 'bom' : 'serio', 'Circuito', accept ? `${userTeam().name} confirmou presença no ${t.name}.` : `${userTeam().name} recusou o convite do ${t.name}.`);
   if (!accept) cascadeFill(t);
+  showNextInvite();
   saveLocal(); render();
 }
 
@@ -2518,6 +2537,8 @@ function finishTournament(placement, label) {
   updateRanksWithDelta();
   G.nextTournamentDone.add(at.tId);
   const champ = findTeamById(finalOrder[0].id);
+  // os dias do evento passam um a um: folha, mercado, evolução, convites e os outros torneios seguem andando
+  for (let i = 0; i < 60 && stripTime(G.date) < stripTime(t.end); i++) stepOneDay();
   {
     const isChamp = placement === 1, isVice = placement === 2;
     const head = isChamp ? `🏆 ${u.name} é CAMPEÃO do ${at.tName}!`
@@ -2538,8 +2559,6 @@ function finishTournament(placement, label) {
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
   u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
-  G.date = new Date(Math.max(G.date.getTime(), t.end.getTime()));
-  rolloverYears();   // o salto p/ o fim do evento pode cruzar o 1º/jan — garante o calendário do novo ano
   scheduleNext();
 }
 function stageLabelT(at) {

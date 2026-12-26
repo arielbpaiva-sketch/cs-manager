@@ -9,7 +9,7 @@ export default function SaveView() {
   const activeSlot = E.getState()?.slotName
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return
-    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string, 'imported'); r.readAsText(f)
+    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string); r.readAsText(f)
   }
   return (
     <>
@@ -24,7 +24,7 @@ export default function SaveView() {
             ⬆️ Carregar arquivo
             <input type="file" accept=".json" className="hidden" onChange={loadFile} />
           </label>
-          <Button variant="ghost" className="text-red2 hover:text-red2" onClick={() => { if (confirm('Começar um novo jogo? Baixe seu save antes para não perder o progresso.')) E.newGameReset() }}>🆕 Novo jogo</Button>
+          <Button variant="ghost" className="text-red2 hover:text-red2" onClick={() => { if (confirm('Começar um novo jogo? Sua carreira atual continua guardada na lista de saves do navegador.')) E.newGameReset() }}>🆕 Novo jogo</Button>
         </div>
       </Panel>
 

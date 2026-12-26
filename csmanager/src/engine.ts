@@ -2784,8 +2784,8 @@ const lockUntil = day => { const end = day == null ? 0 : day + MARKET_LOCK_DAYS 
 export function saleLock(player) { return lockUntil(player.joinedDay); }
 export function signLock(player) { return lockUntil(player.leftDay); }
 function standardBuyout(p) { return Math.round(p.value * (p.tr.includes('estrela') ? 5 : p.contract >= 3 ? 4 : 3.2)); }
-/* saída do time do usuário: marca a data e, no clube novo, a cláusula volta ao padrão */
-function markLeft(player) { player.leftDay = G.date.getTime(); player.joinedDay = null; player.buyout = standardBuyout(player); }
+/* saída do time do usuário: marca a data, encerra a multa combinada e, no clube novo, a cláusula volta ao padrão */
+function markLeft(player) { player.leftDay = G.date.getTime(); player.joinedDay = null; player.multa = null; player.buyout = standardBuyout(player); }
 export function startTransfer(player, fromTeam) {
   const u = userTeam();
   const back = signLock(player);
@@ -2863,22 +2863,23 @@ function negoDims(player, u?, fromTeam?) {
     { key: 'salary', ideal: idealSal,                                dir: +1, w: 1.0 + (ego > 68 ? 0.5 : 0) + (vet ? 0.3 : 0), step: 500, stubborn: ego > 74 },
     years,
     { key: 'prize',  ideal: 16 + (ego > 68 ? 6 : 0) + (form > 5 ? 3 : 0), dir: +1, w: 0.5, step: 1 },
-    { key: 'multa',  ideal: idealMulta,                              dir: +1, w: 0.9, step: 5000 },
+    { key: 'multa',  ideal: idealMulta,                              dir: +1, w: 0.9, step: 5000, cap: 1 },   // cap 1: multa acima do ideal não compra desconto no salário
     { key: 'buyout', ideal: Math.round(val * (elite ? 2.0 : 2.6) / 1000) * 1000, dir: -1, w: 0.2, step: 1000 },
     { key: 'profit', ideal: 6 + (vet ? 2 : 0),                       dir: +1, w: 0.2, step: 1 },
   ];
 }
+const PACK_CAP = 1.4;                                                  // quanto um campo acima do ideal compensa os outros
 function satOf(off, ref, dir) { if (ref <= 0) return 1; return dir > 0 ? off / ref : (off <= 0 ? 2 : ref / off); }
 const GRIPE = { salary: 'quer salário mais alto', years: 'quer contrato mais longo', prize: 'quer fatia maior da premiação', profit: 'quer mais participação no lucro', buyout: 'quer um buyout mais baixo', multa: 'quer uma multa rescisória maior (proteção se for dispensado)' };
 /** valores dos sonhos do jogador (pré-preenche a tela ao abrir) */
 export function contractIdeal(player, u?, fromTeam?) { const o: any = {}; negoDims(player, u, fromTeam).forEach(x => o[x.key] = x.ideal); return o; }
 /** paciência inicial (energia da negociação). Some conforme a fadiga progressiva; alto = aguenta mais. */
 export function contractPatience(player) { const ego = player.ego || 50; return clamp(100 + (ego < 55 ? 18 : 0) + (player.age <= 23 ? 12 : 0) - (ego > 72 ? 24 : 0), 60, 140); }
-/** valor do PACOTE vs o ideal (0..1 p/ exibição). Over-pagar um campo compensa outro (teto 1.4);
+/** valor do PACOTE vs o ideal (0..1 p/ exibição). Over-pagar um campo compensa outro (teto PACK_CAP; a multa não compensa);
     violar o piso teimoso (ego alto no salário) derruba tudo. */
 export function offerHappiness(player, offer, u?, fromTeam?) {
   const dims = negoDims(player, u, fromTeam); let wsum = 0, s = 0, stub = false;
-  dims.forEach(x => { const sat = satOf(offer[x.key] ?? 0, x.ideal, x.dir); wsum += x.w; s += x.w * Math.min(1.4, sat); if (x.stubborn && sat < 0.9) stub = true; });
+  dims.forEach(x => { const sat = satOf(offer[x.key] ?? 0, x.ideal, x.dir); wsum += x.w; s += x.w * Math.min(x.cap ?? PACK_CAP, sat); if (x.stubborn && sat < 0.9) stub = true; });
   return wsum ? clamp((s / wsum) * (stub ? 0.6 : 1), 0, 1) : 1;
 }
 /** ESTIMATIVA de humor p/ a UI: banda grosseira + viés estável por jogador, pra o usuário
@@ -2898,7 +2899,7 @@ export function evalOffer(player, offer, patience, lastScore, u?, fromTeam?) {
   let wsum = 0, pkg = 0, stubViol = false; const gripes: any[] = []; const display: any = {};
   dims.forEach(x => {
     const off = offer[x.key] ?? 0; const sat = satOf(off, x.ideal, x.dir);
-    wsum += x.w; pkg += x.w * Math.min(1.4, sat);                    // pacote: over-pagar compensa (teto 1.4)
+    wsum += x.w; pkg += x.w * Math.min(x.cap ?? PACK_CAP, sat);      // pacote: over-pagar compensa até o teto do campo
     if (x.stubborn && sat < 0.9) stubViol = true;                    // piso duro (não troca esse por outros)
     const short = x.dir > 0 ? off < x.ideal - 1e-6 : off > x.ideal + 1e-6;
     if (short) {
@@ -3083,6 +3084,7 @@ function completeTransfer(neg) {
   if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; player.exTeamId = src.id; }
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
   player.salary = neg.terms.salary; player.contract = neg.terms.years; player.prizeShare = neg.terms.prize; player.profitShare = neg.terms.profit; player.buyout = neg.terms.buyout;
+  player.multa = neg.terms.multa == null ? null : Math.max(0, Math.round(neg.terms.multa));
   player.frustration = 0; player.wantsOut = false; player.demandPending = null; player.benched = u.roster.filter(p => !p.benched).length >= 5;
   player.joinedDay = G.date.getTime();
   u.roster.push(player);
@@ -3304,7 +3306,12 @@ export function doSell(playerId, offer, buyerId) {
     `Você acionou o mercado e negociou ${player.n}.\n\nJogador: ${player.n} (OV ${player.ov})\nDestino: ${buyer ? buyer.name : 'agente livre'}\nValor recebido: ${fmtMoney(offer)}\nCaixa após a venda: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\n${u.roster.length < 5 ? 'ATENÇÃO: elenco abaixo de 5 — reforce antes do próximo evento.' : 'Boa hora para reinvestir em reforços ou infraestrutura.'}`);
   closeModal(); saveLocal(); render();
 }
-export function releaseFee(player) { return Math.round(player.salary * player.contract * 6); }
+/* multa de quem não tem valor combinado: elenco inicial e contratos de saves antigos */
+function standardMulta(player) { return Math.round(player.salary * player.contract * 6); }
+/* custo de dispensar agora: a multa combinada no contrato, enquanto ele estiver em vigor */
+export function releaseFee(player) { return player.multa != null && player.contract > 0 ? player.multa : standardMulta(player); }
+/* multa depois de renovar: a de um contrato em vigor continua valendo e nunca fica abaixo da padrão do novo */
+export function renewedMulta(player, salary, years) { const std = standardMulta({ salary, contract: years }); return player.multa != null && player.contract > 0 ? Math.max(player.multa, std) : std; }
 export function doRelease(playerId) {
   const u = userTeam(); const player = u.roster.find(p => p.id == playerId); if (!player) return;
   if (u.roster.length <= 5) { toast('Precisa de no mínimo 5 jogadores.'); return; }
@@ -3313,7 +3320,7 @@ export function doRelease(playerId) {
   recordFinance('out', 'rescisao', fee, `Rescisão de ${player.n}`);
   computeChemistry(u);
   pushNews('serio', 'Mercado', `✂️ ${player.n} foi dispensado`,
-    `A diretoria rescindiu o contrato de ${player.n} e o atleta virou agente livre.\n\nJogador: ${player.n} (OV ${player.ov})\nMulta rescisória: ${fmtMoney(fee)}\nCaixa após a rescisão: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\nRescindir custa caro (salário × anos de contrato). Só compensa para abrir vaga a um reforço melhor ou cortar uma folha que não rende.`);
+    `A diretoria rescindiu o contrato de ${player.n} e o atleta virou agente livre.\n\nJogador: ${player.n} (OV ${player.ov})\nMulta rescisória: ${fmtMoney(fee)}\nCaixa após a rescisão: ${fmtMoney(u.budget)}\nElenco: ${u.roster.length} atleta(s)\n\nRescindir custa caro: vale a multa do contrato. Só compensa para abrir vaga a um reforço melhor ou cortar uma folha que não rende.`);
   closeModal(); saveLocal(); render();
 }
 export function resolveDemand(playerId, accept) {
@@ -3429,6 +3436,7 @@ export function submitRenew(playerId, years, y1, step, buyout) {
   const avg = y1 + step * (years - 1) / 2;
   if (avg < ask * 0.88) { toast(`${p.n} recusou: a média salarial (${fmtMoney(Math.round(avg))}) ficou abaixo do esperado (~${fmtMoney(ask)}).`); return false; }
   const sched = []; for (let i = 0; i < years; i++) sched.push(y1 + step * i);
+  if (p.multa != null) p.multa = renewedMulta(p, sched[0], years);
   p.salarySchedule = sched; p.salary = sched[0]; p.contract = years; p.buyout = buyout; p.renewedOn = G.date.getTime();
   p.frustration = clamp(p.frustration - 40); p.morale = clamp(p.morale + 8); p.wantsOut = false; p.demandPending = null;
   pushNews('bom', 'Vestiário', `${p.n} renovou por ${years} ano(s)! Salário progressivo de ${fmtMoney(sched[0])} a ${fmtMoney(sched[sched.length - 1])}/mês.`, `Progressão acordada: ${sched.map((s, i) => 'Ano ' + (i + 1) + ': ' + fmtMoney(s)).join(' · ')}.`);

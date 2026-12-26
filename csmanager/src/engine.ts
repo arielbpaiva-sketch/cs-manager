@@ -956,11 +956,13 @@ function recordFinance(dir, cat, amount, note) {
   });
   if (G.finance.length > 600) G.finance = G.finance.slice(-600);   // ~ vários anos de histórico; save enxuto
 }
-/* divide a premiação de um evento: jogadores levam sua % de PREMIAÇÃO (teto coletivo 60%); do que sobra p/ a org,
+export const PRIZE_CAP = 60;                                           // teto coletivo da premiação dos jogadores, em %
+export function prizePool(u) { return u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0); }
+/* divide a premiação de um evento: jogadores levam sua % de PREMIAÇÃO (teto coletivo PRIZE_CAP); do que sobra p/ a org,
    jogadores com % de LUCRO levam sua fatia (teto 40%). Rastreia ganhos por jogador e acumula totais. Retorna o líquido da org. */
 function distributePrize(u, prize, tName, label) {
-  const rawPrizePct = u.roster.reduce((a, p) => a + (p.prizeShare || 0), 0);
-  const prizePct = Math.min(rawPrizePct, 60);
+  const rawPrizePct = prizePool(u);
+  const prizePct = Math.min(rawPrizePct, PRIZE_CAP);
   const prizeScale = rawPrizePct > 0 ? prizePct / rawPrizePct : 0;          // proporcional se estourar o teto
   const playersPrize = Math.round(prize * prizePct / 100);
   const orgGross = prize - playersPrize;
@@ -2859,11 +2861,18 @@ function negoDims(player, u?, fromTeam?) {
   // Os fatores se somam/cancelam; o peso cresce quando a preferência é forte. Ninguém RECUSA o oposto.
   const durPref = clamp((player.age - 26) * 0.06 + (76 - quality) * 0.04 - gap * 0.03, -1.1, 1.1);   // + = prefere longo
   const idealYears = clamp(Math.round(2.5 + durPref * 1.4), 1, 4);
+  // PREMIAÇÃO: o elenco divide no máximo PRIZE_CAP%. Se a parte dele não cabe inteira, ele cobra no salário
+  // o que vai deixar de receber; e prometer acima do ideal só conta até o espaço que ainda existe.
+  const idealPrize = 16 + (ego > 68 ? 6 : 0) + (form > 5 ? 3 : 0), wPrize = 0.5;
+  const pool = u ? prizePool(u) : 0;
+  const paid = PRIZE_CAP / Math.max(PRIZE_CAP, pool + idealPrize);       // fração da parte dele que o teto deixa pagar
+  const wSal = 1.0 + (ego > 68 ? 0.5 : 0) + (vet ? 0.3 : 0);
+  const askSal = Math.round(idealSal * (1 + wPrize * (1 - paid) / wSal) / 500) * 500;
   const years = { key: 'years', ideal: idealYears, dir: durPref >= 0 ? 1 : -1, w: 0.3 + Math.min(0.6, Math.abs(durPref) * 0.55), step: 1 };
   return [
-    { key: 'salary', ideal: idealSal,                                dir: +1, w: 1.0 + (ego > 68 ? 0.5 : 0) + (vet ? 0.3 : 0), step: 500, stubborn: ego > 74 },
+    { key: 'salary', ideal: askSal,                                  dir: +1, w: wSal, step: 500, stubborn: ego > 74 },
     years,
-    { key: 'prize',  ideal: 16 + (ego > 68 ? 6 : 0) + (form > 5 ? 3 : 0), dir: +1, w: 0.5, step: 1 },
+    { key: 'prize',  ideal: idealPrize,                              dir: +1, w: wPrize, step: 1, cap: clamp((PRIZE_CAP - pool) / idealPrize, 1, PACK_CAP) },
     { key: 'multa',  ideal: idealMulta,                              dir: +1, w: 0.9, step: 5000, cap: 1 },   // cap 1: multa acima do ideal não compra desconto no salário
     { key: 'buyout', ideal: Math.round(val * (elite ? 2.0 : 2.6) / 1000) * 1000, dir: -1, w: 0.2, step: 1000, cap: 1 },   // cap 1: cláusula abaixo do ideal também não
     { key: 'profit', ideal: 6 + (vet ? 2 : 0),                       dir: +1, w: 0.2, step: 1 },

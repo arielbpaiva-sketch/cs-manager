@@ -1,4 +1,13 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;600;700&family=Oswald:wght@500;600;700&display=swap');
+/* Archivo variável (largura 62 a 125, peso 100 a 900), subconjunto latino. Licença OFL em assets/fonts.
+   O Vite embute o woff2 no CSS (assetsInlineLimit em vite.config.ts), então funciona sem internet. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: block;
+  src: url('./assets/fonts/archivo-latin.woff2') format('woff2');
+}
 @font-face {
   font-family: 'Twemoji Country Flags';
   /* Fonte de bandeiras embutida (Windows/Chrome nao renderizam emoji de bandeira).
@@ -12,145 +21,137 @@
 @tailwind utilities;
 
 @layer base {
-  /* ===== LIGHT (default :root) ===== */
+  /* Guia de uso: docs/redesign/sistema.md. Todo valor é "H S% L%". */
   :root {
-    --background: 210 33% 97%;
-    --foreground: 214 32% 15%;
+    /* o que não muda com o tema */
+    --ink: 200 14% 7%;            /* texto sobre área de cor cheia */
+    --plate: 60 8% 96%;           /* placa clara atrás dos logos */
+    --plate-dark: 200 8% 12%;     /* placa escura, para logo amarelo ou branco */
+    --team: 42 92% 56%;           /* área cheia na cor do time (theme.ts troca) */
+    --rival: 210 8% 80%;          /* área cheia do adversário (a partida troca) */
+    --shade: 200 20% 3%;          /* véu atrás de modal e sobre foto */
+    --radius: 6px;
+
+    --t-fast: 120ms;
+    --t-base: 220ms;
+    --t-slow: 600ms;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+
+    /* tema claro */
+    --background: 200 9% 91%;
+    --foreground: 200 14% 10%;
     --card: 0 0% 100%;
-    --card-foreground: 214 32% 15%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 214 32% 15%;
-    --primary: 28 92% 48%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 214 22% 91%;
-    --secondary-foreground: 214 30% 20%;
-    --muted: 214 22% 93%;
-    --muted-foreground: 214 12% 40%;
-    --accent: 24 90% 48%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 74% 50%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 214 20% 85%;
-    --input: 214 20% 85%;
-    --ring: 28 92% 48%;
-    --radius: 0.6rem;
-
-    --grn: 142 62% 38%;
-    --red: 0 74% 50%;
-    --blu: 211 88% 45%;
-    --pur: 265 62% 50%;
-    --gold: 41 68% 46%;
+    --raised: 200 9% 94%;
+    --border: 200 8% 83%;
+    --muted-foreground: 200 7% 36%;
+    --primary: 38 100% 27%;       /* cor do time legível como texto */
+    --grn: 150 84% 23%;
+    --red: 354 72% 44%;
+    --blu: 212 80% 41%;
+    --pur: 268 50% 48%;
+    --gold: 40 96% 28%;
+    --ct: 212 80% 41%;
+    --tr: 40 96% 28%;
+    --rate-4: 160 90% 23%;
+    --rate-3: 96 62% 27%;
+    --rate-2: 38 94% 29%;
+    --rate-1: 200 8% 38%;
+    --status-ink: 0 0% 100%;      /* texto sobre --grn, --red e --rate-n */
+    --lift: 0 10px 30px hsl(200 20% 20% / .18);
   }
 
-  /* ===== DARK ===== */
   .dark {
-    --background: 213 27% 8%;
-    --foreground: 210 25% 92%;
-    --card: 214 24% 11%;
-    --card-foreground: 210 25% 92%;
-    --popover: 214 26% 10%;
-    --popover-foreground: 210 25% 92%;
-    --primary: 36 91% 55%;
-    --primary-foreground: 28 80% 8%;
-    --secondary: 214 18% 18%;
-    --secondary-foreground: 210 25% 92%;
-    --muted: 214 16% 16%;
-    --muted-foreground: 213 12% 60%;
-    --accent: 24 100% 50%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 2 78% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 213 16% 20%;
-    --input: 213 16% 20%;
-    --ring: 36 91% 55%;
-
-    --grn: 142 64% 49%;
-    --red: 2 90% 63%;
-    --blu: 211 100% 67%;
-    --pur: 265 100% 77%;
-    --gold: 43 78% 60%;
+    --background: 200 8% 7%;
+    --foreground: 200 10% 95%;
+    --card: 200 7% 11%;
+    --raised: 200 6% 16%;
+    --border: 200 6% 21%;
+    --muted-foreground: 200 7% 66%;
+    --primary: 42 92% 60%;
+    --grn: 150 62% 54%;
+    --red: 356 88% 68%;
+    --blu: 212 92% 70%;
+    --pur: 268 88% 78%;
+    --gold: 44 92% 62%;
+    --ct: 212 92% 70%;
+    --tr: 44 92% 62%;
+    --rate-4: 158 66% 54%;
+    --rate-3: 92 56% 58%;
+    --rate-2: 42 88% 60%;
+    --rate-1: 200 7% 64%;
+    --status-ink: 200 14% 7%;
+    --lift: 0 16px 40px hsl(200 30% 2% / .55);
   }
-}
 
-@layer base {
+  /* nomes que o shadcn espera, todos derivados dos de cima */
+  :root {
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary-foreground: var(--background);
+    --secondary: var(--raised);
+    --secondary-foreground: var(--foreground);
+    --muted: var(--raised);
+    --accent: var(--raised);
+    --accent-foreground: var(--foreground);
+    --destructive: var(--red);
+    --destructive-foreground: var(--status-ink);
+    --input: var(--border);
+    --ring: var(--foreground);
+  }
+
   * { @apply border-border; }
   html, body, #root { height: 100%; }
   body {
     @apply bg-background text-foreground;
-    font-family: 'Twemoji Country Flags', 'IBM Plex Sans', -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+    font-family: 'Twemoji Country Flags', 'Archivo', system-ui, 'Segoe UI', sans-serif;
     font-size: 14px;
     line-height: 1.45;
     -webkit-font-smoothing: antialiased;
-    background-attachment: fixed;
-    background-image:
-      radial-gradient(1100px 520px at 100% -8%, hsl(28 90% 60% / 0.10), transparent 60%),
-      radial-gradient(900px 480px at -6% 0%, hsl(211 70% 60% / 0.08), transparent 55%);
   }
-  .dark body {
-    background-image:
-      radial-gradient(1100px 520px at 100% -8%, hsl(36 80% 18% / 0.18), transparent 60%),
-      radial-gradient(900px 480px at -6% 0%, hsl(211 70% 22% / 0.16), transparent 55%);
-  }
-  ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: hsl(214 14% 70%); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
-  .dark ::-webkit-scrollbar-thumb { background: hsl(213 16% 24%); background-clip: content-box; }
+  h1, h2, h3 { text-wrap: balance; }
+  :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  .on-team :focus-visible, .on-team:focus-visible { outline-color: hsl(var(--ink)); }
+  ::selection { background: hsl(var(--team)); color: hsl(var(--ink)); }
+  * { scrollbar-width: thin; scrollbar-color: hsl(var(--muted-foreground) / .5) transparent; }
 }
 
-@layer utilities {
-  .font-mono-num { font-family: 'Twemoji Country Flags', 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
-  .glass { background: hsl(var(--card) / 0.7); backdrop-filter: blur(8px); }
-  /* branded chrome — light + dark variants */
-  .bar-grad {
-    background:
-      linear-gradient(120deg, hsl(28 100% 88% / 0.7) 0%, hsl(0 0% 100%) 48%, hsl(265 70% 94% / 0.7) 100%),
-      hsl(var(--card));
+@layer components {
+  /* Largura da fonte: larga no placar e em nome próprio, estreita em manchete */
+  .wide { font-stretch: 118%; letter-spacing: -.02em; }
+  .narrow { font-stretch: 84%; }
+  .num { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* área cheia na cor do time */
+  .on-team { background: hsl(var(--team)); color: hsl(var(--ink)); }
+  .on-rival { background: hsl(var(--rival)); color: hsl(var(--ink)); }
+
+  /* campo dividido: --split é a posição da divisa (0% a 100%) */
+  .field { position: relative; isolation: isolate; overflow: hidden; background: hsl(var(--rival)); color: hsl(var(--ink)); }
+  .field::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; background: hsl(var(--team));
+    clip-path: polygon(0 0, calc(var(--split, 50%) + 28px) 0, calc(var(--split, 50%) - 28px) 100%, 0 100%);
+    transition: clip-path var(--t-slow) var(--ease);
   }
-  .dark .bar-grad {
-    background:
-      linear-gradient(120deg, hsl(24 100% 50% / 0.22) 0%, hsl(28 90% 18% / 0.10) 30%, hsl(214 30% 9% / 0.6) 62%, hsl(265 80% 30% / 0.18) 100%),
-      hsl(214 28% 9%);
-  }
-  .cta-grad {
-    background: linear-gradient(135deg, hsl(36 96% 56%), hsl(18 95% 52%) 55%, hsl(330 85% 55%));
-    color: #fff; box-shadow: 0 6px 18px -6px hsl(18 95% 52% / 0.55);
-  }
-  .cta-grad:hover { filter: brightness(1.08); }
-  .crest-ring { box-shadow: 0 0 0 1px hsl(var(--primary) / 0.5), 0 0 0 4px hsl(var(--card)), 0 6px 16px -6px hsl(214 30% 20% / 0.4); }
-  .panel-hover { transition: border-color .15s, transform .15s; }
-  .panel-hover:hover { border-color: hsl(var(--primary) / 0.35); }
-  .text-grn { color: hsl(var(--grn)); }
-  .text-red2 { color: hsl(var(--red)); }
-  .text-blu { color: hsl(var(--blu)); }
-  .text-pur { color: hsl(var(--pur)); }
-  .animate-in-fade { animation: fadeIn .25s ease both; }
-  .animate-pop { animation: pop .22s cubic-bezier(.2,.8,.2,1) both; }
-  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-  @keyframes pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: scale(1); } }
 
-  /* ===== Art Deco layer ===== */
-  .text-gold { color: hsl(var(--gold)); }
-  .font-display { font-family: 'Twemoji Country Flags', 'Oswald', 'IBM Plex Sans', sans-serif; letter-spacing: .02em; }
-  .font-deco { font-family: 'Twemoji Country Flags', 'Oswald', 'IBM Plex Sans', sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+  /* movimento: cada nome diz a função */
+  .enter { animation: enter var(--t-base) var(--ease) both; }
+  .tick { animation: tick .42s var(--ease); }
+  .stamp { animation: stamp .3s var(--ease) both; }
+  .grow-x { transform-origin: left; animation: grow-x .7s var(--ease) both; }
+  .wipe { animation: wipe .7s var(--ease) both; }
+  .confetti { animation: confetti 3s cubic-bezier(.3,.2,.6,1) both; }
+  .now { animation: now 1.4s ease-in-out infinite; }
+}
 
-  /* Título deco: caixa-alta espaçada com filetes dourados nas laterais */
-  .deco-eyebrow { display: inline-flex; align-items: center; gap: .55rem; text-transform: uppercase; letter-spacing: .22em; }
-  .deco-eyebrow::before, .deco-eyebrow::after { content: ''; width: 18px; height: 1px; background: linear-gradient(90deg, transparent, hsl(var(--gold) / .9)); }
-  .deco-eyebrow::after { transform: scaleX(-1); }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } }
+@keyframes tick { from { transform: translateY(-.35em); opacity: 0; } }
+@keyframes stamp { from { transform: scale(1.7); opacity: 0; } }
+@keyframes grow-x { from { transform: scaleX(0); } }
+@keyframes wipe { from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); } to { clip-path: polygon(0 0, 110% 0, 100% 100%, 0 100%); } }
+@keyframes confetti { to { transform: translate3d(24px, 105vh, 0) rotate3d(1, .6, .3, var(--spin)); } }
+@keyframes now { 50% { opacity: .35; } }
 
-  /* Divisor central com losango (motivo deco) */
-  .deco-rule { display: flex; align-items: center; gap: .6rem; }
-  .deco-rule::before, .deco-rule::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, hsl(var(--gold) / .55), transparent); }
-  .deco-diamond { width: 7px; height: 7px; flex: none; transform: rotate(45deg); background: hsl(var(--gold)); box-shadow: 0 0 0 3px hsl(var(--gold) / .14); }
-
-  /* Moldura dupla deco para cabeçalhos/painéis de destaque */
-  .deco-frame { position: relative; }
-  .deco-frame::after { content: ''; position: absolute; inset: 5px; border: 1px solid hsl(var(--gold) / .35); border-radius: inherit; pointer-events: none; }
-
-  /* Filete dourado sob a chrome (top bar, headers de partida) */
-  .deco-underline { box-shadow: inset 0 -2px 0 -1px hsl(var(--gold) / .55); }
-
-  /* Cabeçalho de painel com tique dourado à esquerda */
-  .deco-cap { position: relative; padding-left: .75rem; }
-  .deco-cap::before { content: ''; position: absolute; left: 0; top: 50%; width: 3px; height: 13px; transform: translateY(-50%); background: hsl(var(--gold)); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

@@ -1,67 +1,49 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useGame, E } from '@/store'
 import {
-  fmtMoney, fmtFull, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay,
+  fmtMoney, fmtFull, flag, findPlayerById, findTeamById, clubAsking, renewAsk, sellQuote, releaseFee, ovDisplay, teamPrimaryHSL,
 } from '@/engine'
 import PlayerCard from '@/components/game/PlayerCard'
 import { NewsArticle } from '@/components/game/news'
-import { OvBadge, RoleTag, HelpTip } from '@/components/game/primitives'
+import { HelpTip, TeamPlate, Tag } from '@/components/game/primitives'
+import { PlayerAvatar, PlayerPhoto } from '@/components/game/PlayerAvatar'
+import { Modal, ModalBody, ModalFoot, CloseButton } from '@/components/game/Modal'
+import { Confetti } from '@/components/game/Confetti'
+import { Notice } from '@/components/game/Panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ClipboardList, Check } from 'lucide-react'
+import { fieldColor } from '@/theme'
+import { plain } from '@/lib/text'
+import { Check, MessageCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-function Overlay({ children, onClose, wide }: { children: React.ReactNode; onClose: () => void; wide?: boolean }) {
-  return (
-    <div className="fixed inset-0 z-[300] flex items-center justify-center bg-black/70 p-4 animate-in-fade" onClick={onClose}>
-      <div className={wide ? 'w-full max-w-[1180px] animate-pop' : 'w-full max-w-[520px] animate-pop'} onClick={e => e.stopPropagation()}>
-        {children}
-      </div>
-    </div>
-  )
-}
+const close = () => E.closeModal()
 
-function Box({ children }: { children: React.ReactNode }) {
-  return <div className="max-h-[90vh] overflow-auto rounded-xl border border-border bg-card shadow-2xl">{children}</div>
-}
-
-/** Shared player identity header for transfer/renew/sell modals. */
+/** Cabeçalho de quem está em negociação: foto, nome e a nota, na cor do time de origem. */
 function PlayerHeader({ p, sub, help }: { p: any; sub?: React.ReactNode; help?: React.ReactNode }) {
+  const owner = E.ownerTeamOf(p.id) || (E.userTeam().roster.some((x: any) => x.id === p.id) ? E.userTeam() : null)
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-background/40 px-5 py-3.5">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-lg font-extrabold text-primary">
-        {p.n.slice(0, 2).toUpperCase()}
+    <div className={cn('flex shrink-0 items-stretch gap-4', owner ? 'on-team' : 'bg-raised')} style={owner ? { '--team': fieldColor(teamPrimaryHSL(owner.name)) } as React.CSSProperties : undefined}>
+      <PlayerPhoto player={p} ratio={1.05} face={0.54} className="w-[124px]" />
+      <div className="flex min-w-0 flex-1 flex-col justify-center py-3">
+        <div className="flex items-center gap-2 text-sm font-semibold">{owner && <TeamPlate name={owner.name} size={24} />}{owner ? owner.name : 'Agente livre'}</div>
+        <h2 className="wide truncate text-2xl font-black">{p.n}</h2>
+        <p className="text-sm font-medium">{flag(p.nat)} {p.roles.join(', ')}, {p.age} anos</p>
+        {sub && <p className="num text-sm font-semibold">{sub}</p>}
       </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="text-lg font-extrabold leading-none">{flag(p.nat)} {p.n}</span>
-          <span className="text-xs text-muted-foreground">{p.age}a</span>
-        </div>
-        <div className="mt-1 flex flex-wrap gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</div>
-      </div>
-      <div className="ml-auto flex flex-col items-end gap-0.5">
-        <div className="flex items-center gap-1.5">
-          {help && <HelpTip text={help} />}
-          <OvBadge value={ovDisplay(p)} />
-        </div>
-        {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
-      </div>
+      <div className="flex flex-col items-center justify-center pr-5"><b className="num wide text-4xl font-black">{ovDisplay(p)}</b><span className="flex items-center gap-1 text-sm font-semibold">Overall {help && <HelpTip text={help} className={owner ? '[&>button]:border-ink [&>button]:text-ink' : undefined} />}</span></div>
     </div>
   )
 }
 
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
-    <div>
-      <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</label>
+    <label className="block">
+      <span className="mb-1 block text-sm font-medium text-muted-foreground">{label}</span>
       {children}
-      {hint && <p className="mt-0.5 text-[11px] text-muted-foreground">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 block text-sm text-muted-foreground">{hint}</span>}
+    </label>
   )
-}
-
-function Foot({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap gap-2 border-t border-border px-5 py-3.5">{children}</div>
 }
 
 /** Campo de dinheiro com separador de milhar (pt-BR) aplicado ao vivo, enquanto digita.
@@ -71,6 +53,7 @@ function MoneyInput({ value, onChange }: { value: number; onChange: (n: number) 
     <Input
       type="text"
       inputMode="numeric"
+      className="num text-lg font-semibold"
       value={value ? value.toLocaleString('pt-BR') : ''}
       onChange={e => { const d = e.target.value.replace(/\D/g, ''); const n = d ? parseInt(d, 10) : 0; onChange(n); e.target.value = n ? n.toLocaleString('pt-BR') : '' }}
     />
@@ -83,6 +66,7 @@ function NumInput({ value, onChange, min, max }: { value: number; onChange: (n: 
     <Input
       type="text"
       inputMode="numeric"
+      className="num text-lg font-semibold"
       value={String(value)}
       onChange={e => {
         const d = e.target.value.replace(/\D/g, '')
@@ -96,14 +80,25 @@ function NumInput({ value, onChange, min, max }: { value: number; onChange: (n: 
   )
 }
 
+function Summary({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="text-sm">
+      {rows.map(([k, v], i) => (
+        <div key={i} className="flex items-baseline justify-between gap-4 border-t py-1.5"><dt className="text-muted-foreground">{k}</dt><dd className="num text-right text-base font-bold">{v}</dd></div>
+      ))}
+    </dl>
+  )
+}
+
 export default function ModalHost() {
   const { modal, G } = useGame()
+  const signed = useSigning(G)
   if (G?.pendingEvent) return <EventModal />
-  if (!modal) return null
+  if (!modal) return signed.player ? <Signed player={signed.player} neg={signed.neg} onClose={signed.clear} /> : null
 
   switch (modal.type) {
     case 'player': { const p = findPlayerById(modal.id); if (!p) return null
-      return <Overlay wide onClose={() => E.closeModal()}><PlayerCard player={p} initialTab={modal.tab} /></Overlay> }
+      return <Modal key={modal.id} label={`Ficha de ${p.n}`} width={1120} className="h-[860px]" onClose={close}><PlayerCard player={p} initialTab={modal.tab} /></Modal> }
     case 'news': return <NewsModal id={modal.id} />
     case 'renew': return <RenewModal playerId={modal.playerId} />
     case 'clubOffer': return <ClubOfferModal playerId={modal.playerId} teamId={modal.teamId} negId={modal.negId} />
@@ -113,6 +108,54 @@ export default function ModalHost() {
     case 'lineup': return <LineupModal />
     default: return null
   }
+}
+
+/* ---------- contratação fechada ----------
+   O engine só manda um aviso de texto. Aqui a negociação que passa a `done` com o
+   jogador já no elenco vira um momento de tela. */
+function useSigning(G: any) {
+  const known = useRef<{ save: any; done: Set<any> } | null>(null)
+  const [neg, setNeg] = useState<any>(null)
+  const done = (G?.negotiations || []).filter((n: any) => n.stage === 'done')
+  const key = done.map((n: any) => n.id).join()
+  useEffect(() => {
+    if (!G) { known.current = null; setNeg(null); return }
+    const k = known.current
+    if (!k || k.save !== G) { known.current = { save: G, done: new Set(done.map((n: any) => n.id)) }; return }
+    const fresh = done.filter((n: any) => !k.done.has(n.id))
+    fresh.forEach((n: any) => k.done.add(n.id))
+    const last = fresh.reverse().find((n: any) => E.userTeam().roster.some((p: any) => p.id === n.playerId))
+    if (last) setNeg(last)
+  }, [G, key])
+  const player = neg && E.userTeam()?.roster.find((p: any) => p.id === neg.playerId)
+  return { player, neg, clear: () => setNeg(null) }
+}
+
+function Signed({ player: p, neg, onClose }: { player: any; neg: any; onClose: () => void }) {
+  const u = E.userTeam()
+  const t = neg.terms || {}
+  return (
+    <Modal label={`${p.n} contratado`} width={860} onClose={onClose}>
+      <div className="on-team wipe relative overflow-hidden">
+        <CloseButton onClick={onClose} className="absolute right-2 top-2 z-10" />
+        <div className="grid items-end sm:grid-cols-[1fr_auto]">
+          <div className="self-center p-7">
+            <div className="flex items-center gap-3 text-lg font-bold"><TeamPlate name={u.name} size={56} />Reforço confirmado</div>
+            <h2 className={cn('wide mt-3 break-words font-black', p.n.length > 8 ? 'text-4xl' : 'text-5xl')}>{p.n}</h2>
+            <p className="mt-2 text-lg font-semibold">{flag(p.nat)} {p.roles.join(', ')}, {p.age} anos, overall {ovDisplay(p)}</p>
+          </div>
+          <PlayerPhoto player={p} ratio={0.98} face={0.5} className="mx-auto h-[300px]" />
+        </div>
+        <Confetti />
+      </div>
+      <dl className="grid grid-cols-2 gap-4 px-7 py-4 sm:grid-cols-4">
+        {[['Salário por mês', fmtMoney(t.salary || p.salary)], ['Contrato', `${t.years || p.contract} ano${(t.years || p.contract) > 1 ? 's' : ''}`], [neg.fromTeamId == null ? 'Luvas' : 'Pago ao clube', fmtMoney(neg.fromTeamId == null ? (t.signing || 0) : (neg.acceptedFee || neg.fee || 0))], ['Caixa agora', fmtMoney(u.budget)]].map(([k, v]) => (
+          <div key={k} className="flex flex-col-reverse"><dt className="text-sm text-muted-foreground">{k}</dt><dd className="num wide text-xl font-extrabold">{v}</dd></div>
+        ))}
+      </dl>
+      <ModalFoot><Button onClick={onClose}>Bem-vindo ao time</Button><Button variant="ghost" onClick={() => { onClose(); E.openModal({ type: 'player', id: p.id }) }}>Abrir a ficha</Button></ModalFoot>
+    </Modal>
+  )
 }
 
 function LineupModal() {
@@ -126,68 +169,69 @@ function LineupModal() {
   const [sel, setSel] = useState<number[]>(enough ? (def.length === 5 ? def : avail.slice(0, 5).map((p: any) => p.id)) : [])
   if (!t) return null
   const toggle = (id: number) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : (s.length >= 5 ? s : [...s, id]))
-  const fmt = t.major ? 'MAJOR' : t.tier === 3 ? 'Minor (tier 3)' : `Tier ${t.tier}`
+  const fmt = t.tier === 3 ? 'Minor (tier 3)' : `Tier ${t.tier}`
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <div className="border-b border-border bg-background/40 px-5 py-3.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-primary"><ClipboardList className="mr-1.5 inline h-3.5 w-3.5" /> Registro de line-up</div>
-          <div className="text-lg font-extrabold">{flag(t.country)} {t.name}</div>
-          <div className="text-xs text-muted-foreground">{t.city} · {fmt} · registre os 5 jogadores que disputarão este torneio</div>
+    <Modal label="Registro de line-up" width={860} onClose={close}>
+      <div className="on-team relative flex shrink-0 items-center gap-4 px-6 py-5 pr-14">
+        <TeamPlate name={u.name} size={64} />
+        <div className="min-w-0">
+          <h2 className="wide truncate text-2xl font-black">{t.name}</h2>
+          <p className="text-sm font-semibold">{t.city} {flag(t.country)}, {t.major ? 'Major' : fmt}. Registre os 5 jogadores que disputarão este torneio.</p>
         </div>
+        <CloseButton onClick={close} className="absolute right-2 top-2" />
+      </div>
+      <ModalBody>
         {!enough ? (
-          <div className="px-5 py-4">
-            <p className="rounded-lg border border-red2/40 bg-red2/10 px-3 py-2 text-[13px]">
-              Você tem apenas <b>{avail.length}</b> jogador(es) disponível(is). É preciso registrar <b>5</b> — sem isso você é <b>eliminado automaticamente</b> deste torneio.
-            </p>
-            <p className="mt-2 text-[12px] text-muted-foreground">Feche e contrate reforços na janela para completar o elenco, ou aceite a eliminação.</p>
-          </div>
+          <>
+            <Notice tone="bad">Você tem apenas <b>{avail.length}</b> jogador(es) disponível(is). É preciso registrar <b>5</b>. Sem isso você é <b>eliminado automaticamente</b> deste torneio.</Notice>
+            <p className="mt-3 text-sm text-muted-foreground">Feche e contrate reforços na janela para completar o elenco, ou aceite a eliminação.</p>
+          </>
         ) : (
-          <div className="px-5 py-3">
-            <div className="mb-2 text-[12px] text-muted-foreground">Selecionados <b className={sel.length === 5 ? 'text-grn' : 'text-primary'}>{sel.length}</b>/5</div>
-            <div className="space-y-1">
+          <>
+            <p className="mb-3 text-base">Selecionados <b className={cn('num', sel.length === 5 && 'text-grn')}>{sel.length}</b> de 5</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5">
               {avail.map((p: any) => {
                 const on = sel.includes(p.id)
                 return (
-                  <button key={p.id} onClick={() => toggle(p.id)} className={cn('flex w-full items-center gap-3 rounded-lg border px-3 py-2 text-left transition', on ? 'border-primary bg-primary/10' : 'border-border bg-background/40 hover:border-primary/40')}>
-                    <span className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded border text-[11px] font-bold', on ? 'border-primary bg-primary text-primary-foreground' : 'border-border')}>{on ? <Check className="h-3.5 w-3.5" /> : null}</span>
-                    <span className="font-semibold">{flag(p.nat)} {p.n}</span>
-                    <span className="flex gap-1">{p.roles.map((r: string) => <RoleTag key={r} role={r} />)}</span>
-                    <span className="ml-auto"><OvBadge value={ovDisplay(p)} /></span>
+                  <button key={p.id} type="button" aria-pressed={on} onClick={() => toggle(p.id)} className={cn('relative overflow-hidden rounded-lg text-left transition-colors focus-visible:outline-offset-[-3px]', on ? 'on-team' : 'bg-raised')}>
+                    <PlayerPhoto player={p} ratio={1.1} face={0.54} dim={!on} className="w-full" />
+                    {on && <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-ink text-plate"><Check className="h-4 w-4" strokeWidth={3} /></span>}
+                    <span className="flex items-end justify-between gap-1 px-2 py-1.5">
+                      <span className="min-w-0"><span className="block truncate text-base font-bold leading-tight">{p.n}</span><span className="block truncate text-xs font-medium">{p.roles.join(', ')}</span></span>
+                      <b className="num wide text-xl font-extrabold leading-none">{ovDisplay(p)}</b>
+                    </span>
                   </button>
                 )
               })}
             </div>
-            {injured.length > 0 && <p className="mt-2 text-[11px] text-muted-foreground">Indisponíveis (lesão): {injured.map((p: any) => p.n).join(', ')}</p>}
-          </div>
+            {injured.length > 0 && <p className="mt-3 text-sm text-muted-foreground">Indisponíveis (lesão): {injured.map((p: any) => p.n).join(', ')}</p>}
+          </>
         )}
-        <Foot>
-          {enough
-            ? <Button className="flex-1" disabled={sel.length !== 5} onClick={() => E.confirmTournamentLineup(sel)}>Confirmar line-up e jogar</Button>
-            : <Button variant="destructive" className="flex-1" onClick={() => E.forfeitCurrentTournament()}>Aceitar eliminação</Button>}
-          <Button variant="ghost" onClick={() => E.closeModal()}>Voltar</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+      </ModalBody>
+      <ModalFoot>
+        {enough
+          ? <Button size="lg" disabled={sel.length !== 5} onClick={() => E.confirmTournamentLineup(sel)}>Confirmar line-up e jogar</Button>
+          : <Button size="lg" variant="destructive" onClick={() => E.forfeitCurrentTournament()}>Aceitar eliminação</Button>}
+        <Button variant="ghost" onClick={close}>Voltar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
 function EventModal() {
   const ev = E.getState().pendingEvent
   return (
-    <Overlay onClose={() => {}}>
-      <Box>
-        <div className="p-5">
-          <h2 className="mb-2 text-xl font-extrabold">{ev.title}</h2>
-          <p className="text-[14px] text-muted-foreground">{ev.text}</p>
-        </div>
-        <Foot>
-          {ev.choices.map((c: any, i: number) => (
-            <Button key={i} variant={i === 0 ? 'default' : 'secondary'} className={i === 0 ? 'flex-1' : ''} onClick={() => E.resolveEvent(i)}>{c.t}</Button>
-          ))}
-        </Foot>
-      </Box>
-    </Overlay>
+    <Modal label={plain(ev.title)} width={560}>
+      <ModalBody className="py-6">
+        <h2 className="text-2xl font-extrabold">{plain(ev.title)}</h2>
+        <p className="mt-3 text-lg text-muted-foreground">{plain(ev.text)}</p>
+      </ModalBody>
+      <ModalFoot>
+        {ev.choices.map((c: any, i: number) => (
+          <Button key={i} variant={i === 0 ? 'default' : 'secondary'} className="h-auto min-h-10 whitespace-normal py-2 text-left" onClick={() => E.resolveEvent(i)}>{plain(c.t)}</Button>
+        ))}
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -195,31 +239,13 @@ function NewsModal({ id }: { id: number }) {
   const n = E.getState().news.find((x: any) => x.id === id)
   if (!n) return null
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <div className="p-5">
-          <NewsArticle n={n} />
-        </div>
-        <Foot>
-          {n.action?.type === 'reoffer'
-            ? <><Button className="flex-1" onClick={() => E.reopenContractOffer(n.action.negId)}>Fazer nova oferta</Button>
-                <Button variant="secondary" onClick={() => E.closeModal()}>Fechar</Button></>
-            : <Button variant="secondary" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button>}
-        </Foot>
-      </Box>
-    </Overlay>
-  )
-}
-
-function Summary({ rows }: { rows: [string, React.ReactNode][] }) {
-  return (
-    <div className="rounded-lg border border-primary/30 bg-primary/[0.07] px-3 py-2.5 text-[13px]">
-      {rows.map(([k, v], i) => (
-        <div key={i} className="flex justify-between py-0.5">
-          <span className="text-muted-foreground">{k}</span><b className="font-mono-num">{v}</b>
-        </div>
-      ))}
-    </div>
+    <Modal label={plain(n.txt)} width={720} onClose={close}>
+      <div className="min-h-0 flex-1 overflow-y-auto"><NewsArticle n={n} /></div>
+      <ModalFoot>
+        {n.action?.type === 'reoffer' && <Button onClick={() => E.reopenContractOffer(n.action.negId)}>Fazer nova oferta</Button>}
+        <Button variant="secondary" onClick={close}>Fechar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -236,29 +262,27 @@ function RenewModal({ playerId }: { playerId: number }) {
   const avg = sched.reduce((a, b) => a + b, 0) / sched.length
   const ok = avg >= ask * 0.88
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <PlayerHeader p={p} sub={`espera ~${fmtMoney(ask)}/mês`} />
-        <div className="space-y-3 p-5">
-          <p className="text-[13px] text-muted-foreground">Contrato atual: <b>{fmtMoney(p.salary)}/mês</b> · {p.contract} ano(s) restantes{p.ego > 70 && ' · ego elevado'}{p.recentForm > 0.3 && ' · vindo de bons campeonatos'}.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Duração (anos)"><NumInput value={years} onChange={setYears} min={1} max={4} /></Field>
-            <Field label="Salário ano 1 ($/mês)"><MoneyInput value={y1} onChange={setY1} /></Field>
-            <Field label="Progressão/ano (+$/mês)"><MoneyInput value={step} onChange={setStep} /></Field>
-            <Field label="Cláusula (buyout)"><MoneyInput value={buyout} onChange={setBuyout} /></Field>
-          </div>
-          <Summary rows={[
-            ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(' · ')],
-            ['Custo total estimado', fmtMoney(total)],
-            ['Aceite provável', ok ? 'sim' : 'média abaixo do pedido'],
-          ]} />
+    <Modal label={`Renovar com ${p.n}`} onClose={close}>
+      <PlayerHeader p={p} sub={`espera ~${fmtMoney(ask)}/mês`} />
+      <ModalBody className="space-y-4">
+        <p className="text-sm text-muted-foreground">Contrato atual: <b className="text-foreground">{fmtMoney(p.salary)}/mês</b>, {p.contract} ano(s) restantes{p.ego > 70 && ', ego elevado'}{p.recentForm > 0.3 && ', vindo de bons campeonatos'}.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Duração (anos)"><NumInput value={years} onChange={setYears} min={1} max={4} /></Field>
+          <Field label="Salário ano 1 ($/mês)"><MoneyInput value={y1} onChange={setY1} /></Field>
+          <Field label="Progressão/ano (+$/mês)"><MoneyInput value={step} onChange={setStep} /></Field>
+          <Field label="Cláusula (buyout)"><MoneyInput value={buyout} onChange={setBuyout} /></Field>
         </div>
-        <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button className="flex-1" onClick={() => E.submitRenew(p.id, years, y1, step, buyout)}>Oferecer renovação</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+        <Summary rows={[
+          ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(', ')],
+          ['Custo total estimado', fmtMoney(total)],
+          ['Aceite provável', <span className={ok ? 'text-grn' : 'text-red2'}>{ok ? 'sim' : 'média abaixo do pedido'}</span>],
+        ]} />
+      </ModalBody>
+      <ModalFoot>
+        <Button className="flex-1" onClick={() => E.submitRenew(p.id, years, y1, step, buyout)}>Oferecer renovação</Button>
+        <Button variant="secondary" onClick={close}>Cancelar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -270,26 +294,24 @@ function ClubOfferModal({ playerId, teamId, negId }: { playerId: number; teamId:
   const ask = clubAsking(team, player)
   const [fee, setFee] = useState(neg && neg.counterFee ? neg.counterFee : (ask.star ? player.buyout : ask.price))
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <PlayerHeader p={player} sub={`cláusula ${fmtMoney(player.buyout)}`} />
-        <div className="space-y-3 p-5">
-          {neg && neg.counterFee
-            ? <p className="text-[13px]"><b className="text-primary">Renegociando</b> com <b>{team.name}</b>. Sua última oferta foi <b>{fmtFull(neg.fee)}</b>; eles pediram <b>{fmtFull(neg.counterFee)}</b>. Faça uma nova proposta.</p>
-            : <p className="text-[13px] text-muted-foreground">
-                Vendedor: <b>{team.name}</b> (caixa {fmtFull(team.budget)}).{' '}
-                {ask.star ? <span className="text-red2">Considerado inegociável — só libera pela cláusula.</span> : <>Pede em torno de <b>{fmtFull(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
-              </p>}
-          <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1–2 dias."><MoneyInput value={fee} onChange={setFee} /></Field>
-          <Summary rows={[['Seu caixa', fmtFull(u.budget)], ['Cláusula (liberação imediata)', fmtFull(player.buyout)]]} />
-        </div>
-        <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button variant="secondary" disabled={u.budget < player.buyout} onClick={() => E.submitClubOffer(player, team, player.buyout, true, negId ?? null)}>Pagar cláusula</Button>
-          <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.toast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false, negId ?? null) }}>{neg ? 'Enviar nova proposta' : 'Enviar proposta'}</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+    <Modal label={`Proposta por ${player.n}`} onClose={close}>
+      <PlayerHeader p={player} sub={`cláusula ${fmtMoney(player.buyout)}`} />
+      <ModalBody className="space-y-4">
+        {neg && neg.counterFee
+          ? <Notice tone="warn"><b>Renegociando</b> com {team.name}. Sua última oferta foi <b className="num">{fmtFull(neg.fee)}</b>; eles pediram <b className="num">{fmtFull(neg.counterFee)}</b>. Faça uma nova proposta.</Notice>
+          : <p className="text-base">
+              <span className="text-muted-foreground">Vendedor: {team.name} (caixa {fmtFull(team.budget)}).</span>{' '}
+              {ask.star ? <b className="text-red2">Considerado inegociável: só libera pela cláusula.</b> : <>Pede em torno de <b className="num">{fmtFull(ask.price)}</b>{player.frustration > 55 && ' (jogador insatisfeito, pode sair por menos)'}.</>}
+            </p>}
+        <Field label="Valor da sua proposta ($)" hint="A resposta da organização leva 1 a 2 dias."><MoneyInput value={fee} onChange={setFee} /></Field>
+        <Summary rows={[['Seu caixa', fmtFull(u.budget)], ['Cláusula (liberação imediata)', fmtFull(player.buyout)]]} />
+      </ModalBody>
+      <ModalFoot>
+        <Button className="flex-1" onClick={() => { if (u.budget < fee * 0.5) { E.toast('Proposta acima do seu caixa.'); return } E.submitClubOffer(player, team, Math.max(0, fee), false, negId ?? null) }}>{neg ? 'Enviar nova proposta' : 'Enviar proposta'}</Button>
+        <Button variant="secondary" disabled={u.budget < player.buyout} title={u.budget < player.buyout ? 'Seu caixa não cobre a cláusula' : undefined} onClick={() => E.submitClubOffer(player, team, player.buyout, true, negId ?? null)}>Pagar cláusula</Button>
+        <Button variant="ghost" onClick={close}>Cancelar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -312,49 +334,40 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
     if (res.outcome === 'walk') { E.abandonContract(playerId, negId, res.reason); return }
     setF(res.display); setFeedback(res.feedback); setPatience(res.patience); setLastScore(res.score)
   }
-  // humor é uma ESTIMATIVA (banda grosseira, com viés por jogador) — sem número exato
+  // humor é uma ESTIMATIVA (banda grosseira, com viés por jogador), sem número exato
   const mood = E.contractMoodEstimate(player, f, u, fromTeam)
-  const mColor = mood.band >= 3 ? 'hsl(var(--grn))' : mood.band === 2 ? 'hsl(var(--gold))' : 'hsl(var(--red))'
+  const [bg, tx] = mood.band >= 3 ? ['bg-grn', 'text-grn'] : mood.band === 2 ? ['bg-gold', 'text-gold'] : ['bg-red2', 'text-red2']
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <PlayerHeader p={player} sub={isFA ? `luvas ${fmtFull(signing)}` : findTeamById(fromTeamId!)!.name}
-          help={isFA
-            ? <>Agente livre. Os campos abrem no <b>ideal dele</b>. Ele avalia o <b>pacote inteiro</b> — dá pra baixar num campo se compensar em outro. Mas <b>evolua a cada rodada</b>: empacar ou insistir na pechincha esgota a paciência dele, e ele pode desistir.</>
-            : <><b>{findTeamById(fromTeamId!)!.name}</b> liberou o jogador. Os campos abrem no <b>ideal dele</b> — negocie o <b>pacote</b>, compensando entre os campos, sem empacar em cima da mesma oferta.</>} />
-        <div className="space-y-3 p-5">
-          <div>
-            <div className="mb-1 flex items-center justify-between text-[11px]">
-              <span className="font-semibold uppercase tracking-wider text-muted-foreground" title="Leitura do empresário — é uma estimativa, não uma certeza.">Leitura do empresário</span>
-              <b className="font-mono-num" style={{ color: mColor }}>{mood.label}</b>
-            </div>
-            <div className="flex gap-1">
-              {[0, 1, 2, 3, 4].map(i => (
-                <div key={i} className="h-1.5 flex-1 rounded-full transition-all" style={{ background: i <= mood.band ? mColor : 'hsl(var(--border))' }} />
-              ))}
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Salário mensal ($)"><MoneyInput value={f.salary} onChange={setK('salary')} /></Field>
-            <Field label="Duração (anos)"><NumInput value={f.years} onChange={setK('years')} min={1} max={4} /></Field>
-            <Field label="% Premiação"><NumInput value={f.prize} onChange={setK('prize')} max={100} /></Field>
-            <Field label="% Lucro da org"><NumInput value={f.profit} onChange={setK('profit')} max={100} /></Field>
-            <Field label="Multa rescisória ($)"><MoneyInput value={f.multa} onChange={setK('multa')} /></Field>
-            <Field label="Buyout ($)"><MoneyInput value={f.buyout} onChange={setK('buyout')} /></Field>
-          </div>
-          {feedback && <div className="rounded-lg border border-gold/40 bg-gold/[0.08] px-3 py-2 text-[13px]">💬 {feedback}</div>}
-          <Summary rows={[
-            ['Custo anual (salário)', fmtFull(f.salary * 12)],
-            ['Custo total + luvas', fmtFull(f.salary * 12 * f.years + signing)],
-            ['Seu caixa', fmtFull(u.budget)],
-          ]} />
+    <Modal label={`Contrato de ${player.n}`} width={620} onClose={close}>
+      <PlayerHeader p={player} sub={isFA ? `luvas ${fmtFull(signing)}` : undefined}
+        help={isFA
+          ? <>Agente livre. Os campos abrem no <b>ideal dele</b>. Ele avalia o <b>pacote inteiro</b>: dá pra baixar num campo se compensar em outro. Mas <b>evolua a cada rodada</b>: empacar ou insistir na pechincha esgota a paciência dele, e ele pode desistir.</>
+          : <><b>{fromTeam!.name}</b> liberou o jogador. Os campos abrem no <b>ideal dele</b>. Negocie o <b>pacote</b>, compensando entre os campos, sem empacar em cima da mesma oferta.</>} />
+      <ModalBody className="space-y-4">
+        <div title="Leitura do empresário: é uma estimativa, não uma certeza.">
+          <div className="mb-1.5 flex items-baseline justify-between"><span className="text-sm text-muted-foreground">Leitura do empresário</span><b className={cn('text-lg font-bold', tx)}>{mood.label}</b></div>
+          <div className="flex gap-1" aria-hidden>{[0, 1, 2, 3, 4].map(i => <span key={i} className={cn('h-2.5 flex-1 rounded-sm transition-colors duration-base', i <= mood.band ? bg : 'bg-foreground/10')} />)}</div>
         </div>
-        <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Desistir</Button>
-          <Button className="flex-1" onClick={submit}>{lastScore != null ? 'Responder' : 'Enviar proposta'}</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+        {feedback && <div key={feedback + lastScore} className="enter flex items-start gap-3"><PlayerAvatar player={player} size={36} className="rounded-full" /><p className="rounded-xl rounded-tl-none bg-raised px-3.5 py-2 text-base">{plain(feedback)}</p></div>}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Field label="Salário mensal ($)"><MoneyInput value={f.salary} onChange={setK('salary')} /></Field>
+          <Field label="Duração (anos)"><NumInput value={f.years} onChange={setK('years')} min={1} max={4} /></Field>
+          <Field label="Multa rescisória ($)"><MoneyInput value={f.multa} onChange={setK('multa')} /></Field>
+          <Field label="% Premiação"><NumInput value={f.prize} onChange={setK('prize')} max={100} /></Field>
+          <Field label="% Lucro da org"><NumInput value={f.profit} onChange={setK('profit')} max={100} /></Field>
+          <Field label="Buyout ($)"><MoneyInput value={f.buyout} onChange={setK('buyout')} /></Field>
+        </div>
+        <Summary rows={[
+          ['Custo anual (salário)', fmtFull(f.salary * 12)],
+          ['Custo total + luvas', fmtFull(f.salary * 12 * f.years + signing)],
+          ['Seu caixa', fmtFull(u.budget)],
+        ]} />
+      </ModalBody>
+      <ModalFoot>
+        <Button className="flex-1" onClick={submit}><MessageCircle />{lastScore != null ? 'Responder' : 'Enviar proposta'}</Button>
+        <Button variant="secondary" onClick={close}>Desistir</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -363,21 +376,20 @@ function SellModal({ playerId }: { playerId: number }) {
   if (!player) return null
   const [q] = useState(() => sellQuote(player))
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <PlayerHeader p={player} sub={`valor ${fmtMoney(player.value)}`} />
-        <div className="p-5">
-          <Summary rows={[
-            [q.buyer ? `Oferta de ${q.buyerName}` : 'Sem comprador forte · rescisão', <span className="text-grn">{fmtMoney(q.offer)}</span>],
-            ['Valor de mercado', fmtMoney(player.value)],
-          ]} />
+    <Modal label={`Vender ${player.n}`} onClose={close}>
+      <PlayerHeader p={player} sub={`valor ${fmtMoney(player.value)}`} />
+      <ModalBody>
+        <div className="flex items-center gap-3 pb-4">
+          {q.buyer ? <TeamPlate name={q.buyerName} size={48} /> : <Tag>Rescisão</Tag>}
+          <div><div className="text-sm text-muted-foreground">{q.buyer ? `Oferta de ${q.buyerName}` : 'Sem comprador forte'}</div><div className="num wide text-3xl font-black text-grn">{fmtMoney(q.offer)}</div></div>
         </div>
-        <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => E.doSell(player.id, q.offer, q.buyer ? q.buyer.id : null)}>Vender por {fmtMoney(q.offer)}</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+        <Summary rows={[['Valor de mercado', fmtMoney(player.value)]]} />
+      </ModalBody>
+      <ModalFoot>
+        <Button variant="destructive" className="flex-1" onClick={() => E.doSell(player.id, q.offer, q.buyer ? q.buyer.id : null)}>Vender por {fmtMoney(q.offer)}</Button>
+        <Button variant="secondary" onClick={close}>Cancelar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }
 
@@ -386,17 +398,13 @@ function ReleaseModal({ playerId }: { playerId: number }) {
   if (!player) return null
   const fee = releaseFee(player)
   return (
-    <Overlay onClose={() => E.closeModal()}>
-      <Box>
-        <PlayerHeader p={player} />
-        <div className="p-5">
-          <p className="text-[13px] text-muted-foreground">Dispensar agora custa <b className="text-red2">{fmtMoney(fee)}</b> de rescisão. O jogador vai para o mercado de agentes livres.</p>
-        </div>
-        <Foot>
-          <Button variant="secondary" onClick={() => E.closeModal()}>Cancelar</Button>
-          <Button variant="destructive" className="flex-1" onClick={() => E.doRelease(player.id)}>Dispensar ({fmtMoney(fee)})</Button>
-        </Foot>
-      </Box>
-    </Overlay>
+    <Modal label={`Dispensar ${player.n}`} onClose={close}>
+      <PlayerHeader p={player} />
+      <ModalBody><p className="text-base text-muted-foreground">Dispensar agora custa <b className="num text-red2">{fmtMoney(fee)}</b> de rescisão. O jogador vai para o mercado de agentes livres.</p></ModalBody>
+      <ModalFoot>
+        <Button variant="destructive" className="flex-1" onClick={() => E.doRelease(player.id)}>Dispensar ({fmtMoney(fee)})</Button>
+        <Button variant="secondary" onClick={close}>Cancelar</Button>
+      </ModalFoot>
+    </Modal>
   )
 }

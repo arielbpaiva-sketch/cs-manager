@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useGame, E } from '@/store'
-import {
-  fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime,
-} from '@/engine'
+import { fmtMoney, fmtDate, DAYS, computeChemistry, findNextStop, stripTime } from '@/engine'
 import { cn } from '@/lib/utils'
-import { ChevronLeft, ChevronRight, ChevronsRight, ChevronRight as Caret, HelpCircle } from 'lucide-react'
-import { Crest, ThemeToggle } from '@/components/game/primitives'
+import {
+  Banknote, Building2, CalendarDays, CircleHelp, ChevronsRight, Crosshair, HeartHandshake, Inbox, ListOrdered, Repeat2, Save, Users,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { TeamPlate, ThemeToggle, Tick } from '@/components/game/primitives'
 import Onboarding, { tutorialDone } from './Onboarding'
 import Inicio from './views/Inicio'
 import Elenco from './views/Elenco'
@@ -18,49 +19,36 @@ import Financeiro from './views/Financeiro'
 import Rank from './views/Rank'
 import SaveView from './views/SaveView'
 
-const NAV: [string, string][] = [
-  ['inicio', 'Início'], ['elenco', 'Elenco'], ['quimica', 'Química'], ['tatica', 'Táticas'],
-  ['mercado', 'Mercado'], ['calendario', 'Calendário'], ['infra', 'Infra'], ['financeiro', 'Financeiro'], ['rank', 'Ranking'], ['save', 'Saves'],
+const NAV: [string, string, LucideIcon][] = [
+  ['inicio', 'Início', Inbox], ['elenco', 'Elenco', Users], ['quimica', 'Química', HeartHandshake], ['tatica', 'Táticas', Crosshair],
+  ['mercado', 'Mercado', Repeat2], ['calendario', 'Calendário', CalendarDays], ['infra', 'Infra', Building2], ['financeiro', 'Financeiro', Banknote], ['rank', 'Ranking', ListOrdered], ['save', 'Saves', Save],
 ]
 
-function nextStopLabel(G: any) {
-  if (G.matchToday) return `JOGAR · ${G.matchToday.tournament.name}`
-  if (G.pendingInvite) return `CONVITE · ${G.pendingInvite.tName}`
-  if (G.pendingOffer) return `PROPOSTA · ${G.pendingOffer.playerName}`
-  if (E.userNegPending()) return `NEGOCIAÇÃO aguardando resposta`
+/** O que o botão grande faz agora: [ação, detalhe]. */
+function nextStop(G: any): [string, string] {
+  if (G.matchToday) return ['Jogar', G.matchToday.tournament.name]
+  if (G.pendingInvite) return ['Convite', G.pendingInvite.tName]
+  if (G.pendingOffer) return ['Proposta', G.pendingOffer.playerName]
+  if (E.userNegPending()) return ['Negociação', 'aguardando resposta']
   const ns = findNextStop()
-  if (!ns) return 'Avançar'
+  if (!ns) return ['Avançar', '']
   const days = Math.round((stripTime(ns.date).getTime() - stripTime(G.date).getTime()) / 86400000)
-  return `Avançar · ${ns.name} (${days}d)`
+  return ['Avançar', `${ns.name} (${days}d)`]
 }
-
-function StatChip({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return (
-    <div className="flex flex-col rounded-lg border border-foreground/10 bg-foreground/[0.06] px-2.5 py-1 leading-tight backdrop-blur-sm">
-      <span className="text-[9px] font-semibold uppercase tracking-wider text-foreground/55">{label}</span>
-      <span className={cn('font-mono-num text-sm font-bold', tone)}>{value}</span>
-    </div>
-  )
-}
-
-const NAV_LABEL: Record<string, string> = Object.fromEntries(NAV)
-
-const NAV_KEYS = NAV.map(([k]) => k)
 
 export default function Management() {
   const { G } = useGame()
   const [view, setView] = useState('inicio')
+  useEffect(() => { window.scrollTo(0, 0) }, [view])
   const [tut, setTut] = useState(() => !tutorialDone())
-  const navIdx = NAV_KEYS.indexOf(view)
-  const canBack = navIdx > 0
-  const canFwd = navIdx >= 0 && navIdx < NAV_KEYS.length - 1
   const u = E.userTeam()
   E.recalcRanking()
 
-  const next = findNextStop()
   const alerts = u.roster.filter((p: any) => p.demandPending || p.wantsOut).length
     + (G.pendingInvite ? 1 : 0) + (G.pendingOffer ? 1 : 0) + (E.userNegPending() ? 1 : 0)
   const unseen = (G.news || []).filter((n: any) => !n.seen).length
+  const waiting = !!(G.matchToday || G.pendingInvite || G.pendingOffer || E.userNegPending())
+  const [act, detail] = nextStop(G)
 
   function onAdvance() {
     if (G.matchToday) { E.enterTournament(); return }
@@ -72,125 +60,70 @@ export default function Management() {
     if (g2.news.length !== before || g2.matchToday || g2.pendingInvite || g2.pendingOffer || E.userNegPending()) setView('inicio')
   }
 
+  const chem = computeChemistry(u)
+  const stats: [string, string, string | number][] = [
+    ['Caixa', fmtMoney(u.budget), u.budget], ['Ranking', `${u.rank}º`, u.rank], ['Moral', String(u.morale), u.morale], ['Química', String(chem), chem],
+  ]
+
   return (
     <div className="flex min-h-screen flex-col">
-      {/* ===== Branded top bar ===== */}
-      <header className="bar-grad deco-underline sticky top-0 z-40 border-b border-white/10 shadow-lg">
-        <div className="mx-auto flex max-w-[1320px] items-center gap-3 px-3 py-2.5 sm:px-5">
-          <div className="flex items-center">
-            <button
-              onClick={() => canBack && setView(NAV_KEYS[navIdx - 1])}
-              disabled={!canBack}
-              aria-label="Seção anterior"
-              title={canBack ? `Ir para ${NAV_LABEL[NAV_KEYS[navIdx - 1]]}` : undefined}
-              className="flex h-8 w-7 items-center justify-center rounded-l-lg border border-border bg-card/60 transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
-            ><ChevronLeft className="h-4 w-4" /></button>
-            <button
-              onClick={() => canFwd && setView(NAV_KEYS[navIdx + 1])}
-              disabled={!canFwd}
-              aria-label="Próxima seção"
-              title={canFwd ? `Ir para ${NAV_LABEL[NAV_KEYS[navIdx + 1]]}` : undefined}
-              className="flex h-8 w-7 items-center justify-center rounded-r-lg border border-l-0 border-border bg-card/60 transition-colors enabled:hover:border-primary/50 enabled:hover:text-primary disabled:opacity-35"
-            ><ChevronRight className="h-4 w-4" /></button>
-          </div>
-          <Crest country={u.country} name={u.name} size={42} />
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 truncate text-[15px] font-extrabold leading-tight">
-              {u.name}
-              <Caret className="h-3.5 w-3.5 text-foreground/35" />
-              <span className="font-semibold text-primary">{NAV_LABEL[view]}</span>
-            </div>
-            <div className="text-[11px] text-foreground/55">{DAYS[G.date.getDay()]}, {fmtDate(G.date)} · Temporada {G.season}</div>
-          </div>
-
-          <div className="ml-auto hidden items-center gap-2 lg:flex">
-            <StatChip label="Caixa" value={fmtMoney(u.budget)} tone={u.budget < 0 ? 'text-red2' : 'text-grn'} />
-            <StatChip label="Rank" value={`#${u.rank}`} tone="text-primary" />
-            <StatChip label="Moral" value={u.morale} />
-            <StatChip label="Química" value={computeChemistry(u)} />
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setTut(true)}
-              aria-label="Como jogar"
-              title="Como jogar"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card/60 text-foreground/70 transition-colors hover:border-primary/50 hover:text-primary"
-            ><HelpCircle className="h-4 w-4" /></button>
-            <ThemeToggle />
-            <button
-              onClick={onAdvance}
-              className={cn(
-                'cta-grad flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] font-bold transition sm:px-4',
-                (G.matchToday || G.pendingInvite || G.pendingOffer || E.userNegPending()) && 'animate-pulse',
-              )}
-            >
-              <span className="hidden truncate sm:inline">{nextStopLabel(G)}</span>
-              <span className="sm:hidden">{G.matchToday ? 'Jogar' : G.pendingInvite ? 'Convite' : G.pendingOffer ? 'Proposta' : E.userNegPending() ? 'Negociar' : 'Avançar'}</span>
-              <ChevronsRight className="h-4 w-4 shrink-0" />
-            </button>
-          </div>
+      <header className="on-team sticky top-0 z-40 flex h-[72px] items-center gap-3 px-3 lg:gap-4 lg:pl-3 lg:pr-5">
+        <TeamPlate name={u.name} size={56} />
+        <div className="min-w-0">
+          <div className="wide truncate text-xl font-black leading-tight">{u.name}</div>
+          <div className="num truncate text-sm font-medium">{DAYS[G.date.getDay()]}, {fmtDate(G.date)}<span className="hidden xl:inline">, temporada {G.season}</span></div>
         </div>
-
-        {/* nav row */}
-        <nav className="mx-auto flex max-w-[1320px] items-center gap-0.5 overflow-x-auto px-2 sm:px-4">
-          {NAV.map(([k, l]) => (
-            <button
-              key={k}
-              onClick={() => setView(k)}
-              className={cn(
-                'relative whitespace-nowrap px-3 py-2.5 text-[13px] font-semibold transition-colors',
-                view === k ? 'text-primary' : 'text-foreground/55 hover:text-foreground',
-              )}
-            >
-              {l}
-              {k === 'inicio' && unseen > 0 && view !== 'inicio' && <span className="absolute right-0.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />}
-              {view === k && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary" />}
-            </button>
+        <dl className="ml-auto hidden items-center gap-6 md:flex">
+          {stats.map(([l, v, key]) => (
+            <div key={l} className="flex flex-col-reverse text-right">
+              <dt className="text-xs font-semibold">{l}</dt>
+              <dd className={cn('num wide text-lg font-extrabold leading-tight', l === 'Caixa' && u.budget < 0 && 'rounded-sm bg-ink px-1 text-red2')}><Tick value={key}>{v}</Tick></dd>
+            </div>
           ))}
-          {/* mobile stat strip */}
-          <div className="ml-auto hidden items-center gap-1.5 pr-1 md:flex lg:hidden">
-            <span className="font-mono-num text-xs font-bold text-grn">{fmtMoney(u.budget)}</span>
-            <span className="font-mono-num text-xs font-bold text-primary">#{u.rank}</span>
-          </div>
-        </nav>
-      </header>
-
-      {/* ===== Content ===== */}
-      <main className="mx-auto w-full max-w-[1320px] flex-1 px-3 py-4 pb-16 sm:px-5">
-        {view === 'inicio' && <Inicio onNav={setView} />}
-        {view === 'elenco' && <Elenco />}
-        {view === 'quimica' && <Quimica />}
-        {view === 'tatica' && <Tatica />}
-        {view === 'mercado' && <Mercado />}
-        {view === 'calendario' && <Calendario />}
-        {view === 'infra' && <Infra />}
-        {view === 'financeiro' && <Financeiro />}
-        {view === 'rank' && <Rank />}
-        {view === 'save' && <SaveView />}
-      </main>
-
-      {/* ===== Bottom status bar ===== */}
-      <footer className="sticky bottom-0 z-30 border-t border-white/10 bg-card/85 backdrop-blur">
-        <div className="mx-auto flex max-w-[1320px] items-center gap-4 px-3 py-1.5 text-[12px] sm:px-5">
-          <span className="flex items-center gap-1.5">
-            <span className="text-foreground/45">Caixa</span>
-            <b className={cn('font-mono-num', u.budget < 0 ? 'text-red2' : 'text-grn')}>{fmtMoney(u.budget)}</b>
-          </span>
-          {next && (
-            <span className="flex items-center gap-1.5 truncate text-foreground/70">
-              <span className="text-foreground/45">Próximo</span>
-              <span className="truncate">{next.name}</span>
-              <span className="shrink-0 text-foreground/45">({Math.max(0, Math.round((stripTime(next.date).getTime() - stripTime(G.date).getTime()) / 86400000))}d)</span>
+        </dl>
+        <div className="ml-auto flex items-center gap-1 md:ml-2">
+          <button type="button" onClick={() => setTut(true)} aria-label="Como jogar" title="Como jogar" className="hidden h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-ink/10 sm:flex"><CircleHelp className="h-[18px] w-[18px]" /></button>
+          <ThemeToggle className="hover:bg-ink/10" />
+          <button type="button" onClick={onAdvance}
+            className="ml-1 flex h-12 max-w-[300px] items-center gap-3 rounded-lg bg-ink pl-4 pr-3 text-left text-plate transition-transform active:translate-y-px">
+            <span className="min-w-0">
+              <span className="block text-base font-bold leading-tight">{act}</span>
+              {detail && <span className="hidden truncate text-xs leading-tight text-plate/80 sm:block">{detail}</span>}
             </span>
-          )}
-          <button onClick={() => setView('inicio')} className="ml-auto shrink-0">
-            {alerts > 0
-              ? <span className="rounded-full bg-red2/15 px-2 py-0.5 font-semibold text-red2">{alerts} alerta{alerts > 1 ? 's' : ''}</span>
-              : <span className="text-foreground/45">sem alertas</span>}
+            <ChevronsRight className={cn('h-5 w-5 shrink-0', waiting && 'now')} />
           </button>
         </div>
-      </footer>
+      </header>
+
+      <div className="flex flex-1 flex-col lg:flex-row">
+        <nav aria-label="Seções" className="z-30 flex shrink-0 gap-0.5 overflow-x-auto bg-card p-2 lg:sticky lg:top-[72px] lg:h-[calc(100vh-72px)] lg:w-[172px] lg:flex-col lg:overflow-y-auto">
+          {NAV.map(([k, l, Icon]) => {
+            const badge = k === 'inicio' ? (alerts || (view !== 'inicio' ? unseen : 0)) : 0
+            return (
+              <button key={k} type="button" onClick={() => setView(k)} aria-current={view === k ? 'page' : undefined}
+                className={cn('flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm font-semibold transition-colors',
+                  view === k ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-raised hover:text-foreground')}>
+                <span>{l}</span>
+                <Icon className="order-first h-[18px] w-[18px] shrink-0" />
+                {badge > 0 && <span className={cn('num ml-auto rounded-sm px-1.5 text-xs font-bold', alerts ? 'bg-red2 text-status-ink' : 'on-team')} title={alerts ? `${alerts} alerta${alerts > 1 ? 's' : ''}` : `${unseen} não lida${unseen > 1 ? 's' : ''}`}>{badge}</span>}
+              </button>
+            )
+          })}
+        </nav>
+
+        <main key={view} className="enter mx-auto w-full min-w-0 max-w-[1500px] flex-1 p-4 pb-10 lg:p-6">
+          {view === 'inicio' && <Inicio onNav={setView} />}
+          {view === 'elenco' && <Elenco />}
+          {view === 'quimica' && <Quimica />}
+          {view === 'tatica' && <Tatica />}
+          {view === 'mercado' && <Mercado />}
+          {view === 'calendario' && <Calendario />}
+          {view === 'infra' && <Infra />}
+          {view === 'financeiro' && <Financeiro />}
+          {view === 'rank' && <Rank />}
+          {view === 'save' && <SaveView />}
+        </main>
+      </div>
 
       <Onboarding open={tut} onClose={() => setTut(false)} orgName={u.name} />
     </div>

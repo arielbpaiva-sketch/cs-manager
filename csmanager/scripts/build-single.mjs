@@ -35,7 +35,7 @@ function restore(manifest) { const bak = manifest + '.bak'; if (existsSync(bak))
 try {
   ASSETS.forEach(bake)
   execSync('npx vite build --base ./', { stdio: 'inherit' })
-  execSync(`node_modules/.bin/html-inline -i dist/index.html -o ${OUT}`, { stdio: 'inherit' })
+  execSync(`npx html-inline -i dist/index.html -o ${OUT}`, { stdio: 'inherit' })
   console.log(`\n✓ Arquivo único gerado em ${OUT}`)
 } finally {
   ASSETS.forEach(restore)   // garante que os manifestos do source voltam com caminhos

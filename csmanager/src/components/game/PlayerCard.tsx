@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { E } from '@/store'
 import {
-  fmtMoney, flag, hash, ATTRS, ATTR_LABELS, ROLEW, TRAITS, scaleColor, fmVal, roleFit, personality,
+  fmtMoney, flag, hash, ATTRS, ATTR_LABELS, ROLEW, TRAITS, fmVal, roleFit, personality,
   reputation, potentialLabel, projectedOvOf, ovDisplay, isOwned, band, moneyBand, clamp,
 } from '@/engine'
 import { Radar } from './Radar'
-import { StarRating } from './primitives'
-import { PlayerAvatar } from './PlayerAvatar'
+import { StarRating, StatBar, TeamPlate, Trend, Figure } from './primitives'
+import { PlayerAvatar, PlayerPhoto } from './PlayerAvatar'
+import { CloseButton } from './Modal'
+import { fieldColor, rateText } from '@/theme'
+import { teamPrimaryHSL } from '@/engine'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { X, FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, Trophy } from 'lucide-react'
+import { FileSignature, ArrowUp, ArrowDown, UserMinus, Megaphone, Trophy } from 'lucide-react'
 
 const ovStars = (ov: number) => clamp(((ov - 20) / 79) * 5, 0, 5)
 /* Todo jogador pontua nas 5 funções — desempenha qualquer uma, melhor ou pior. */
@@ -25,67 +28,41 @@ function attrTrend(p: any, k: string): 'up' | 'down' | null {
   return null
 }
 
+const FORM_HELP = 'Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus. Some com o tempo.'
+
 function Attr({ k, p }: { k: string; p: any }) {
   const owned = isOwned(p)
   const v = fmVal(p.attrs[k])
   const disp = owned ? '' + v : band(v, 12, 1, 99)
   const tr = attrTrend(p, k)
-  // atributos-chave da função primária (peso alto no ROLEW) — destacados à la FM
+  // atributos-chave da função primária (peso alto no ROLEW), destacados à la FM
   const key = ((ROLEW[p.roles[0]] || ROLEW.Rifler)[k] || 0) >= 1.2
   return (
-    <div className={cn('flex items-center justify-between rounded py-[3px] pl-1.5 pr-0.5 text-[13px]', key && 'bg-primary/[0.07]')}>
-      <span className="flex items-center gap-1.5">
-        <span className={cn('h-1 w-1 shrink-0 rounded-full', key ? 'bg-primary' : 'bg-transparent')} />
-        <span className={cn(key ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{ATTR_LABELS[k]}</span>
-      </span>
+    <div className={cn('flex h-8 items-center justify-between rounded-sm px-2 text-sm', key && 'bg-raised')}>
+      <span className={key ? 'font-semibold' : 'text-muted-foreground'}>{ATTR_LABELS[k]}</span>
       <span className="flex items-center gap-1">
-        {tr === 'up' && <span className="text-[10px] text-grn">▲</span>}
-        {tr === 'down' && <span className="text-[10px] text-red2">▼</span>}
-        <b className={cn('font-mono-num', key && 'text-[14px]')} style={{ color: scaleColor(v) }}>{disp}</b>
+        {tr && <Trend dir={tr} />}
+        <b className={cn('num text-lg font-bold leading-none', rateText(v))}>{disp}</b>
       </span>
     </div>
   )
 }
 
 function Col({ title, children, className }: any) {
-  return (
-    <div className={className}>
-      <h4 className="mb-2 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{title}</h4>
-      {children}
-    </div>
-  )
+  return <div className={cn('min-w-0', className)}><h3 className="mb-1.5 text-base font-bold">{title}</h3>{children}</div>
 }
 
 function Attr2({ label, value, valueClass, title }: { label: string; value: any; valueClass?: string; title?: string }) {
   return (
-    <div className="flex items-center justify-between py-[3px] text-[13px]" title={title}>
+    <div className="flex items-center justify-between gap-3 border-t py-1.5 text-sm" title={title}>
       <span className={cn('text-muted-foreground', title && 'cursor-help underline decoration-dotted underline-offset-2')}>{label}</span>
-      <b className={cn('font-mono-num', valueClass)}>{value}</b>
+      <b className={cn('num text-right', valueClass)}>{value}</b>
     </div>
   )
 }
 
-function Bar({ v }: { v: number }) {
-  const pct = Math.max(0, Math.min(100, v))
-  return <div className="mt-1 h-[7px] overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${pct}%`, background: scaleColor(pct) }} /></div>
-}
-
-function StatusChip({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
-  return (
-    <span className={cn('rounded-md border border-border bg-background/40 px-2 py-0.5', title && 'cursor-help')} title={title}>
-      {label && <span className="text-muted-foreground">{label} </span>}
-      <b className={cn('font-mono-num', tone)}>{value}</b>
-    </span>
-  )
-}
-
-function StatusCard({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-background/40 px-3 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={cn('mt-0.5 text-sm font-bold', tone)}>{value}</div>
-    </div>
-  )
+function Status({ label, value, tone, title }: { label: string; value: React.ReactNode; tone?: string; title?: string }) {
+  return <span className={cn(title && 'cursor-help')} title={title}>{label && <span className="text-muted-foreground">{label} </span>}<b className={cn('num', tone)}>{value}</b></span>
 }
 
 const TABS: [string, string][] = [['geral', 'Visão geral'], ['pessoais', 'Dados Pessoais'], ['desempenho', 'Desempenho'], ['carreira', 'Carreira'], ['historico', 'Histórico']]
@@ -98,7 +75,6 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
   const u = E.userTeam()
   const isUserP = u.roster.some((x: any) => x.id === p.id)
   const phase = p.age < p.peakAge && p.ov < p.potential ? 'Em evolução' : p.age >= p.declineAge ? 'Em declínio' : 'No auge'
-  const phaseTone = phase === 'Em evolução' ? 'text-grn' : phase === 'Em declínio' ? 'text-red2' : 'text-primary'
   const projOv = projectedOvOf(p)
 
   // role suitability sorted, best first
@@ -107,122 +83,87 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
 
   function ownerName() { const t = E.ownerTeamOf(p.id); return t ? t.name : 'Agente livre' }
 
+  const owner = isUserP ? u.name : ownerName()
+  const free = owner === 'Agente livre'
+  const cover = free ? undefined : ({ '--team': fieldColor(teamPrimaryHSL(owner)) } as React.CSSProperties)
+
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-[#0c1a24]">
-      {/* Header */}
-      <div className="relative flex flex-wrap items-center gap-4 p-4"
-        style={{ background: 'linear-gradient(105deg,#5a5f23 0%,#2c3a2a 38%,#13202b 70%)' }}>
-        <button
-          onClick={() => E.closeModal()}
-          aria-label="Fechar"
-          className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white/90 transition hover:bg-black/70 hover:text-white"
-        ><X className="h-4 w-4" /></button>
-        <PlayerAvatar player={p} size={80} rounded="lg" />
-        <div>
-          <h2 className="font-display flex items-center gap-2.5 text-2xl font-bold tracking-wide">
-            {p.n}
-            <span className="rounded bg-[#1d8f4e] px-2 text-[15px] font-extrabold text-white">{p.roles[0] === 'AWP' ? 'AWP' : '#' + (Math.abs(hash(p.n)) % 30 + 1)}</span>
-          </h2>
-          <div className="mt-1 text-xs text-[#d7e0c0]">{p.roles.join(' · ')}</div>
-          <div className="text-xs text-[#d7e0c0]">{flag(p.nat)} {p.nat.toUpperCase()} · {p.age} anos · <span className={cn('font-semibold', phaseTone)}>{phase}</span></div>
-        </div>
-        <div className="flex flex-col gap-px text-xs text-[#cdd6c4]">
-          <span>Organização</span><b className="text-white">{isUserP ? u.name : ownerName()}</b>
-          <span className="mt-1">{isUserP ? reputation(p) : 'dados de scouting'}</span>
-        </div>
-        <div className="flex flex-col gap-px text-xs text-[#cdd6c4]">
-          <span>{isUserP ? 'Valor · Cláusula' : 'Cláusula (buyout)'}</span>
-          <b className="text-white">{isUserP ? `${fmtMoney(p.value)} · ${fmtMoney(p.buyout || p.value * 3)}` : fmtMoney(p.buyout || p.value * 3)}</b>
-          <span className="mt-1">{isUserP ? `${fmtMoney(p.salary)}/m · fim ${G.year + (p.contract || 1)}` : `salário ~${moneyBand(p.salary, 0.5)}/m`}</span>
-        </div>
-        <div className="fm-spacer flex-1" />
-        {/* CA / PA like FM */}
-        <div className="flex items-center gap-4">
-          <div className="text-right">
-            <div className="text-[10px] uppercase text-[#cdd6c4]">Habilidade</div>
-            <StarRating value={ovStars(p.ov)} className="text-sm" />
-            <div className="text-[10px] text-[#cdd6c4]">OV {ovDisplay(p)}</div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Capa: a cor é a do time do jogador */}
+      <div className={cn('relative shrink-0', free ? 'bg-raised' : 'on-team')} style={cover}>
+        <CloseButton onClick={() => E.closeModal()} className="absolute right-2 top-2 z-10" />
+        <div className="flex items-stretch gap-5 pr-14">
+          <PlayerPhoto player={p} ratio={1.12} face={0.52} className="hidden w-[212px] sm:block" />
+          <div className="flex min-w-0 flex-1 flex-col justify-center py-4 pl-4 sm:pl-0">
+            <div className="flex items-center gap-2 text-sm font-semibold">{!free && <TeamPlate name={owner} size={24} />}{owner}</div>
+            <h2 className={cn('wide truncate font-black', p.n.length > 10 ? 'text-3xl' : 'text-4xl')}>{p.n}</h2>
+            <p className="mt-1 text-base font-semibold">{p.roles.join(', ')} {p.roles[0] !== 'AWP' && <span className="num">#{Math.abs(hash(p.n)) % 30 + 1}</span>}</p>
+            <p className="text-sm font-medium">{flag(p.nat)} {p.nat.toUpperCase()}, {p.age} anos, {phase.toLowerCase()}</p>
           </div>
-          <div className="text-right">
-            <div className="text-[10px] uppercase text-[#cdd6c4]">Potencial</div>
-            <StarRating value={ovStars(projOv)} className="text-sm" />
-            <div className="text-[10px] text-[#cdd6c4]">{potentialLabel(p)}</div>
+          <div className="hidden flex-col justify-center text-right md:flex">
+            <span className="text-sm font-medium">{isUserP ? 'Valor' : 'Cláusula (buyout)'}</span>
+            <b className="num wide text-xl font-extrabold">{isUserP ? fmtMoney(p.value) : fmtMoney(p.buyout || p.value * 3)}</b>
+            {isUserP && <span className="num text-sm font-medium">cláusula {fmtMoney(p.buyout || p.value * 3)}</span>}
+            <span className="num mt-1 text-sm font-medium">{isUserP ? `${fmtMoney(p.salary)}/mês até ${G.year + (p.contract || 1)}` : `salário ~${moneyBand(p.salary, 0.5)}/mês`}</span>
+          </div>
+          <div className="flex flex-col items-center justify-center pl-2 text-center" title={`Habilidade ${ovStars(p.ov).toFixed(1)} de 5`}>
+            <b className="num wide text-5xl font-black">{ovDisplay(p)}</b>
+            <span className="text-sm font-semibold">Overall</span>
           </div>
         </div>
       </div>
 
-      {/* Características + status — chips numa faixa fina */}
-      {(p.tr.length > 0 || isUserP) && (
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-[#0c1a24] px-5 py-2">
-          {p.tr.map((t: string) => (
-            <span
-              key={t}
-              title={TRAITS[t]?.d}
-              className={cn('rounded-md px-2 py-0.5 text-[11px] font-semibold',
-                TRAITS[t]?.good === false ? 'bg-[hsl(var(--red))]/12 text-red2' : 'bg-[hsl(var(--gold))]/12 text-gold')}
-            >{TRAITS[t]?.n || t}</span>
-          ))}
-          {isUserP && (
-            <span className="ml-auto flex flex-wrap items-center gap-1.5 text-[11px]">
-              <StatusChip label="Forma" title="Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo." value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
-              <StatusChip label="Moral" value={p.morale} />
-              <StatusChip label="" value={p.injuredDays > 0 ? `Lesão ${p.injuredDays}d` : 'Apto'} tone={p.injuredDays > 0 ? 'text-red2' : 'text-grn'} />
-              <StatusChip label="Contrato" value={`${p.contract}a`} tone={p.contract <= 1 ? 'text-red2' : ''} />
-              {p.ego > 70 && <StatusChip label="Ego" value={p.ego} tone="text-red2" />}
-              {p.frustration > 50 && <StatusChip label="Frustração" value={Math.round(p.frustration)} tone="text-red2" />}
-            </span>
-          )}
-        </div>
-      )}
+      {/* Características e momento */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b px-5 py-2.5 text-sm">
+        <span className="flex items-center gap-2 text-muted-foreground">Habilidade <StarRating value={ovStars(p.ov)} /></span>
+        <span className="flex items-center gap-2 text-muted-foreground">Potencial <StarRating value={ovStars(projOv)} /> <b className="num text-foreground">{potentialLabel(p)}</b></span>
+        {p.tr.map((t: string) => (
+          <span key={t} title={TRAITS[t]?.d} className={cn('cursor-help font-semibold', TRAITS[t]?.good === false ? 'text-red2' : 'text-gold')}>{TRAITS[t]?.n || t}</span>
+        ))}
+        {isUserP && (
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:ml-auto">
+            <Status label="Forma" title={FORM_HELP} value={p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável'} tone={p.form > 5 ? 'text-grn' : p.form < -5 ? 'text-red2' : ''} />
+            <Status label="Moral" value={p.morale} />
+            <Status label="" value={p.injuredDays > 0 ? `Lesão ${p.injuredDays}d` : 'Apto'} tone={p.injuredDays > 0 ? 'text-red2' : 'text-grn'} />
+            <Status label="Contrato" value={`${p.contract}a`} tone={p.contract <= 1 ? 'text-red2' : ''} />
+            {p.ego > 70 && <Status label="Ego" value={p.ego} tone="text-red2" />}
+            {p.frustration > 50 && <Status label="Frustração" value={Math.round(p.frustration)} tone="text-red2" />}
+          </span>
+        )}
+      </div>
 
-      {/* Tabs */}
-      <div className="flex gap-5 border-b border-border bg-[#0c1a24] px-5 pt-2">
+      <div role="tablist" className="flex shrink-0 gap-1 overflow-x-auto px-4 pt-2">
         {TABS.map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} className={cn('border-b-2 pb-2 text-[13px] font-semibold', tab === k ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>{l}</button>
+          <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-offset-[-2px]', tab === k ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground')}>{l}</button>
         ))}
       </div>
 
       {/* Body */}
-      <div className="max-h-[72vh] overflow-auto p-5">
+      <div className="min-h-[300px] flex-1 overflow-y-auto p-5 pt-4" role="tabpanel">
         {tab === 'geral' && (
-          <>
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              {/* Atributos — técnicos, mentais e físicos numa coluna só */}
-              <div>
-                <Col title="Técnicos">{ATTRS.filter((a: any) => a[2] === 'tec').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
-                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Mentais</h4>
-                {ATTRS.filter((a: any) => a[2] === 'men').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
-                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Físicos</h4>
-                {ATTRS.filter((a: any) => a[2] === 'fis').map(([k]: any) => <Attr key={k} k={k} p={p} />)}
-                <p className="mt-2 flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-                  <span className="inline-block h-1 w-1 rounded-full bg-primary" />
-                  atributos-chave da função <b className="text-foreground">{rolesSorted[0]}</b>
-                </p>
-              </div>
-
-              {/* Perfil: radar + aptidão (top 3, só estrelas) */}
-              <Col title="Perfil">
-                <div className="my-1"><Radar player={p} size={230} /></div>
-                <Attr2 label="Personalidade" value={personality(p)} />
-                <Attr2 label="Reputação" value={reputation(p)} />
-                <h4 className="mb-2 mt-4 border-b border-border pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Aptidão por função</h4>
-                {ALL_ROLES.slice().sort((a, b) => roleFit(p, b) - roleFit(p, a)).slice(0, 3).map((r: string, i: number) => {
-                  const natural = p.roles.includes(r)
-                  return (
-                    <div key={r} className={cn('mb-1 flex items-center justify-between rounded-md px-2 py-1.5', i === 0 ? 'bg-primary/10' : '')}>
-                      <span className={cn('text-[13px]', i === 0 && 'font-semibold', !natural && 'text-muted-foreground')}>
-                        {r}
-                        {i === 0 && <span className="ml-1 rounded bg-primary/20 px-1 text-[9px] font-bold uppercase text-primary">melhor</span>}
-                        {natural && i !== 0 && <span className="ml-1 rounded bg-secondary px-1 text-[9px] font-bold uppercase text-muted-foreground">natural</span>}
-                      </span>
-                      <StarRating value={clamp(roleFit(p, r) / 99 * 5, 0.5, 5)} />
-                    </div>
-                  )
-                })}
-                <p className="mt-1 px-2 text-[11px] text-muted-foreground">Pontos completos das 5 funções no quadro tático (Táticas).</p>
+          <div className="grid gap-x-8 gap-y-5 md:grid-cols-2 lg:grid-cols-[1fr_1fr_1.15fr]">
+            <div className="space-y-4">
+              <Col title="Técnicos">{ATTRS.filter((a: any) => a[2] === 'tec').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
+              <Col title="Físicos">{ATTRS.filter((a: any) => a[2] === 'fis').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
+            </div>
+            <div className="space-y-4">
+              <Col title="Mentais">{ATTRS.filter((a: any) => a[2] === 'men').map(([k]: any) => <Attr key={k} k={k} p={p} />)}</Col>
+              <Col title="Aptidão por função">
+                {ALL_ROLES.slice().sort((a, b) => roleFit(p, b) - roleFit(p, a)).slice(0, 3).map((r: string, i: number) => (
+                  <div key={r} className="flex h-8 items-center justify-between px-2 text-sm">
+                    <span className={cn(i === 0 ? 'font-semibold' : 'text-muted-foreground')}>{r}{i === 0 ? ', a melhor' : p.roles.includes(r) ? ', natural' : ''}</span>
+                    <StarRating value={clamp(roleFit(p, r) / 99 * 5, 0.5, 5)} />
+                  </div>
+                ))}
               </Col>
             </div>
-          </>
+            <Col title="Perfil" className="md:col-span-2 lg:col-span-1">
+              <Radar player={p} size={250} />
+              <Attr2 label="Personalidade" value={personality(p)} />
+              <Attr2 label="Reputação" value={isUserP ? reputation(p) : `${reputation(p)} (scouting)`} />
+            </Col>
+            <p className="text-sm text-muted-foreground md:col-span-2 lg:col-span-3">Atributos em destaque são os que mais pesam na função {rolesSorted[0]}. Pontos completos das 5 funções no quadro tático (Táticas).</p>
+          </div>
         )}
 
         {tab === 'pessoais' && (
@@ -235,7 +176,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
               {isUserP ? <>
                 <Attr2 label="Ego" value={p.ego} />
                 <Attr2 label="Frustração" value={Math.round(p.frustration)} valueClass={p.frustration > 60 ? 'text-red2' : ''} />
-              </> : <Attr2 label="Ego / frustração" value="— (só seu elenco)" />}
+              </> : <Attr2 label="Ego / frustração" value="só do seu elenco" />}
             </Col>
             <Col title="Contrato">
               <Attr2 label="Salário" value={isUserP ? `${fmtMoney(p.salary)}/mês` : `~${moneyBand(p.salary, 0.5)}/mês`} />
@@ -252,25 +193,23 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Col title="Estado atual">
               <Attr2 label="Overall" value={ovDisplay(p)} />
-              <Attr2 label="Forma" title="Forma: fase recente do jogador. Em alta soma ao OV efetivo nas partidas; em baixa reduz. Sobe com bons resultados e cai com maus — some com o tempo." value={isUserP ? (p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável') : '?'} />
+              <Attr2 label="Forma" title={FORM_HELP} value={isUserP ? (p.form > 5 ? 'Em alta' : p.form < -5 ? 'Em baixa' : 'Estável') : '?'} />
               <Attr2 label="Moral" value={isUserP ? p.morale : '?'} />
               <Attr2 label="Consistência" value={isUserP ? fmVal(p.attrs.cons) : band(p.attrs.cons, 12, 1, 99)} />
               <Attr2 label="Condição física" value={isUserP ? (p.injuredDays > 0 ? `Lesionado (${p.injuredDays}d)` : 'Apto') : '?'} />
-              <div className="mt-3"><div className="text-[11px] text-muted-foreground">Forma</div><Bar v={50 + p.form * 2} /></div>
-              <div className="mt-2"><div className="text-[11px] text-muted-foreground">Moral</div><Bar v={p.morale} /></div>
+              <div className="mt-3 grid grid-cols-2 gap-4 text-sm text-muted-foreground"><div>Forma<StatBar value={50 + p.form * 2} className="mt-1" /></div><div>Moral<StatBar value={p.morale} className="mt-1" /></div></div>
             </Col>
             <Col title="Conforto por mapa">
               {mapAff.length > 0 ? mapAff.map(([m, v]) => {
-                const norm = clamp(50 + v * 3.6, 5, 100)
-                const col = v >= 3 ? 'hsl(var(--grn))' : v <= -3 ? 'hsl(var(--red))' : 'hsl(var(--muted-foreground))'
+                const tone = v >= 3 ? 'grn' : v <= -3 ? 'red' : 'muted'
                 return (
-                  <div key={m} className="mb-1.5 flex items-center gap-2 text-[12px]">
-                    <span className="w-16 shrink-0 text-muted-foreground">{m}</span>
-                    <div className="h-[6px] flex-1 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full" style={{ width: `${norm}%`, background: col }} /></div>
-                    <span className="w-9 text-right font-mono-num" style={{ color: col }}>{v >= 0 ? '+' : ''}{Math.round(v)}</span>
+                  <div key={m} className="flex items-center gap-3 border-t py-1.5 text-sm">
+                    <span className="w-20 shrink-0 font-semibold">{m}</span>
+                    <StatBar value={clamp(50 + v * 3.6, 5, 100)} tone={tone} />
+                    <b className={cn('num w-9 text-right', v >= 3 ? 'text-grn' : v <= -3 ? 'text-red2' : 'text-muted-foreground')}>{v >= 0 ? '+' : ''}{Math.round(v)}</b>
                   </div>
                 )
-              }) : <p className="text-[13px] text-muted-foreground">Disponível só para jogadores do seu elenco.</p>}
+              }) : <p className="text-sm text-muted-foreground">Disponível só para jogadores do seu elenco.</p>}
             </Col>
           </div>
         )}
@@ -280,15 +219,15 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
             <Col title="Trajetória de carreira">
               <Attr2 label="Organização atual" value={isUserP ? u.name : ownerName()} />
               <Attr2 label="Overall atual" value={ovDisplay(p)} />
-              <Attr2 label="Teto projetado" value={potentialLabel(p)} valueClass="text-primary" />
+              <Attr2 label="Teto projetado" value={potentialLabel(p)}  />
               <Attr2 label="Idade de pico" value={isUserP ? `${p.peakAge} anos` : `${band(p.peakAge, 3, 17, 34)} anos`} />
               <Attr2 label="Início do declínio" value={isUserP ? `${p.declineAge} anos` : `${band(p.declineAge, 3, 25, 38)} anos`} />
               <Attr2 label="Fase" value={isUserP ? phase : 'estimada'} />
             </Col>
             <Col title="Leitura do olheiro">
-              <p className="text-[13px] leading-relaxed text-muted-foreground">
+              <p className="max-w-prose border-t pt-2 text-base text-muted-foreground">
                 {p.age < p.peakAge && p.ov < p.potential
-                  ? `Jovem com margem de evolução. Tende a melhorar até os ${p.peakAge} anos${u.infra.treino > 0 ? ' — e o seu centro de treino acelera o processo.' : '.'}`
+                  ? `Jovem com margem de evolução. Tende a melhorar até os ${p.peakAge} anos${u.infra.treino > 0 ? ', e o seu centro de treino acelera o processo.' : '.'}`
                   : p.age >= p.declineAge
                     ? 'Veterano em declínio físico. O rendimento tende a cair gradualmente. Planeje a sucessão.'
                     : 'No auge da carreira. Aproveite a janela de rendimento máximo.'}
@@ -299,7 +238,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
 
         {tab === 'historico' && (() => {
           const career = (p.career || []).slice().reverse()   // mais recente primeiro
-          if (!career.length) return <p className="text-[13px] text-muted-foreground">Sem histórico de eventos ainda. As estatísticas de KDA e rating aparecem aqui depois que o jogador disputa campeonatos.</p>
+          if (!career.length) return <p className="text-sm text-muted-foreground">Sem histórico de eventos ainda. As estatísticas de KDA e rating aparecem aqui depois que o jogador disputa campeonatos.</p>
           const sum = (f: (c: any) => number) => career.reduce((s: number, c: any) => s + (f(c) || 0), 0)
           const maps = sum(c => c.maps), totK = sum(c => c.k), totD = sum(c => c.d)
           const wMaps = sum(c => c.maps || 1)
@@ -308,17 +247,17 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
           const rColor = (r: number) => r >= 1.1 ? 'text-grn' : r < 0.95 ? 'text-red2' : ''
           return (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                <StatusCard label="Eventos" value={career.length} />
-                <StatusCard label="Títulos" value={titles} tone={titles > 0 ? 'text-primary' : ''} />
-                <StatusCard label="Mapas" value={maps} />
-                <StatusCard label="K/D" value={(totK / Math.max(1, totD)).toFixed(2)} />
-                <StatusCard label="Rating médio" value={avgR.toFixed(2)} tone={rColor(avgR)} />
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                <Figure label="Eventos" value={career.length} />
+                <Figure label="Títulos" value={titles} tone={titles > 0 ? 'text-gold' : ''} />
+                <Figure label="Mapas" value={maps} />
+                <Figure label="K/D" value={(totK / Math.max(1, totD)).toFixed(2)} />
+                <Figure label="Rating médio" value={avgR.toFixed(2)} tone={rColor(avgR)} />
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
+                <table className="num w-full text-sm">
                   <thead>
-                    <tr className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <tr className="text-xs text-muted-foreground">
                       <th className="px-2 py-1.5 text-left">Ano</th>
                       <th className="px-2 py-1.5 text-left">Evento</th>
                       <th className="px-2 py-1.5 text-center">Col.</th>
@@ -329,13 +268,13 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                   </thead>
                   <tbody>
                     {career.map((c: any, i: number) => (
-                      <tr key={i} className="border-t border-border/60">
-                        <td className="px-2 py-1.5 font-mono-num text-muted-foreground">{c.year}</td>
-                        <td className="px-2 py-1.5">{c.eventName}{c.tier ? <span className="ml-1 text-[10px] text-muted-foreground">T{c.tier}</span> : null}</td>
-                        <td className="px-2 py-1.5 text-center font-mono-num">{c.placement === 1 ? <Trophy className="inline h-4 w-4 text-gold" /> : `${c.placement}º`}</td>
-                        <td className="px-2 py-1.5 text-center font-mono-num text-muted-foreground">{c.maps}</td>
-                        <td className="px-2 py-1.5 text-center font-mono-num">{c.k}-{c.d}-{c.a}</td>
-                        <td className={cn('px-2 py-1.5 text-center font-mono-num font-bold', rColor(c.rating))}>{(c.rating || 0).toFixed(2)}</td>
+                      <tr key={i} className="border-t ">
+                        <td className="px-2 py-1.5 text-muted-foreground">{c.year}</td>
+                        <td className="px-2 py-1.5">{c.eventName}{c.tier ? <span className="ml-1 text-xs text-muted-foreground">T{c.tier}</span> : null}</td>
+                        <td className="px-2 py-1.5 text-center">{c.placement === 1 ? <Trophy className="inline h-4 w-4 text-gold" /> : `${c.placement}º`}</td>
+                        <td className="px-2 py-1.5 text-center text-muted-foreground">{c.maps}</td>
+                        <td className="px-2 py-1.5 text-center">{c.k}-{c.d}-{c.a}</td>
+                        <td className={cn('px-2 py-1.5 text-center font-bold', rColor(c.rating))}>{(c.rating || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -350,39 +289,39 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
       {swapping && (() => {
         const starters = u.roster.filter((x: any) => !x.benched).slice(0, 5)
         return (
-          <div className="border-t border-border bg-background/40 p-3">
-            <div className="mb-2 text-[12px] font-semibold">Promover <b className="text-primary">{p.n}</b> — quem vai pro banco?</div>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+          <div className="shrink-0 border-t bg-raised p-4">
+            <div className="mb-2 text-base font-semibold">Promover {p.n}: quem vai pro banco?</div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
               {starters.map((s: any) => (
                 <button
                   key={s.id}
                   onClick={() => { E.swapStarter(p.id, s.id); setSwapping(false) }}
-                  className="flex items-center gap-2 rounded-lg border border-border px-2 py-1.5 text-left text-[13px] transition hover:border-primary/60 hover:bg-primary/10"
+                  className="flex items-center gap-2 rounded-lg bg-card p-1.5 pr-3 text-left text-sm transition-colors hover:bg-foreground hover:text-background"
                 >
-                  <PlayerAvatar player={s} size={26} rounded="full" />
+                  <PlayerAvatar player={s} size={36} />
                   <span className="font-semibold">{flag(s.nat)} {s.n}</span>
                   <span className="text-muted-foreground">{s.roles[0]}</span>
                   <ArrowDown className="ml-auto h-4 w-4 text-muted-foreground" />
                 </button>
               ))}
             </div>
-            <button className="mt-2 text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setSwapping(false)}>Cancelar</button>
+            <button className="mt-2 text-sm text-muted-foreground hover:text-foreground" onClick={() => setSwapping(false)}>Cancelar</button>
           </div>
         )
       })()}
 
       {/* Actions */}
-      <div className="flex flex-wrap items-center gap-2 border-t border-border p-3">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t px-5 py-3">
         {isUserP ? (
           <>
             {p.demandPending && (
               <>
-                <span className="flex flex-1 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-[13px]"><Megaphone className="h-4 w-4 shrink-0 text-primary" /> {p.demandPending.txt}</span>
-                <Button size="sm" onClick={() => { E.resolveDemand(p.id, true); E.closeModal() }}>Atender</Button>
-                <Button size="sm" variant="destructive" onClick={() => { E.resolveDemand(p.id, false); E.closeModal() }}>Negar</Button>
+                <span className="flex w-full items-center gap-2 text-base font-semibold sm:w-auto sm:flex-1"><Megaphone className="h-4 w-4 shrink-0 text-gold" /> {p.demandPending.txt}</span>
+                <Button onClick={() => { E.resolveDemand(p.id, true); E.closeModal() }}>Atender</Button>
+                <Button variant="destructive" onClick={() => { E.resolveDemand(p.id, false); E.closeModal() }}>Negar</Button>
               </>
             )}
-            <Button onClick={() => E.openModal({ type: 'renew', playerId: p.id })}><FileSignature className="mr-1.5 h-4 w-4" /> Renovar contrato</Button>
+            <Button onClick={() => E.openModal({ type: 'renew', playerId: p.id })}><FileSignature /> Renovar contrato</Button>
             <Button
               variant="secondary"
               onClick={() => {
@@ -392,9 +331,9 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
                 else E.toggleBench(p.id)
               }}
             >
-              {p.benched ? <><ArrowUp className="mr-1.5 h-4 w-4" /> Promover a titular</> : <><ArrowDown className="mr-1.5 h-4 w-4" /> Mandar pro banco</>}
+              {p.benched ? <><ArrowUp /> Promover a titular</> : <><ArrowDown /> Mandar pro banco</>}
             </Button>
-            <Button variant="destructive" onClick={() => E.openModal({ type: 'release', playerId: p.id })}><UserMinus className="mr-1.5 h-4 w-4" /> Dispensar</Button>
+            <Button variant="destructive" onClick={() => E.openModal({ type: 'release', playerId: p.id })}><UserMinus /> Dispensar</Button>
             <Button variant="ghost" className="ml-auto" onClick={() => E.closeModal()}>Fechar</Button>
           </>
         ) : (

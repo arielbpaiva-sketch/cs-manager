@@ -1,51 +1,55 @@
+import { useState } from 'react'
 import { E } from '@/store'
-import { Panel, Notice } from '@/components/game/Panel'
-import { PageHeader } from '@/components/game/primitives'
+import { Panel } from '@/components/game/Panel'
+import { PageHeader, TeamPlate, Empty } from '@/components/game/primitives'
+import { Modal, ModalBody, ModalFoot } from '@/components/game/Modal'
 import { Button } from '@/components/ui/button'
-import { Save } from 'lucide-react'
+import { Download, Upload } from 'lucide-react'
+import { cn } from '@/lib/utils'
 
 export default function SaveView() {
   const saves = E.listLocalSaves()
   const activeSlot = E.getState()?.slotName
+  const [ask, setAsk] = useState<null | { title: string; text: string; ok: string; run: () => void }>(null)
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return
     const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string); r.readAsText(f)
   }
   return (
     <>
-      <PageHeader icon={<Save className="h-5 w-5" />} title="Saves" subtitle="O jogo salva sozinho no navegador e reabre no seu último ponto · baixe um .json para migrar de dispositivo"
+      <PageHeader title="Saves" subtitle="O jogo salva sozinho no navegador e reabre no seu último ponto"
         help="Gerencie seus saves. O jogo salva sozinho no navegador e reabre no seu último ponto. Aqui você baixa um arquivo .json (backup ou para jogar em outro dispositivo), importa um save e pode começar um novo jogo." />
-
-      <Panel>
-        <Notice>Seu progresso é <b>salvo automaticamente no navegador</b> e restaura ao reabrir a página. Para trocar de máquina ou fazer backup permanente, <b>baixe o .json</b>.</Notice>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button onClick={() => E.downloadSave()}>⬇️ Baixar save (.json)</Button>
-          <label className="inline-flex cursor-pointer items-center rounded-lg border border-border bg-secondary px-3 py-2 text-sm font-semibold transition-colors hover:border-primary/60">
-            ⬆️ Carregar arquivo
-            <input type="file" accept=".json" className="hidden" onChange={loadFile} />
-          </label>
-          <Button variant="ghost" className="text-red2 hover:text-red2" onClick={() => { if (confirm('Começar um novo jogo? Sua carreira atual continua guardada na lista de saves do navegador.')) E.newGameReset() }}>🆕 Novo jogo</Button>
-        </div>
-      </Panel>
-
-      <Panel>
-        <h3 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Saves no navegador</h3>
-        {saves.length ? (
-          <div className="space-y-2">
-            {saves.map(([k, s]: any) => (
-              <div key={k} className="flex items-center gap-3 rounded-lg border border-border bg-background/40 p-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-base">💾</div>
-                <div className="min-w-0 flex-1">
-                  <b className="text-sm">{s.name}</b>
-                  <div className="text-xs text-muted-foreground">{s.date}{k === activeSlot ? ' · jogo atual' : ''}</div>
-                </div>
-                <Button size="sm" variant="secondary" onClick={() => E.loadFromText(s.data, k)}>Carregar</Button>
-                {k !== activeSlot && <Button size="sm" variant="ghost" className="text-red2 hover:text-red2" onClick={() => { if (confirm(`Excluir o save de ${s.name} (${s.date})? Isto não pode ser desfeito.`)) E.deleteSave(k) }}>Excluir</Button>}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <Panel flush title="Saves no navegador">
+          {saves.map(([k, s]: any) => {
+            const on = k === activeSlot
+            return (
+              <div key={k} className={cn('flex items-center gap-4 border-t px-4', on ? 'on-team py-5' : 'py-3')}>
+                <TeamPlate name={s.name} size={on ? 64 : 44} />
+                <div className="min-w-0 flex-1"><div className={cn('truncate font-bold', on ? 'wide text-xl font-black' : 'text-lg')}>{s.name}</div><div className={cn('num text-sm', on ? 'font-medium' : 'text-muted-foreground')}>{s.date}{on && ', jogo atual'}</div></div>
+                <Button variant={on ? 'default' : 'secondary'} className={on ? 'bg-ink text-plate' : ''} onClick={() => E.loadFromText(s.data, k)}>Carregar</Button>
+                {!on && <Button variant="ghost" className="text-red2 hover:text-red2" onClick={() => setAsk({ title: 'Excluir este save?', text: `Excluir o save de ${s.name} (${s.date})? Isto não pode ser desfeito.`, ok: 'Excluir save', run: () => E.deleteSave(k) })}>Excluir</Button>}
               </div>
-            ))}
+            )
+          })}
+          {!saves.length && <Empty>Nenhum save local ainda.</Empty>}
+        </Panel>
+        <Panel title="Levar para outro computador">
+          <p className="mb-3 text-base text-muted-foreground">Baixe o arquivo para fazer backup permanente ou continuar em outra máquina.</p>
+          <div className="flex flex-col gap-2">
+            <Button size="lg" onClick={() => E.downloadSave()}><Download />Baixar save (.json)</Button>
+            <label className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-raised px-4 text-base font-bold focus-within:outline focus-within:outline-2 focus-within:outline-foreground hover:bg-foreground hover:text-background"><Upload className="h-4 w-4" />Carregar arquivo<input type="file" accept=".json" className="sr-only" onChange={loadFile} /></label>
           </div>
-        ) : <p className="text-sm text-muted-foreground">Nenhum save local ainda.</p>}
-      </Panel>
+          <div className="mt-5 flex items-center justify-between border-t pt-3"><span className="text-sm text-muted-foreground">Recomeçar do zero</span>
+            <Button variant="destructive" onClick={() => setAsk({ title: 'Começar um novo jogo?', text: 'Sua carreira atual continua guardada na lista de saves do navegador.', ok: 'Começar novo jogo', run: () => E.newGameReset() })}>Novo jogo</Button></div>
+        </Panel>
+      </div>
+      {ask && (
+        <Modal label={ask.title} width={440} onClose={() => setAsk(null)}>
+          <ModalBody><h2 className="text-xl font-bold">{ask.title}</h2><p className="mt-2 text-base text-muted-foreground">{ask.text}</p></ModalBody>
+          <ModalFoot><Button variant="destructive" onClick={() => { setAsk(null); ask.run() }}>{ask.ok}</Button><Button variant="ghost" onClick={() => setAsk(null)}>Cancelar</Button></ModalFoot>
+        </Modal>
+      )}
     </>
   )
 }

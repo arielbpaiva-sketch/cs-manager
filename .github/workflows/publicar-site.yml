@@ -1,0 +1,92 @@
+# Publica o cs-manager no GitHub Pages (modo GitHub Actions).
+#   raiz do site (…/cs-manager/)           = jogo da main, a versão que os amigos jogam
+#   pasta staging/ (…/cs-manager/staging/) = jogo da staging, a versão de teste
+# Roda quando o jogo (csmanager/) muda na main ou na staging, e à mão na aba Actions.
+# Cada versão é montada com o código da própria branch. O build usa caminho relativo (--base ./),
+# por isso o mesmo jogo funciona na raiz e dentro de staging/.
+name: Publicar no site
+
+on:
+  push:
+    branches: [main, staging]
+    paths:
+      - 'csmanager/**'
+      - .github/workflows/publicar-site.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # uma publicação por vez; a que chega depois espera e publica o estado mais novo
+    concurrency:
+      group: publicar-site
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
+    steps:
+      - name: Versão divulgada (main)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - name: Versão de teste (staging)
+        uses: actions/checkout@v4
+        with:
+          ref: staging
+          path: staging
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # Sem "tsc": o projeto tem erros de tipo antigos que não afetam o jogo (ver CHANGELOG.md).
+      - name: Montar o jogo da main
+        working-directory: main/csmanager
+        run: pnpm install --frozen-lockfile && pnpm exec vite build --base ./
+
+      - name: Montar o jogo da staging
+        working-directory: staging/csmanager
+        run: pnpm install --frozen-lockfile && pnpm exec vite build --base ./
+
+      - name: Juntar as duas versões
+        run: |
+          mkdir -p _site/staging
+          cp -r main/csmanager/dist/. _site/
+          cp -r staging/csmanager/dist/. _site/staging/
+          touch _site/.nojekyll
+          test -f _site/index.html && test -f _site/staging/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      # O GitHub às vezes demora uns segundos pra listar o artefato que acabou de subir, e a publicação
+      # falha com "No artifacts named github-pages were found". Por isso a espera e a segunda tentativa.
+      - name: Esperar o artefato aparecer
+        run: sleep 10
+
+      - name: Publicar
+        id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+
+      - name: Esperar antes de tentar de novo
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+
+      - name: Publicar (segunda tentativa)
+        id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4

@@ -777,7 +777,7 @@ function buildPlayer(raw) {
   p.contract = rnd(1, 3);
   p.value = valueOf(p);
   p.salary = Math.round((p.value * 0.011 + 8000) / 1000) * 1000;
-  p.buyout = Math.round(p.value * (p.tr.includes('estrela') ? 5 : p.contract >= 3 ? 4 : 3.2));
+  p.buyout = standardBuyout(p);
   p.ego = clamp((p.tr.includes('estrela') ? 70 : p.tr.includes('ego') ? 75 : 45) + (p.ov - 70) + rnd(-8, 8));
   p.morale = rnd(60, 80);
   p.form = rnd(-10, 15);
@@ -3186,8 +3186,19 @@ function findPlayerById(id) {
 function ownerTeamOf(playerId) { return G.world.find(t => t.roster.some(p => p.id == playerId)); }
 export { findPlayerById, findTeamById, ownerTeamOf };
 
+/* TRAVA DE REVENDA: quem chega só pode ser vendido depois de 90 dias, e quem sai só volta a negociar com você depois de 90.
+   Fecha a compra e revenda com lucro dentro da mesma janela. Devolvem a data de liberação, ou null se já está livre. */
+const MARKET_LOCK_DAYS = 90;
+const lockUntil = day => { const end = day == null ? 0 : day + MARKET_LOCK_DAYS * DAY_MS; return end > G.date.getTime() ? new Date(end) : null; };
+export function saleLock(player) { return lockUntil(player.joinedDay); }
+export function signLock(player) { return lockUntil(player.leftDay); }
+function standardBuyout(p) { return Math.round(p.value * (p.tr.includes('estrela') ? 5 : p.contract >= 3 ? 4 : 3.2)); }
+/* saída do time do usuário: marca a data e, no clube novo, a cláusula volta ao padrão */
+function markLeft(player) { player.leftDay = G.date.getTime(); player.joinedDay = null; player.buyout = standardBuyout(player); }
 export function startTransfer(player, fromTeam) {
   const u = userTeam();
+  const back = signLock(player);
+  if (back) { toast(`${player.n} acabou de sair do seu time. Volta a negociar em ${fmtDate(back)}.`); return; }
   if (u.roster.length >= 7) { toast('Elenco cheio (máx 7). Dispense ou venda alguém antes.'); return; }
   if (G.negotiations.some(n => n.playerId == player.id && !['failed', 'done'].includes(n.stage))) { toast('Já existe uma negociação em andamento por esse jogador.'); return; }
   if (fromTeam) {
@@ -3471,7 +3482,7 @@ export function acceptPlayerCounter(negId) {
 }
 function completeTransfer(neg) {
   const u = userTeam(); const player = findPlayerById(neg.playerId);
-  if (!player) { neg.stage = 'failed'; return; }
+  if (!player || signLock(player)) { neg.stage = 'failed'; return; }
   const fee = neg.fromTeamId != null ? neg.acceptedFee : (neg.terms.signing || 0);
   if (u.budget < fee) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Negócio por ${player.n} caiu: caixa insuficiente (${fmtMoney(fee)}).`); return; }
   if (u.roster.length >= 7) { neg.stage = 'failed'; pushNews('ruim', 'Mercado', `Elenco cheio — não foi possível registrar ${player.n}.`); return; }
@@ -3482,6 +3493,7 @@ function completeTransfer(neg) {
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
   player.salary = neg.terms.salary; player.contract = neg.terms.years; player.prizeShare = neg.terms.prize; player.profitShare = neg.terms.profit; player.buyout = neg.terms.buyout;
   player.frustration = 0; player.wantsOut = false; player.demandPending = null; player.benched = u.roster.filter(p => !p.benched).length >= 5;
+  player.joinedDay = G.date.getTime();
   u.roster.push(player);
   computeChemistry(u);
   G.transferLog.unshift({ in: player.n, from: src ? src.name : 'Agente livre', price: fee, date: fmtDate(G.date) });
@@ -3637,7 +3649,7 @@ function aiBidForUserPlayers() {
   if (!isWindowOpen() || G.pendingOffer) return;
   const u = userTeam();
   if (!u.roster.length) return;                                      // precisa ter alguém pra mirar
-  const sellables = u.roster.filter(p => !p.benched || p.wantsOut);
+  const sellables = u.roster.filter(p => (!p.benched || p.wantsOut) && !saleLock(p));
   if (!sellables.length) return;
   const rich = G.world.filter(t => !t.isUser && t.roster.length < 7).sort((a, b) => b.budget - a.budget).slice(0, 4);
   for (const team of rich) {
@@ -3662,7 +3674,7 @@ export function respondOffer(accept) {
   if (accept) {
     u.roster = u.roster.filter(x => x.id !== p.id); u.budget += o.fee;
     recordFinance('in', 'transferencia', o.fee, `Venda de ${p.n} ao ${buyer.name}`);
-    p.exTeamId = u.id; p.salary = o.salary; p.contract = o.years; p.frustration = 0; p.wantsOut = false; p.demandPending = null;
+    p.exTeamId = u.id; p.salary = o.salary; p.contract = o.years; markLeft(p); p.frustration = 0; p.wantsOut = false; p.demandPending = null;
     p.benched = buyer.roster.filter(x => !x.benched).length >= 5;
     buyer.budget -= o.fee; buyer.roster.push(p);
     computeChemistry(u); computeChemistry(buyer);
@@ -3679,17 +3691,20 @@ export function respondOffer(accept) {
   saveLocal(); render();
 }
 export function sellQuote(player) {
-  const buyers = G.world.filter(t => !t.isUser && t.budget > player.value * 0.8).sort((a, b) => b.budget - a.budget);
+  const buyers = G.world.filter(t => !t.isUser && t.roster.length < 7 && t.budget > player.value * 0.8).sort((a, b) => b.budget - a.budget);
   const buyer = buyers[0];
-  const offer = buyer ? Math.round(player.value * (0.85 + Math.random() * 0.4)) : Math.round(player.value * 0.7);
-  return { buyer, buyerName: buyer ? buyer.name : null, offer, canSell: isWindowOpen() && userTeam().roster.length > 5 };
+  const mood = seeded(hash(`${player.id}|${player.n}|${G.year}|${G.date.getMonth() < 3 ? 1 : 2}`))();   // a cotação vale para a janela toda: reabrir não sorteia de novo
+  const offer = buyer ? Math.round(player.value * (0.85 + mood * 0.4)) : Math.round(player.value * 0.7);
+  return { buyer, buyerName: buyer ? buyer.name : null, offer, canSell: isWindowOpen() && userTeam().roster.length > 5 && !saleLock(player) };
 }
 export function doSell(playerId, offer, buyerId) {
   const u = userTeam(); const player = u.roster.find(p => p.id == playerId); if (!player) return;
   if (!isWindowOpen()) { toast('Venda só na janela (jan/jun/jul).'); return; }
+  const lock = saleLock(player);
+  if (lock) { toast(`${player.n} chegou há pouco. Só pode ser vendido a partir de ${fmtDate(lock)}.`); return; }
   if (u.roster.length <= 5) { toast('Você precisa de pelo menos 5 jogadores.'); return; }
   const buyer = buyerId != null ? findTeamById(buyerId) : null;
-  u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id); player.exTeamId = u.id;
+  u.budget += offer; u.roster = u.roster.filter(p => p.id !== player.id); player.exTeamId = u.id; markLeft(player);
   recordFinance('in', 'transferencia', offer, `Venda de ${player.n}${buyer ? ' ao ' + buyer.name : ' (mercado)'}`);
   if (buyer) { buyer.budget -= offer; buyer.roster.push(player); } else G.freeAgents.push(player);
   computeChemistry(u);
@@ -3703,7 +3718,7 @@ export function doRelease(playerId) {
   const u = userTeam(); const player = u.roster.find(p => p.id == playerId); if (!player) return;
   if (u.roster.length <= 5) { toast('Precisa de no mínimo 5 jogadores.'); return; }
   const fee = releaseFee(player);
-  u.budget -= fee; u.roster = u.roster.filter(p => p.id !== player.id); G.freeAgents.push(player);
+  u.budget -= fee; u.roster = u.roster.filter(p => p.id !== player.id); markLeft(player); G.freeAgents.push(player);
   recordFinance('out', 'rescisao', fee, `Rescisão de ${player.n}`);
   computeChemistry(u);
   pushNews('serio', 'Mercado', `✂️ ${player.n} foi dispensado`,

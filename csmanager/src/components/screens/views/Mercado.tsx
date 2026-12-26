@@ -139,20 +139,20 @@ function SellPanel() {
   const u = E.userTeam()
   const open = isWindowOpen()
   return (
-    <Panel flush title="Seu elenco" right="Vender exige janela aberta. Dispensar pode a qualquer momento (paga rescisão).">
-      {u.roster.map((p: any) => (
+    <Panel flush title="Seu elenco" right="Vender exige janela aberta e 90 dias de casa. Dispensar pode a qualquer momento (paga rescisão).">
+      {u.roster.map((p: any) => { const lock = E.saleLock(p); return (
         <div key={p.id} className="flex flex-wrap items-center gap-4 border-t px-4 py-2">
           <button type="button" className="flex min-w-[200px] items-center gap-3 text-left text-lg font-bold hover:underline" onClick={() => openPlayer(p)}><PlayerAvatar player={p} size={52} />{p.n} {flag(p.nat)}</button>
           <OvBadge value={p.ov} />
           <span className="text-sm text-muted-foreground">{p.age} anos</span>
           {p.benched && <Tag>Reserva</Tag>}
-          <span className="num ml-auto text-right"><b className="text-lg">{fmtMoney(p.value)}</b><span className="block text-xs text-muted-foreground">valor de mercado</span></span>
+          <span className="num ml-auto text-right"><b className="text-lg">{fmtMoney(p.value)}</b><span className="block text-xs text-muted-foreground">{lock ? `venda a partir de ${E.fmtDate(lock)}` : 'valor de mercado'}</span></span>
           <div className="flex gap-2">
-            <Button variant="secondary" disabled={!open} title={open ? undefined : 'A janela está fechada'} onClick={() => E.openModal({ type: 'sell', playerId: p.id })}>Vender</Button>
+            <Button variant="secondary" disabled={!open || !!lock} title={!open ? 'A janela está fechada' : lock ? 'Chegou há menos de 90 dias' : undefined} onClick={() => E.openModal({ type: 'sell', playerId: p.id })}>Vender</Button>
             <Button variant="ghost" className="text-red2 hover:text-red2" onClick={() => E.openModal({ type: 'release', playerId: p.id })}>Dispensar</Button>
           </div>
         </div>
-      ))}
+      ) })}
       {!u.roster.length && <Empty>Você não tem jogadores para vender.</Empty>}
     </Panel>
   )

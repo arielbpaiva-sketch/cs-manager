@@ -521,7 +521,7 @@ const BIG_EVENTS_2019 = [
    { name: 'EPICENTER', city: 'Moscou', country: 'ru', m: 11, d: 17, len: 6, tier: 1, prize: 500000, minRank: 16 },
 ];
 const MINORS_2019 = [
-   { name: 'GG.Bet Ice Challenge', city: 'Viena', country: 'at', m: 1, d: 13, len: 5, prize: 90000, bigTeamSlots: 2 },
+   { name: 'GG.Bet Ice Challenge', city: 'Viena', country: 'at', m: 1, d: 3, len: 5, prize: 90000, bigTeamSlots: 2 },
    { name: 'BLAST Pro São Paulo', city: 'São Paulo', country: 'br', m: 2, d: 22, len: 3, prize: 90000, bigTeamSlots: 3 },
    { name: 'BLAST Pro Miami', city: 'Miami', country: 'us', m: 3, d: 12, len: 3, prize: 85000, bigTeamSlots: 2 },
    { name: 'DreamHack Open Tours', city: 'Tours', country: 'fr', m: 4, d: 17, len: 4, prize: 100000, bigTeamSlots: 2 },
@@ -540,9 +540,14 @@ const CIRCUITS = {
   '2025': { big: BIG_EVENTS_2025, minors: MINORS_2025 },
   '2019': { big: BIG_EVENTS_2019, minors: MINORS_2019 },
 };
+/* o suíço de 16 só fecha com 16 times. Era menor (2019 tem 12) joga os eventos grandes no suíço de 8. */
+function bigEventFormat(teams) {
+  return teams >= 16 ? { format: 'swiss16', fieldSize: 16, playoffSize: 8 } : { format: 'swiss8', fieldSize: 8, playoffSize: 4 };
+}
 function buildCalendar(year, eraKey) {
   const c = CIRCUITS[eraKey] || CIRCUITS['2025'];
-  const big = c.big.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
+  const bigFmt = bigEventFormat((DB[eraKey] || DB['2025']).teams.length);
+  const big = c.big.map(t => ({ ...t, ...bigFmt, mandatory: !!t.mandatory }));
   const minors = c.minors.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
     .sort((a, b) => a.date - b.date);
@@ -2041,8 +2046,9 @@ function stickerRevenue(u) {
 function eligibleOrder(t, taken) {
   const free = G.world.filter(x => !taken.has(x.id));
   if (t.tier === 3) {
-    const small = free.filter(x => x.rank > 16).sort((a, b) => (a.minorsThisYear - b.minorsThisYear) || (a.rank - b.rank));
-    const big = free.filter(x => x.rank <= 16).sort((a, b) => a.rank - b.rank);
+    const cut = Math.min(16, Math.floor(G.world.length / 2));   // em era pequena, "time pequeno" é a metade de baixo do ranking
+    const small = free.filter(x => x.rank > cut).sort((a, b) => (a.minorsThisYear - b.minorsThisYear) || (a.rank - b.rank));
+    const big = free.filter(x => x.rank <= cut).sort((a, b) => a.rank - b.rank);
     return { small, big };
   }
   return { small: [], big: free.sort((a, b) => a.rank - b.rank) };
@@ -2061,6 +2067,14 @@ function openInvites(t) {
   if (t.tier === 3) {
     ord.big.slice(0, t.bigTeamSlots || 2).forEach(x => add(x.id));
     for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
+  }
+  // evento grande de 8 vagas (era pequena): 6 pelo ranking e 2 em rodízio, para quem jogou menos eventos grandes no ano
+  if (t.tier < 3 && t.fieldSize === 8) {
+    for (const x of ord.big) { if (invited.length >= 6) break; add(x.id); }
+    const played = id => G.calendar.filter(o => o.tier < 3 && o.date.getFullYear() === t.date.getFullYear()
+      && (o.invites || []).some(iv => iv.teamId === id && iv.status === 'confirmed')).length;
+    eligibleOrder(t, taken).big.map(x => ({ id: x.id, n: played(x.id), rank: x.rank })).sort((a, b) => a.n - b.n || a.rank - b.rank)
+      .slice(0, t.fieldSize - invited.length).forEach(x => add(x.id));
   }
   // completa o que faltar (qualquer time por ranking)
   for (const x of eligibleOrder(t, taken).big) { if (invited.length >= t.fieldSize) break; add(x.id); }
@@ -3776,6 +3790,23 @@ export function submitRenew(playerId, years, y1, step, buyout) {
 /* ---------------- STATE NORMALIZATION (migração / defaults) ----------------
    Garante que todos os campos novos existam, tanto em jogo novo quanto ao
    carregar um save antigo. Idempotente. */
+/* saves de era pequena criados com o suíço de 16: converte os eventos que ainda não aconteceram.
+   Um torneio travado na fase suíça volta ao registro de line-up, já no formato certo. */
+function fixSmallEraFormat(now) {
+  if (G.world.length >= 16) return;
+  const uid = G.userId;
+  const fix = t => {
+    if (!t || t.format !== 'swiss16') return;
+    Object.assign(t, bigEventFormat(G.world.length));
+    const userFirst = (a, b) => (b === uid ? 1 : 0) - (a === uid ? 1 : 0);
+    if (t.invites) t.invites.sort((a, b) => userFirst(a.teamId, b.teamId));
+    if (t.field) t.field = t.field.slice().sort(userFirst).slice(0, t.fieldSize);
+  };
+  const at = G.activeTournament;
+  if (at && at.stage === 'swiss' && at.format === 'swiss16') { G.matchToday = { tournament: at.t }; G.activeTournament = null; }
+  if (G.matchToday && !G.activeTournament) fix(G.matchToday.tournament);
+  (G.calendar || []).forEach(t => { if (t.date.getTime() >= now && !G.nextTournamentDone.has(eventKey(t))) fix(t); });
+}
 function normalizeState() {
   if (!G) return;
   const now = (G.date instanceof Date ? G.date : new Date(G.date)).getTime();
@@ -3805,6 +3836,7 @@ function normalizeState() {
     if (t.invites === undefined) t.invites = null;
     if (t.fieldLocked === undefined) t.fieldLocked = false;
   });
+  fixSmallEraFormat(now);
   recalcRanking(); // rank inicial via janela móvel (já popula t.points dos resultados)
   const u = userTeam();
   if (u && !u.sponsors) seedSponsors(u);   // migra saves antigos: carteira de patrocínios

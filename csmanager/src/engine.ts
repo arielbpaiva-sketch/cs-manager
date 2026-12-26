@@ -2785,8 +2785,8 @@ const lockUntil = day => { const end = day == null ? 0 : day + MARKET_LOCK_DAYS 
 export function saleLock(player) { return lockUntil(player.joinedDay); }
 export function signLock(player) { return lockUntil(player.leftDay); }
 function standardBuyout(p) { return Math.round(p.value * (p.tr.includes('estrela') ? 5 : p.contract >= 3 ? 4 : 3.2)); }
-/* saída do time do usuário: marca a data, encerra a multa combinada e, no clube novo, a cláusula volta ao padrão */
-function markLeft(player) { player.leftDay = G.date.getTime(); player.joinedDay = null; player.multa = null; player.buyout = standardBuyout(player); }
+/* saída do time do usuário: marca a data, encerra a multa e a progressão combinadas e, no clube novo, a cláusula volta ao padrão */
+function markLeft(player) { player.leftDay = G.date.getTime(); player.joinedDay = null; player.multa = null; player.salarySchedule = null; player.buyout = standardBuyout(player); }
 export function startTransfer(player, fromTeam) {
   const u = userTeam();
   const back = signLock(player);
@@ -3084,7 +3084,7 @@ function completeTransfer(neg) {
   const src = neg.fromTeamId != null ? findTeamById(neg.fromTeamId) : null;
   if (src) { src.roster = src.roster.filter(p => p.id !== player.id); src.budget += fee; player.exTeamId = src.id; }
   else { G.freeAgents = G.freeAgents.filter(p => p.id !== player.id); }
-  player.salary = neg.terms.salary; player.contract = neg.terms.years; player.prizeShare = neg.terms.prize; player.profitShare = neg.terms.profit; player.buyout = neg.terms.buyout;
+  player.salary = neg.terms.salary; player.salarySchedule = null; player.contract = neg.terms.years; player.prizeShare = neg.terms.prize; player.profitShare = neg.terms.profit; player.buyout = neg.terms.buyout;
   player.multa = neg.terms.multa == null ? null : Math.max(0, Math.round(neg.terms.multa));
   player.frustration = 0; player.wantsOut = false; player.demandPending = null; player.benched = u.roster.filter(p => !p.benched).length >= 5;
   player.joinedDay = G.date.getTime();
@@ -3329,7 +3329,8 @@ export function resolveDemand(playerId, accept) {
   const d = player.demandPending;
   if (!d) { if (player.wantsOut) { player.wantsOut = false; } saveLocal(); render(); return; }
   if (accept) {
-    if (d.k === 'salario') { const inc = Math.round(player.salary * 0.4); player.salary += inc; }
+    if (d.k === 'salario') { const inc = Math.round(player.salary * 0.4); player.salary += inc;
+      if (player.salarySchedule) player.salarySchedule = player.salarySchedule.map(s => s + inc); }   // vale também nos próximos anos do contrato
     if (d.k === 'titular') { player.benched = false; ensureFiveBench(); }
     if (d.k === 'protagonismo') { player.ego = clamp(player.ego + 4); player.morale = clamp(player.morale + 10); }
     player.frustration = clamp(player.frustration - 45); player.morale = clamp(player.morale + 10); player.wantsOut = false;

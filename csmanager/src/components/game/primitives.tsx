@@ -2,28 +2,28 @@ import { useId, useState } from 'react'
 import { ArrowDown, ArrowUp, Minus, Moon, Star, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getTheme, toggleTheme, rateBg, rateText } from '@/theme'
+import { FLAGS } from '@/engine'
 import teamLogos from '@/team-logos.json'
 
-const LOGOS = teamLogos as Record<string, string | null>
+/* dark = logo claro demais para a placa clara */
+const LOGOS = teamLogos as Record<string, { src: string; dark?: boolean }>
 /** Caminho do logo da organização (Liquipedia, self-hosted) ou null. */
-export function teamLogo(name: string): string | null { return LOGOS[name] || null }
-
-/* Logos claros demais para a placa clara */
-const ON_DARK = new Set(['Vitality'])
+export function teamLogo(name: string): string | null { return LOGOS[name]?.src || null }
 
 /** Logo da organização sobre uma placa, legível nos dois temas. Sem logo, entram as iniciais. */
 export function TeamPlate({ name, size = 40, className }: { name: string; size?: number; className?: string }) {
-  const logo = teamLogo(name)
-  const [broken, setBroken] = useState(false)
+  const src = teamLogo(name)
+  const logo = src && size <= 96 ? src.replace(/^logos\//, 'logos/mini/') : src
+  const [broken, setBroken] = useState<string | null>(null)
   const initials = name.replace(/[^a-zA-Z0-9 ]/g, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 3).toUpperCase()
-  const dark = ON_DARK.has(name)
+  const dark = LOGOS[name]?.dark
   return (
     <span
       className={cn('inline-flex shrink-0 items-center justify-center align-middle', size >= 32 ? 'rounded-lg' : 'rounded-sm', dark ? 'bg-plate-dark text-plate' : 'bg-plate text-ink', className)}
       style={{ width: size, height: size }}
     >
-      {logo && !broken
-        ? <img src={logo} alt={name} onError={() => setBroken(true)} className="object-contain" style={{ width: size * 0.84, height: size * 0.84 }} />
+      {logo && broken !== logo
+        ? <img src={logo} alt={name} loading="lazy" onError={() => setBroken(logo)} className="object-contain" style={{ width: size * 0.84, height: size * 0.84 }} />
         : <span className="wide font-black leading-none" aria-label={name} style={{ fontSize: size * (initials.length > 2 ? 0.3 : 0.4) }}>{initials}</span>}
     </span>
   )
@@ -88,7 +88,6 @@ export function StatBar({ value, max = 100, tone, className }: { value: number; 
   )
 }
 
-const FLAGS: Record<string, string> = { fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳' }
 export function flagEmoji(c: string) { return FLAGS[c] || '' }
 
 /** Número que importa, com o rótulo embaixo. */

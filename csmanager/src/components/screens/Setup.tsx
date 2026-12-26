@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { E } from '@/store'
 import { DB, VERSION, teamPrimaryHSL, fmtMoney, priceReference, budgetReference } from '@/engine'
 import { flagEmoji, ThemeToggle, TeamPlate } from '@/components/game/primitives'
-import { PlayerPhoto, playerPhoto } from '@/components/game/PlayerAvatar'
+import { PlayerPhoto } from '@/components/game/PlayerAvatar'
+import { playerPhoto } from '@/components/game/photo-focus'
 import { fieldColor } from '@/theme'
 import { Trophy, Sprout, Upload, ArrowRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -57,7 +58,7 @@ export default function Setup() {
 
   const team = mode === 'real' ? teams[teamIdx] : null
   // sem time escolhido, a vitrine é a estrela de cada um dos primeiros times da era
-  const stars = teams.map((t: any) => [...t.players].sort((a: any, b: any) => b.sk - a.sk).find((p: any) => playerPhoto(p.n))).filter(Boolean).slice(0, 5)
+  const stars = teams.map((t: any) => [...t.players].sort((a: any, b: any) => b.sk - a.sk).find((p: any) => playerPhoto(p))).filter(Boolean).slice(0, 5)
   const five = !mode ? stars : team ? team.players.slice(0, 5) : []
   const newName = clubName || 'Sua organização'
 
@@ -81,8 +82,8 @@ export default function Setup() {
           )}
         </div>
         <div className="hidden grid-cols-5 items-end gap-px lg:grid">
-          {five.some((p: any) => playerPhoto(p.n)) && five.map((p: any) => (
-            <div key={p.n} className="enter"><PlayerPhoto player={p} ratio={0.72} face={0.42} className="w-full" /><p className="truncate bg-ink px-2 py-1.5 text-sm font-bold text-plate">{p.n}</p></div>
+          {five.some((p: any) => playerPhoto(p)) && five.map((p: any) => (
+            <div key={p.n} className="enter"><PlayerPhoto player={p} year={+era} ratio={0.72} face={0.42} className="w-full" /><p className="truncate bg-ink px-2 py-1.5 text-sm font-bold text-plate">{p.n}</p></div>
           ))}
         </div>
       </div>
@@ -91,9 +92,10 @@ export default function Setup() {
         <ThemeToggle className="absolute right-4 top-4" />
         <div className="mx-auto max-w-[720px]">
           <Field label="Era">
-            <div className="grid gap-2 pr-10 sm:grid-cols-2">
-              {Object.entries(DB).map(([k, v]: any) => <Opt key={k} active={era === k} onClick={() => { setEra(k); setTeamIdx(0) }}>{v.label}</Opt>)}
+            <div className="grid grid-cols-4 gap-1.5 pr-10 sm:grid-cols-5">
+              {Object.keys(DB).map(k => <Opt key={k} active={era === k} onClick={() => { setEra(k); setTeamIdx(0) }} className="num !px-1">{k}</Opt>)}
             </div>
+            <p className="mt-2 text-sm text-muted-foreground">{(DB as any)[era].label}. Elencos, idades e calendário daquele ano.</p>
           </Field>
 
           <Field label="Como quer começar?">

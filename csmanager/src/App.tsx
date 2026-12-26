@@ -4,6 +4,8 @@ import { Toaster, toast } from 'sonner'
 import { useGame, bindToast, E } from '@/store'
 import { applyTeamColor } from '@/theme'
 import { teamPrimaryHSL } from '@/engine'
+import { plain } from '@/lib/text'
+import { Button } from '@/components/ui/button'
 import Setup from '@/components/screens/Setup'
 import Management from '@/components/screens/Management'
 import MatchScreen from '@/components/screens/MatchScreen'
@@ -11,7 +13,7 @@ import TournamentHub from '@/components/screens/TournamentHub'
 import ModalHost from '@/components/screens/ModalHost'
 
 /** Rede de segurança: um erro de render mostra recuperação em vez de tela cinza.
- *  O save fica no localStorage — recarregar volta ao último ponto salvo. */
+ *  O save fica no localStorage: recarregar volta ao último ponto salvo. */
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state = { error: null as Error | null }
   static getDerivedStateFromError(error: Error) { return { error } }
@@ -19,17 +21,12 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
     if (this.state.error) {
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
-          <h1 className="font-display text-2xl font-bold tracking-wide">Opa — algo quebrou</h1>
-          <p className="max-w-md text-sm text-muted-foreground">
+          <h1 className="wide text-3xl font-black">Algo quebrou</h1>
+          <p className="max-w-md text-base text-muted-foreground">
             Seu save está preservado no navegador. Recarregue para voltar ao último ponto salvo.
           </p>
-          <code className="max-w-lg overflow-auto rounded-lg border border-border bg-card/60 px-3 py-2 text-left text-[11px] text-red2">
-            {String(this.state.error)}
-          </code>
-          <button
-            onClick={() => location.reload()}
-            className="cta-grad rounded-lg px-4 py-2 text-[13px] font-bold"
-          >Recarregar o jogo</button>
+          <code className="max-w-lg overflow-auto rounded-lg bg-card px-3 py-2 text-left text-sm text-red2">{String(this.state.error)}</code>
+          <Button size="lg" onClick={() => location.reload()}>Recarregar o jogo</Button>
         </div>
       )
     }
@@ -39,18 +36,15 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
 function BootSplash() {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-      <div className="font-deco text-4xl font-bold tracking-[0.12em]">CS <span className="text-primary">MANAGER</span></div>
-      <div className="h-1 w-40 overflow-hidden rounded-full bg-foreground/10">
-        <div className="h-full w-1/3 animate-pulse rounded-full bg-primary" />
-      </div>
-      <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">carregando seu save…</p>
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3" role="status">
+      <div className="wide text-4xl font-black">CS Manager</div>
+      <p className="text-base text-muted-foreground">Carregando seu save</p>
     </div>
   )
 }
 
 export default function App() {
-  useEffect(() => { bindToast((m: string) => { if (m) toast(m) }) }, [])
+  useEffect(() => { bindToast((m: string) => { if (m) toast(plain(m)) }) }, [])
   const [booting, setBooting] = useState(true)
   useEffect(() => { E.bootLoad().finally(() => setBooting(false)) }, [])
   const { G, M } = useGame()
@@ -71,17 +65,7 @@ export default function App() {
     <ErrorBoundary>
       {screen}
       <ModalHost />
-      <Toaster
-        theme="dark"
-        position="bottom-center"
-        toastOptions={{
-          style: {
-            background: 'hsl(214 18% 18%)',
-            border: '1px solid hsl(var(--primary) / 0.5)',
-            color: 'hsl(210 25% 92%)',
-          },
-        }}
-      />
+      <Toaster position="bottom-center" toastOptions={{ unstyled: true, className: 'w-[356px] rounded-lg bg-foreground px-4 py-3 text-base font-semibold text-background shadow-lift' }} />
     </ErrorBoundary>
   )
 }

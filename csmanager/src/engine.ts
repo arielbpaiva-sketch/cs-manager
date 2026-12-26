@@ -782,7 +782,8 @@ function retireChance(p) {
 function ageAndDevelop() {
   G.world.forEach(team => team.roster.forEach(p => { p.age++; p.value = valueOf(p);
     if (p.contract > 0) p.contract--;
-    if (p.salarySchedule && p.salarySchedule.length) { const idx = p.salarySchedule.length - Math.max(1, p.contract + 1); if (p.salarySchedule[idx] != null) p.salary = p.salarySchedule[idx]; }
+    if (p.salarySchedule && p.salarySchedule.length) { const idx = p.salarySchedule.length - Math.max(1, p.contract);   // contract já conta o ano que começa
+      if (p.salarySchedule[idx] != null) p.salary = p.salarySchedule[idx]; }
   }));
   (G.freeAgents || []).forEach(p => { p.age++; p.value = valueOf(p); });   // FAs também envelhecem (senão jovens empilham eternos)
   // aposentadorias (idade / baixo nível): abrem vaga e renovam a cena

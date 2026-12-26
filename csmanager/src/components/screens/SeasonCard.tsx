@@ -2,13 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { E } from '@/store'
 import { teamLogo } from '@/components/game/primitives'
 import { Modal, ModalFoot, CloseButton } from '@/components/game/Modal'
-import { FOCUS, DEFAULT_FOCUS } from '@/components/game/photo-focus'
+import { playerPhoto } from '@/components/game/photo-focus'
 import { Button } from '@/components/ui/button'
 import { Download, Copy, Check } from 'lucide-react'
 import { plain } from '@/lib/text'
-import photos from '@/player-photos.json'
 
-const PHOTOS = photos as Record<string, string | null>
 const W = 1080, H = 1350
 
 function loadImg(src: string | null | undefined): Promise<HTMLImageElement | null> {
@@ -49,7 +47,7 @@ export default function SeasonCard({ open, onClose, year }: { open: boolean; onC
     ;(async () => {
       const s = seasonStats(year)
       try { await Promise.all(['900 100px Archivo', '600 30px Archivo'].map(x => document.fonts.load(x))) } catch { /* ignore */ }
-      const [crest, mvpPhoto] = await Promise.all([loadImg(teamLogo(s.org)), loadImg(s.mvp ? PHOTOS[s.mvp.name] : null)])
+      const [crest, mvpPhoto] = await Promise.all([loadImg(teamLogo(s.org)), loadImg((s.mvp && playerPhoto({ n: s.mvp.name }, year)?.src) || null)])
       if (cancelled) return
       const cv = canvasRef.current; if (!cv) return
       const ctx = cv.getContext('2d'); if (!ctx) return
@@ -121,7 +119,7 @@ function drawCard(ctx: CanvasRenderingContext2D, s: any, crest: HTMLImageElement
   const y0 = 760
   ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(0, y0 + 70); ctx.lineTo(W, y0 - 40); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill()
   if (s.mvp && photo) {
-    const [fx, fy, fh] = FOCUS[s.mvp.name] || DEFAULT_FOCUS
+    const [fx, fy, fh] = playerPhoto({ n: s.mvp.name }, yr)!.f
     const bw = 470, bh = 560, bx = W - bw, by = H - bh
     const scale = Math.max((bh * 0.5) / (photo.height * fh / 100), bh / photo.height, bw / photo.width)
     const pw = photo.width * scale, ph = photo.height * scale

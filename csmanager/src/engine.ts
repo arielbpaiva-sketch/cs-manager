@@ -5,6 +5,8 @@
    replaced by a thin hook bridge so React owns presentation.
    ===================================================================== */
 
+import ERAS from './eras.json' with { type: 'json' };
+
 /* ---------- React bridge ---------- */
 let _notify = () => {};
 let _toast = (_m: string) => {};
@@ -28,7 +30,8 @@ function seeded(seed) { let s = seed % 2147483647; if (s <= 0) s += 2147483646; 
 const fmtMoney = v => { const a = Math.abs(v); let s = a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(0) + 'k' : a.toFixed(0); return (v < 0 ? '-' : '') + '$' + s; };
 /* valor cheio com separador de milhar (pt-BR) — usado nas negociações, onde precisão importa */
 const fmtFull = v => (v < 0 ? '-' : '') + '$' + Math.round(Math.abs(v || 0)).toLocaleString('pt-BR');
-const flag = c => ({ fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', at: '🇦🇹', nl: '🇳🇱', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', by: '🇧🇾' })[c] || '🏳️';
+export const FLAGS: Record<string, string> = { fr: '🇫🇷', ru: '🇷🇺', ua: '🇺🇦', ba: '🇧🇦', il: '🇮🇱', lv: '🇱🇻', sk: '🇸🇰', dk: '🇩🇰', se: '🇸🇪', br: '🇧🇷', us: '🇺🇸', ca: '🇨🇦', mn: '🇲🇳', fi: '🇫🇮', ee: '🇪🇪', no: '🇳🇴', pl: '🇵🇱', de: '🇩🇪', cz: '🇨🇿', gt: '🇬🇹', ro: '🇷🇴', lt: '🇱🇹', tr: '🇹🇷', kz: '🇰🇿', au: '🇦🇺', uk: '🇬🇧', sr: '🇷🇸', es: '🇪🇸', pt: '🇵🇹', ar: '🇦🇷', za: '🇿🇦', bg: '🇧🇬', cn: '🇨🇳', be: '🇧🇪', nl: '🇳🇱', ch: '🇨🇭', hu: '🇭🇺', hr: '🇭🇷', si: '🇸🇮', mk: '🇲🇰', me: '🇲🇪', xk: '🇽🇰', by: '🇧🇾', gr: '🇬🇷', it: '🇮🇹', ie: '🇮🇪', nz: '🇳🇿', in: '🇮🇳', id: '🇮🇩', sg: '🇸🇬', my: '🇲🇾', th: '🇹🇭', vn: '🇻🇳', kr: '🇰🇷', jp: '🇯🇵', hk: '🇭🇰', tw: '🇹🇼', jo: '🇯🇴', sa: '🇸🇦', ae: '🇦🇪', qa: '🇶🇦', uz: '🇺🇿', az: '🇦🇿', am: '🇦🇲', ge: '🇬🇪', md: '🇲🇩', uy: '🇺🇾', cl: '🇨🇱', mx: '🇲🇽', co: '🇨🇴', pe: '🇵🇪', at: '🇦🇹', is: '🇮🇸', mt: '🇲🇹', eu: '🇪🇺', eg: '🇪🇬' };
+const flag = c => FLAGS[c] || '';
 export { fmtMoney, fmtFull, flag, clamp, hash, rnd };
 
 /* ---------------- TRAITS ---------------- */
@@ -51,6 +54,7 @@ export const TRAITS: Record<string, { n: string; d: string; good: boolean | null
   hardcarry: { n: 'Hard Carry', d: 'Quando esquenta, ganha o mapa sozinho.', good: true },
   igl: { n: 'Cérebro de IGL', d: 'Chamadas que counteram o adversário.', good: true },
   inconsistente: { n: 'Montanha-russa', d: 'Picos absurdos e apagões inexplicáveis.', good: false },
+  cons: { n: 'Consistente', d: 'Entrega o mesmo nível em qualquer mapa.', good: true },
   workhorse: { n: 'Operário', d: 'Joga pro time, segura bomba, dá espaço.', good: true }
 };
 
@@ -68,7 +72,18 @@ export const ATTRS = [['aim', 'Mira', 'tec'], ['spray', 'Spray', 'tec'], ['awp',
 ['qi', 'QI Tático', 'men'], ['clutch', 'Clutch', 'men'], ['cons', 'Consistência', 'men'], ['lead', 'Liderança', 'men'], ['comm', 'Comunicação', 'men'],
 ['react', 'Reflexo', 'fis'], ['stam', 'Stamina', 'fis']];
 
+/* Jogador com perfil real (`at`): a função dá a base, o perfil puxa cada atributo pra
+   cima ou pra baixo e o conjunto é ajustado até o OV bater com o nível dele na época. */
+function realAttrs(p) {
+  const r = seeded(hash(p.n + 'salt')), w = ROLEW[p.roles[0]] || ROLEW.Rifler, amp = Object.keys(p.at).length ? 2 : 8, o: any = {};
+  ATTRS.forEach(([k]) => { o[k] = p.sk * (0.9 + (w[k] - 1) * 0.28) + (p.at[k] || 0) * 3.5 + (r() - 0.5) * amp; });
+  if (p.roles.includes('AWP')) o.awp = Math.max(o.awp, p.sk + (p.at.awp || 0));
+  const alvo = 70 + (p.sk - 70) * 0.88, fim = d => Object.fromEntries(ATTRS.map(([k]) => [k, clamp(Math.round(o[k] + d), 20, 99)]));
+  let d = 0; for (let i = 0; i < 6; i++) d += alvo - overall({ ...p, attrs: fim(d) });
+  return fim(d);
+}
 function deriveAttrs(p) {
+  if (p.at) return realAttrs(p);
   const r = seeded(hash(p.n + 'salt'));
   const w = ROLEW[p.roles[0]] || ROLEW.Rifler;
   const o = {};
@@ -131,340 +146,19 @@ function valueOf(p) {
   return Math.max(40000, Math.round(v / 10000) * 10000);
 }
 
-/* ---------------- PLAYER DATABASE ---------------- */
-export const DB = {
- '2025': {
-  label: 'CS2 — Temporada 2025', startYear: 2025,
-  teams: [
-   { name: 'Vitality', country: 'fr', rep: 97, budget: 9000000, players: [
-     { n: 'apEX', nat: 'fr', age: 31, sk: 78, roles: ['IGL', 'Entry'], tr: ['igl', 'liderNato', 'pavioCurto'] },
-     { n: 'ZywOo', nat: 'fr', age: 25, sk: 95, roles: ['AWP', 'Lurker', 'Rifler'], tr: ['aimGod', 'sangueFrio', 'hardcarry'], ov_awp: 97 },
-     { n: 'ropz', nat: 'ee', age: 25, sk: 90, roles: ['Lurker', 'Rifler', 'Support'], tr: ['cons', 'veterano', 'clutchMinister'] },
-     { n: 'flameZ', nat: 'il', age: 22, sk: 89, roles: ['Entry', 'Rifler'], tr: ['aimGod', 'prodigio'] },
-     { n: 'mezii', nat: 'uk', age: 27, sk: 84, roles: ['Support', 'AWP', 'Rifler'], tr: ['maestro', 'workhorse'] },
-   ] },
-   { name: 'Spirit', country: 'ru', rep: 95, budget: 6500000, players: [
-     { n: 'donk', nat: 'ru', age: 18, sk: 96, roles: ['Rifler', 'Entry', 'Lurker'], tr: ['aimGod', 'prodigio', 'hardcarry'] },
-     { n: 'sh1ro', nat: 'ru', age: 24, sk: 90, roles: ['AWP', 'Lurker'], tr: ['sangueFrio', 'cons'], ov_awp: 92 },
-     { n: 'zont1x', nat: 'ru', age: 20, sk: 85, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'chopper', nat: 'ru', age: 27, sk: 79, roles: ['IGL', 'Support'], tr: ['igl', 'veterano'] },
-     { n: 'magixx', nat: 'ru', age: 22, sk: 82, roles: ['Support', 'Rifler'], tr: ['maestro', 'workhorse'] },
-   ] },
-   { name: 'Falcons', country: 'sr', rep: 93, budget: 11000000, players: [
-     { n: 'NiKo', nat: 'ba', age: 28, sk: 92, roles: ['Rifler', 'IGL', 'Lurker'], tr: ['aimGod', 'veterano', 'ego'] },
-     { n: 'm0NESY', nat: 'ru', age: 20, sk: 93, roles: ['AWP', 'Lurker'], tr: ['aimGod', 'prodigio', 'estrela'], ov_awp: 95 },
-     { n: 'TeSeS', nat: 'dk', age: 25, sk: 84, roles: ['Entry', 'Rifler'], tr: ['workhorse'] },
-     { n: 'kyousuke', nat: 'ru', age: 19, sk: 83, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'Magisk', nat: 'dk', age: 27, sk: 83, roles: ['Support', 'Lurker'], tr: ['veterano', 'maestro'] },
-   ] },
-   { name: 'MOUZ', country: 'de', rep: 90, budget: 5000000, players: [
-     { n: 'torzsi', nat: 'de', age: 24, sk: 86, roles: ['AWP', 'Lurker'], tr: ['sangueFrio'], ov_awp: 88 },
-     { n: 'xertioN', nat: 'il', age: 22, sk: 85, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'Spinx', nat: 'il', age: 25, sk: 86, roles: ['Lurker', 'Rifler', 'Support'], tr: ['cons', 'workhorse'] },
-     { n: 'Brollan', nat: 'se', age: 24, sk: 83, roles: ['Rifler', 'Entry'], tr: ['veterano'] },
-     { n: 'Jimpphat', nat: 'fi', age: 20, sk: 84, roles: ['Rifler', 'AWP', 'Lurker'], tr: ['prodigio'] },
-   ] },
-   { name: 'Natus Vincere', country: 'ua', rep: 91, budget: 6000000, players: [
-     { n: 'Aleksib', nat: 'fi', age: 28, sk: 78, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro', 'veterano'] },
-     { n: 'b1t', nat: 'ua', age: 23, sk: 86, roles: ['Rifler', 'Lurker', 'Entry'], tr: ['cons', 'sangueFrio'] },
-     { n: 'w0nderful', nat: 'ua', age: 21, sk: 87, roles: ['AWP', 'Lurker'], tr: ['prodigio', 'aimGod'], ov_awp: 89 },
-     { n: 'jL', nat: 'lt', age: 24, sk: 87, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'iM', nat: 'ro', age: 26, sk: 82, roles: ['Lurker', 'Rifler'], tr: ['clutchMinister'] },
-   ] },
-   { name: 'FaZe', country: 'us', rep: 89, budget: 7000000, players: [
-     { n: 'karrigan', nat: 'dk', age: 35, sk: 74, roles: ['IGL', 'Support'], tr: ['cerebro', 'igl', 'veterano', 'liderNato'] },
-     { n: 'rain', nat: 'no', age: 31, sk: 80, roles: ['Entry', 'Rifler'], tr: ['veterano', 'workhorse'] },
-     { n: 'frozen', nat: 'sk', age: 23, sk: 86, roles: ['Rifler', 'Lurker'], tr: ['aimGod', 'cons'] },
-     { n: 'broky', nat: 'lv', age: 25, sk: 85, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 87 },
-     { n: 'EliGE', nat: 'us', age: 28, sk: 84, roles: ['Rifler', 'Entry'], tr: ['veterano', 'hardcarry'] },
-   ] },
-   { name: 'G2', country: 'de', rep: 87, budget: 6500000, players: [
-     { n: 'huNter-', nat: 'ba', age: 29, sk: 83, roles: ['Rifler', 'Lurker', 'Support'], tr: ['veterano', 'cons'] },
-     { n: 'malbsMd', nat: 'gt', age: 22, sk: 85, roles: ['AWP', 'Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'], ov_awp: 85 },
-     { n: 'hyped', nat: 'us', age: 21, sk: 80, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'rallen', nat: 'se', age: 24, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'Snax', nat: 'pl', age: 31, sk: 75, roles: ['IGL', 'Support'], tr: ['igl', 'veterano'] },
-   ] },
-   { name: 'FURIA', country: 'br', rep: 86, budget: 4500000, players: [
-     { n: 'FalleN', nat: 'br', age: 34, sk: 76, roles: ['IGL', 'AWP', 'Support'], tr: ['igl', 'veterano', 'liderNato'], ov_awp: 80 },
-     { n: 'yuurih', nat: 'br', age: 26, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['cons', 'hardcarry'] },
-     { n: 'KSCERATO', nat: 'br', age: 26, sk: 86, roles: ['Rifler', 'Lurker', 'Clutcher'], tr: ['sangueFrio', 'clutchKing'] },
-     { n: 'YEKINDAR', nat: 'lv', age: 25, sk: 84, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'pavioCurto'] },
-     { n: 'molodoy', nat: 'kz', age: 20, sk: 84, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 86 },
-   ] },
-   { name: 'The MongolZ', country: 'mn', rep: 88, budget: 4000000, players: [
-     { n: '910', nat: 'mn', age: 24, sk: 80, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'bLitz', nat: 'mn', age: 22, sk: 81, roles: ['Rifler', 'Entry'], tr: ['cons'] },
-     { n: 'Senzu', nat: 'mn', age: 20, sk: 86, roles: ['AWP', 'Lurker'], tr: ['prodigio', 'aimGod'], ov_awp: 88 },
-     { n: 'mzinho', nat: 'mn', age: 21, sk: 85, roles: ['Rifler', 'Lurker', 'Clutcher'], tr: ['hardcarry', 'sangueFrio'] },
-     { n: 'Techno4K', nat: 'mn', age: 22, sk: 81, roles: ['Support', 'Rifler'], tr: ['maestro'] },
-   ] },
-   { name: 'Astralis', country: 'dk', rep: 82, budget: 4000000, players: [
-     { n: 'device', nat: 'dk', age: 30, sk: 84, roles: ['AWP', 'Lurker'], tr: ['veterano', 'sangueFrio', 'estrela'], ov_awp: 86 },
-     { n: 'stavn', nat: 'dk', age: 24, sk: 83, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'jabbi', nat: 'dk', age: 23, sk: 81, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'Staehr', nat: 'dk', age: 21, sk: 80, roles: ['Rifler', 'Support'], tr: ['prodigio'] },
-     { n: 'HooXi', nat: 'dk', age: 28, sk: 72, roles: ['IGL', 'Support'], tr: ['igl', 'liderNato'] },
-   ] },
-   { name: 'Liquid', country: 'us', rep: 80, budget: 4500000, players: [
-     { n: 'NAF', nat: 'ca', age: 27, sk: 82, roles: ['Lurker', 'Rifler', 'Support'], tr: ['cons', 'veterano'] },
-     { n: 'Twistzz', nat: 'ca', age: 26, sk: 84, roles: ['Rifler', 'Lurker'], tr: ['aimGod', 'cons'] },
-     { n: 'NertZ', nat: 'il', age: 24, sk: 80, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'ultimate', nat: 'uk', age: 24, sk: 78, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 80 },
-     { n: 'siuhy', nat: 'pl', age: 22, sk: 78, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-   ] },
-   { name: 'Heroic', country: 'dk', rep: 78, budget: 3500000, players: [
-     { n: 'cadiaN', nat: 'dk', age: 28, sk: 80, roles: ['IGL', 'Rifler'], tr: ['igl'] },
-     { n: 'SunPayus', nat: 'es', age: 26, sk: 85, roles: ['AWP', 'Lurker'], tr: ['cons'], ov_awp: 86 },
-     { n: 'xfl0ud', nat: 'tr', age: 22, sk: 82, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'yxngstxr', nat: 'se', age: 21, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
-     { n: 'tN1R', nat: 'by', age: 24, sk: 80, roles: ['Rifler', 'Support'], tr: ['cons'] },
-   ] },
-   { name: 'Aurora', country: 'tr', rep: 81, budget: 3800000, players: [
-     { n: 'XANTARES', nat: 'tr', age: 30, sk: 84, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'aimGod'] },
-     { n: 'MAJ3R', nat: 'tr', age: 34, sk: 74, roles: ['IGL', 'Support'], tr: ['igl', 'veterano', 'liderNato'] },
-     { n: 'woxic', nat: 'tr', age: 26, sk: 84, roles: ['AWP', 'Lurker'], tr: ['hardcarry', 'inconsistente'], ov_awp: 86 },
-     { n: 'jottAA', nat: 'tr', age: 23, sk: 81, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'Wicadia', nat: 'tr', age: 22, sk: 83, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'] },
-   ] },
-   { name: 'BetBoom', country: 'ru', rep: 79, budget: 3600000, players: [
-     { n: 'Boombl4', nat: 'ru', age: 26, sk: 80, roles: ['IGL', 'Entry'], tr: ['igl', 'liderNato'] },
-     { n: 'Ax1Le', nat: 'ru', age: 26, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'aimGod'] },
-     { n: 'zorte', nat: 'ru', age: 27, sk: 80, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 81 },
-     { n: 's1ren', nat: 'ru', age: 23, sk: 81, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'Magnojez', nat: 'ru', age: 20, sk: 79, roles: ['Support', 'Rifler'], tr: ['prodigio'] },
-   ] },
-   { name: 'Virtus.pro', country: 'ru', rep: 80, budget: 4000000, players: [
-     { n: 'electroNic', nat: 'ru', age: 27, sk: 85, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'veterano', 'cons'] },
-     { n: 'FL1T', nat: 'ua', age: 24, sk: 82, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'fame', nat: 'ru', age: 22, sk: 82, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'prodigio'] },
-     { n: 'mir', nat: 'ru', age: 25, sk: 80, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 83 },
-     { n: 'Perfecto', nat: 'ru', age: 25, sk: 79, roles: ['Support', 'Clutcher'], tr: ['maestro', 'clutchMinister'] },
-   ] },
-   /* Cloud9 saiu do CS2 em fev/2025 — sem line real; squad de remanescentes/CIS livres. */
-   { name: 'Cloud9', country: 'ru', rep: 74, budget: 3700000, players: [
-     { n: 'interz', nat: 'ru', age: 26, sk: 77, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'HeavyGod', nat: 'il', age: 22, sk: 80, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 80 },
-     { n: 'ICY', nat: 'kz', age: 19, sk: 81, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'sdy', nat: 'ua', age: 24, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'swiftik', nat: 'ru', age: 22, sk: 77, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-   ] },
-   { name: 'GamerLegion', country: 'se', rep: 76, budget: 3000000, players: [
-     { n: 'REZ', nat: 'se', age: 25, sk: 81, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'ztr', nat: 'fr', age: 19, sk: 81, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'Tauson', nat: 'dk', age: 19, sk: 82, roles: ['AWP', 'Rifler'], tr: ['prodigio'], ov_awp: 84 },
-     { n: 'sl3nd', nat: 'cz', age: 22, sk: 78, roles: ['Lurker', 'Rifler'], tr: ['cons'] },
-     { n: 'PR', nat: 'pt', age: 28, sk: 73, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'paiN', country: 'br', rep: 74, budget: 2600000, players: [
-     { n: 'biguzera', nat: 'br', age: 27, sk: 74, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'nqz', nat: 'br', age: 23, sk: 80, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 82 },
-     { n: 'snow', nat: 'br', age: 21, sk: 78, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'kauez', nat: 'br', age: 20, sk: 79, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'lux', nat: 'br', age: 24, sk: 73, roles: ['Support', 'Lurker'], tr: ['workhorse'] },
-   ] },
-   { name: 'Complexity', country: 'us', rep: 73, budget: 2800000, players: [
-     { n: 'hallzerk', nat: 'no', age: 25, sk: 80, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 82 },
-     { n: 'JT', nat: 'za', age: 29, sk: 74, roles: ['IGL', 'Support'], tr: ['igl', 'liderNato'] },
-     { n: 'Grim', nat: 'us', age: 25, sk: 78, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'floppy', nat: 'us', age: 26, sk: 79, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'cxzi', nat: 'us', age: 21, sk: 76, roles: ['Support', 'Rifler'], tr: ['prodigio'] },
-   ] },
-   { name: '9z', country: 'ar', rep: 70, budget: 2200000, players: [
-     { n: 'dav1deuS', nat: 'ar', age: 25, sk: 78, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 80 },
-     { n: 'MartinezSa', nat: 'ar', age: 21, sk: 75, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'Falowww', nat: 'br', age: 23, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'Tomi', nat: 'ar', age: 22, sk: 74, roles: ['Rifler', 'Support'], tr: [] },
-     { n: 'Try', nat: 'ar', age: 24, sk: 71, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'Fnatic', country: 'uk', rep: 74, budget: 2700000, players: [
-     { n: 'blameF', nat: 'dk', age: 26, sk: 82, roles: ['Rifler', 'IGL', 'Clutcher'], tr: ['hardcarry', 'liderNato', 'clutchKing'] },
-     { n: 'KRIMZ', nat: 'se', age: 29, sk: 79, roles: ['Support', 'Lurker'], tr: ['veterano', 'cons'] },
-     { n: 'jambo', nat: 'uk', age: 22, sk: 78, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'MATYS', nat: 'pl', age: 19, sk: 80, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 82 },
-     { n: 'kyuubii', nat: 'fr', age: 21, sk: 76, roles: ['Support', 'Rifler'], tr: [] },
-   ] },
-   { name: 'ENCE', country: 'fi', rep: 73, budget: 2600000, players: [
-     { n: 'gla1ve', nat: 'dk', age: 30, sk: 75, roles: ['IGL', 'Support'], tr: ['cerebro', 'igl', 'veterano'] },
-     { n: 'goofy', nat: 'lt', age: 22, sk: 78, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'podii', nat: 'fi', age: 21, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'kyf', nat: 'fi', age: 20, sk: 77, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 79 },
-     { n: 'maNkz', nat: 'fi', age: 24, sk: 73, roles: ['Support', 'Rifler'], tr: ['workhorse'] },
-   ] },
-   { name: 'Eternal Fire', country: 'tr', rep: 72, budget: 2400000, players: [
-     { n: 'Calyx', nat: 'tr', age: 30, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['veterano'] },
-     { n: 'can', nat: 'tr', age: 21, sk: 78, roles: ['Entry', 'Rifler'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'hardstyl3r', nat: 'tr', age: 23, sk: 74, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'paz', nat: 'tr', age: 22, sk: 76, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 78 },
-     { n: 'xicor', nat: 'tr', age: 21, sk: 74, roles: ['Support', 'Rifler'], tr: [] },
-   ] },
-   { name: 'Lynn Vision', country: 'cn', rep: 71, budget: 2300000, players: [
-     { n: 'Starry', nat: 'cn', age: 23, sk: 78, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'EmiyaSama', nat: 'cn', age: 25, sk: 75, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'Westmelon', nat: 'cn', age: 22, sk: 77, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 79 },
-     { n: 'z4kr', nat: 'cn', age: 21, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['prodigio'] },
-     { n: 'Moseyuh', nat: 'cn', age: 24, sk: 74, roles: ['Support', 'Rifler'], tr: ['maestro'] },
-   ] },
-   { name: 'TYLOO', country: 'cn', rep: 70, budget: 2200000, players: [
-     { n: 'Mercury', nat: 'cn', age: 22, sk: 77, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'JamYoung', nat: 'cn', age: 24, sk: 78, roles: ['AWP', 'Lurker'], tr: ['hardcarry'], ov_awp: 80 },
-     { n: 'Attacker', nat: 'cn', age: 26, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['veterano'] },
-     { n: 'qz', nat: 'cn', age: 21, sk: 73, roles: ['Support', 'Rifler'], tr: [] },
-     { n: 'Jee', nat: 'cn', age: 23, sk: 72, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'Imperial', country: 'br', rep: 69, budget: 2000000, players: [
-     { n: 'VINI', nat: 'br', age: 24, sk: 77, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
-     { n: 'decenty', nat: 'br', age: 22, sk: 75, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'noway', nat: 'br', age: 23, sk: 76, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 78 },
-     { n: 'felp', nat: 'br', age: 28, sk: 73, roles: ['Support', 'Lurker'], tr: ['veterano'] },
-     { n: 'robko', nat: 'cz', age: 21, sk: 72, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'SAW', country: 'pt', rep: 68, budget: 1900000, players: [
-     { n: 'story', nat: 'pt', age: 21, sk: 79, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'hardcarry'] },
-     { n: 'rmn', nat: 'pt', age: 27, sk: 73, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'ewjerkz', nat: 'pt', age: 23, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
-     { n: 'Ag1l', nat: 'pt', age: 24, sk: 73, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'MUTiRiS', nat: 'pt', age: 25, sk: 72, roles: ['Support', 'Rifler'], tr: ['maestro'] },
-   ] },
-   { name: 'M80', country: 'us', rep: 67, budget: 1800000, players: [
-     { n: 'slaxz-', nat: 'de', age: 24, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'reck', nat: 'us', age: 22, sk: 74, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 's1n', nat: 'ca', age: 23, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
-     { n: 'swisher', nat: 'us', age: 27, sk: 71, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'Lake', nat: 'us', age: 21, sk: 74, roles: ['Rifler', 'Support'], tr: ['prodigio'] },
-   ] },
-   { name: 'Monte', country: 'ua', rep: 69, budget: 2000000, players: [
-     { n: 'woro2k', nat: 'ua', age: 24, sk: 79, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
-     { n: 'DemQQ', nat: 'ua', age: 26, sk: 74, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'Krad', nat: 'ua', age: 21, sk: 77, roles: ['AWP', 'Lurker'], tr: ['prodigio'], ov_awp: 79 },
-     { n: 'kensor', nat: 'ua', age: 22, sk: 76, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'leky', nat: 'sk', age: 23, sk: 73, roles: ['Support', 'Rifler'], tr: [] },
-   ] },
-   { name: 'B8', country: 'ua', rep: 66, budget: 1700000, players: [
-     { n: 'esenthial', nat: 'ua', age: 23, sk: 76, roles: ['IGL', 'Rifler'], tr: ['igl', 'hardcarry'] },
-     { n: 'npl', nat: 'ua', age: 24, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'ali1', nat: 'ua', age: 21, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
-     { n: 'shalfey', nat: 'ua', age: 20, sk: 74, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'tonyblack', nat: 'ua', age: 25, sk: 71, roles: ['Support', 'Lurker'], tr: ['maestro'] },
-   ] },
-   { name: 'Wildcard', country: 'us', rep: 64, budget: 1500000, players: [
-     { n: 'susp', nat: 'us', age: 23, sk: 74, roles: ['Rifler', 'Entry'], tr: ['hardcarry'] },
-     { n: 'JBa', nat: 'us', age: 22, sk: 73, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'Nopa', nat: 'fi', age: 24, sk: 74, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 76 },
-     { n: 'Phantom', nat: 'us', age: 21, sk: 73, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'vsm', nat: 'ca', age: 25, sk: 70, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'Rare Atom', country: 'cn', rep: 65, budget: 1600000, players: [
-     { n: 'Summer', nat: 'cn', age: 25, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
-     { n: 'ChildKing', nat: 'cn', age: 23, sk: 74, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'kaze', nat: 'cn', age: 28, sk: 77, roles: ['AWP', 'Lurker'], tr: ['veterano', 'hardcarry'], ov_awp: 79 },
-     { n: 'Macho', nat: 'cn', age: 22, sk: 72, roles: ['Support', 'Rifler'], tr: [] },
-     { n: 'nodios', nat: 'cn', age: 24, sk: 71, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'MIBR', country: 'br', rep: 68, budget: 4000000, players: [
-     { n: 'insani', nat: 'br', age: 24, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['hardcarry'] },
-     { n: 'brnz4n', nat: 'br', age: 21, sk: 76, roles: ['Entry', 'Rifler'], tr: ['prodigio'] },
-     { n: 'kl1m', nat: 'ru', age: 22, sk: 75, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
-     { n: 'venomzera', nat: 'br', age: 20, sk: 74, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'LNZ', nat: 'se', age: 25, sk: 73, roles: ['IGL', 'Rifler'], tr: ['igl'] },
-   ] },
-  ]
- },
- '2019': {
-  label: 'CS:GO — Era de Ouro 2019', startYear: 2019,
-  teams: [
-   { name: 'Astralis', country: 'dk', rep: 98, budget: 5000000, players: [
-     { n: 'gla1ve', nat: 'dk', age: 24, sk: 84, roles: ['IGL', 'Support'], tr: ['cerebro', 'igl', 'liderNato'] },
-     { n: 'device', nat: 'dk', age: 24, sk: 92, roles: ['AWP', 'Lurker'], tr: ['sangueFrio', 'cons', 'estrela'], ov_awp: 94 },
-     { n: 'dupreeh', nat: 'dk', age: 26, sk: 88, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'veterano'] },
-     { n: 'Magisk', nat: 'dk', age: 21, sk: 88, roles: ['Rifler', 'Lurker'], tr: ['cons', 'clutchKing'] },
-     { n: 'Xyp9x', nat: 'dk', age: 24, sk: 82, roles: ['Support', 'Clutcher'], tr: ['clutchMinister', 'maestro'] },
-   ] },
-   { name: 'Natus Vincere', country: 'ua', rep: 92, budget: 3500000, players: [
-     { n: 's1mple', nat: 'ua', age: 22, sk: 97, roles: ['AWP', 'Rifler', 'Lurker'], tr: ['aimGod', 'hardcarry', 'estrela', 'sangueFrio'], ov_awp: 98 },
-     { n: 'electronic', nat: 'ru', age: 21, sk: 90, roles: ['Rifler', 'Lurker'], tr: ['cons', 'hardcarry'] },
-     { n: 'Boombl4', nat: 'ru', age: 21, sk: 78, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'Perfecto', nat: 'ru', age: 19, sk: 78, roles: ['Support', 'Lurker'], tr: ['prodigio', 'maestro'] },
-     { n: 'flamie', nat: 'ru', age: 22, sk: 80, roles: ['Rifler', 'AWP'], tr: ['inconsistente'] },
-   ] },
-   { name: 'Team Liquid', country: 'us', rep: 90, budget: 3500000, players: [
-     { n: 'EliGE', nat: 'us', age: 22, sk: 90, roles: ['Rifler', 'Entry'], tr: ['hardcarry', 'aimGod'] },
-     { n: 'Twistzz', nat: 'ca', age: 20, sk: 88, roles: ['Rifler', 'Lurker'], tr: ['aimGod', 'cons'] },
-     { n: 'NAF', nat: 'ca', age: 21, sk: 86, roles: ['Lurker', 'Support', 'Clutcher'], tr: ['cons', 'clutchKing'] },
-     { n: 'nitr0', nat: 'us', age: 25, sk: 79, roles: ['IGL', 'Support'], tr: ['igl', 'liderNato'] },
-     { n: 'Stewie2K', nat: 'us', age: 21, sk: 82, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'pavioCurto'] },
-   ] },
-   { name: 'Vitality', country: 'fr', rep: 85, budget: 3000000, players: [
-     { n: 'ZywOo', nat: 'fr', age: 19, sk: 94, roles: ['AWP', 'Rifler', 'Lurker'], tr: ['aimGod', 'prodigio', 'hardcarry'], ov_awp: 96 },
-     { n: 'apEX', nat: 'fr', age: 25, sk: 80, roles: ['IGL', 'Entry'], tr: ['igl', 'liderNato', 'pavioCurto'] },
-     { n: 'RpK', nat: 'fr', age: 31, sk: 78, roles: ['Support', 'Rifler'], tr: ['veterano', 'workhorse'] },
-     { n: 'ALEX', nat: 'uk', age: 24, sk: 77, roles: ['IGL', 'Rifler'], tr: ['cerebro'] },
-     { n: 'NBK-', nat: 'fr', age: 27, sk: 78, roles: ['Lurker', 'Support'], tr: ['veterano'] },
-   ] },
-   { name: 'MIBR', country: 'br', rep: 84, budget: 2800000, players: [
-     { n: 'FalleN', nat: 'br', age: 28, sk: 85, roles: ['AWP', 'IGL', 'Support'], tr: ['igl', 'veterano', 'liderNato'], ov_awp: 88 },
-     { n: 'coldzera', nat: 'br', age: 24, sk: 88, roles: ['Lurker', 'Rifler'], tr: ['hardcarry', 'clutchKing'] },
-     { n: 'fer', nat: 'br', age: 27, sk: 85, roles: ['Entry', 'Rifler'], tr: ['hardcarry', 'pavioCurto'] },
-     { n: 'TACO', nat: 'br', age: 24, sk: 74, roles: ['Support'], tr: ['workhorse', 'maestro'] },
-     { n: 'kng', nat: 'br', age: 24, sk: 80, roles: ['Rifler', 'Entry'], tr: ['pavioCurto', 'hardcarry'] },
-   ] },
-   { name: 'FaZe', country: 'us', rep: 86, budget: 4000000, players: [
-     { n: 'NiKo', nat: 'ba', age: 22, sk: 93, roles: ['Rifler', 'IGL', 'Lurker'], tr: ['aimGod', 'hardcarry', 'estrela'] },
-     { n: 'rain', nat: 'no', age: 25, sk: 84, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'GuardiaN', nat: 'sk', age: 32, sk: 82, roles: ['AWP', 'Lurker'], tr: ['veterano', 'sangueFrio'], ov_awp: 85 },
-     { n: 'olofmeister', nat: 'se', age: 27, sk: 80, roles: ['Support', 'Lurker'], tr: ['veterano', 'clutchKing'] },
-     { n: 'AdreN', nat: 'kz', age: 27, sk: 75, roles: ['IGL', 'Support'], tr: ['igl'] },
-   ] },
-   { name: 'mousesports', country: 'de', rep: 83, budget: 2500000, players: [
-     { n: 'ropz', nat: 'ee', age: 19, sk: 86, roles: ['Lurker', 'Rifler'], tr: ['prodigio', 'cons'] },
-     { n: 'karrigan', nat: 'dk', age: 29, sk: 76, roles: ['IGL', 'Support'], tr: ['cerebro', 'igl', 'liderNato'] },
-     { n: 'woxic', nat: 'tr', age: 20, sk: 84, roles: ['AWP', 'Lurker'], tr: ['hardcarry', 'inconsistente'], ov_awp: 86 },
-     { n: 'frozen', nat: 'sk', age: 17, sk: 82, roles: ['Rifler', 'Entry'], tr: ['prodigio', 'aimGod'] },
-     { n: 'chrisJ', nat: 'de', age: 25, sk: 76, roles: ['Support', 'AWP'], tr: ['veterano'] },
-   ] },
-   { name: 'ENCE', country: 'fi', rep: 80, budget: 2200000, players: [
-     { n: 'allu', nat: 'fi', age: 27, sk: 80, roles: ['AWP', 'Lurker'], tr: ['veterano', 'sangueFrio'], ov_awp: 83 },
-     { n: 'Aleksib', nat: 'fi', age: 22, sk: 76, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'sergej', nat: 'fi', age: 20, sk: 83, roles: ['Rifler', 'Entry'], tr: ['hardcarry', 'prodigio'] },
-     { n: 'Aerial', nat: 'fi', age: 23, sk: 75, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'xseveN', nat: 'fi', age: 25, sk: 74, roles: ['Support', 'Rifler'], tr: ['workhorse'] },
-   ] },
-   { name: 'EG', country: 'us', rep: 82, budget: 2600000, players: [
-     { n: 'CeRq', nat: 'bg', age: 19, sk: 85, roles: ['AWP', 'Lurker'], tr: ['prodigio', 'aimGod'], ov_awp: 87 },
-     { n: 'Brehze', nat: 'us', age: 21, sk: 86, roles: ['Rifler', 'Lurker'], tr: ['hardcarry', 'cons'] },
-     { n: 'tarik', nat: 'us', age: 23, sk: 78, roles: ['Entry', 'IGL'], tr: ['liderNato', 'pavioCurto'] },
-     { n: 'stanislaw', nat: 'ca', age: 26, sk: 77, roles: ['IGL', 'Support'], tr: ['igl', 'cerebro'] },
-     { n: 'Ethan', nat: 'us', age: 21, sk: 79, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-   ] },
-   { name: 'fnatic', country: 'se', rep: 79, budget: 2400000, players: [
-     { n: 'KRIMZ', nat: 'se', age: 24, sk: 84, roles: ['Support', 'Lurker', 'Clutcher'], tr: ['cons', 'clutchMinister'] },
-     { n: 'flusha', nat: 'se', age: 26, sk: 80, roles: ['Lurker', 'IGL'], tr: ['cerebro', 'veterano'] },
-     { n: 'Brollan', nat: 'se', age: 17, sk: 80, roles: ['Rifler', 'Entry'], tr: ['prodigio'] },
-     { n: 'Golden', nat: 'se', age: 26, sk: 74, roles: ['IGL', 'Support'], tr: ['igl'] },
-     { n: 'JW', nat: 'se', age: 24, sk: 80, roles: ['AWP', 'Entry'], tr: ['inconsistente', 'hardcarry'], ov_awp: 83 },
-   ] },
-   { name: 'NRG/100T', country: 'us', rep: 78, budget: 2300000, players: [
-     { n: 'koosta', nat: 'us', age: 27, sk: 78, roles: ['AWP', 'Rifler'], tr: [], ov_awp: 79 },
-     { n: 'daps', nat: 'ca', age: 27, sk: 72, roles: ['IGL', 'Support'], tr: ['cerebro'] },
-     { n: 'FugLy', nat: 'us', age: 22, sk: 75, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'nahtE', nat: 'us', age: 21, sk: 76, roles: ['Rifler', 'Lurker'], tr: ['cons'] },
-     { n: 'cele', nat: 'us', age: 22, sk: 74, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 77 },
-   ] },
-   { name: 'Renegades', country: 'au', rep: 77, budget: 2000000, players: [
-     { n: 'jks', nat: 'au', age: 24, sk: 82, roles: ['Rifler', 'Lurker'], tr: ['cons', 'hardcarry'] },
-     { n: 'Liazz', nat: 'au', age: 21, sk: 78, roles: ['Support', 'Clutcher'], tr: ['clutchKing'] },
-     { n: 'Gratisfaction', nat: 'au', age: 22, sk: 75, roles: ['Entry', 'Rifler'], tr: ['hardcarry'] },
-     { n: 'AZR', nat: 'au', age: 27, sk: 72, roles: ['IGL', 'Support'], tr: ['igl', 'liderNato'] },
-     { n: 'jkaem', nat: 'no', age: 25, sk: 76, roles: ['AWP', 'Lurker'], tr: [], ov_awp: 79 },
-   ] },
-  ]
- }
-};
+/* ---------------- PLAYER DATABASE ----------------
+   Uma era por temporada, de 2012 a 2026. Os dados ficam em eras.json: elencos e
+   calendários reais da Liquipedia, com nível e perfil de cada jogador naquele ano.
+   Jogador: n, nat, age, sk (nível), roles, tr (traits), at (perfil: -3 a +3 por
+   atributo), casa (anos de time) e f (chave da foto, se o apelido se repete). */
+export const DB: Record<string, any> = Object.fromEntries(Object.entries(ERAS as any).map(([y, e]: any) =>
+  [y, { label: `${+y >= 2024 ? 'CS2' : 'CS:GO'}, temporada ${y}`, startYear: +y, teams: e.teams }]));
 
-export const FA_NAMES = {
- '2025': ['nicoodoz', 'Maden', 'Krad', 'swisher', 'floppy', 'JT', 'dav1deuS', 'Lucky', 'headtr1ck', 'nin9', 'demho', 'bodyy', 'redux', 'Buzz', 'degster', 'nilo', 'nawwk', 'Jackinho'],
- '2019': ['suNny', 'hampus', 'Plopski', 'REZ', 'draken', 'dennis', 'Lekr0', 'f0rest', 'GeT_RiGhT', 'Xizt', 'mertz', 'tabseN', 'kioShiMa', 'ScreaM', 'RUSH', 'autimatic', 'shox', 'kennyS', 'ALEX', 'smooya']
-};
+/* nacionalidades dos gerados (agentes livres e jovens) seguem a cena da era */
+const NATS: Record<string, string[]> = {};
+function eraNats(eraKey) {
+  return NATS[eraKey] ||= (DB[eraKey] || DB['2025']).teams.flatMap(t => t.players.map(p => p.nat));
+}
 
 /* ---------- TOURNAMENT CIRCUIT ----------
    Cada evento agora carrega:
@@ -473,80 +167,14 @@ export const FA_NAMES = {
    - fieldSize / bigTeamSlots: nos minors, quantos times do top-16 entram (2-4); resto = times pequenos
    - mandatory: majors — se classificado, participação obrigatória
    - rewardSlot: { targetEventName, places } — vaga direta num evento grande futuro                    */
-const BIG_EVENTS_2025 = [
-   { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 5, len: 9, tier: 1, prize: 1000000, minRank: 16 },
-   { name: 'ESL Pro League S1', city: 'Malta', country: 'es', m: 3, d: 8, len: 14, tier: 1, prize: 850000, minRank: 16 },
-   { name: 'PGL Major (Spring)', city: 'Copenhagen', country: 'dk', m: 4, d: 20, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
-   { name: 'IEM Dallas', city: 'Dallas', country: 'us', m: 5, d: 25, len: 6, tier: 2, prize: 250000, minRank: 16 },
-   { name: 'BLAST Spring Final', city: 'London', country: 'uk', m: 6, d: 12, len: 5, tier: 1, prize: 425000, minRank: 16 },
-   { name: 'IEM Cologne', city: 'Cologne', country: 'de', m: 7, d: 23, len: 9, tier: 1, prize: 1000000, minRank: 16 },
-   { name: 'Esports World Cup', city: 'Riyadh', country: 'sr', m: 8, d: 24, len: 7, tier: 1, prize: 1500000, minRank: 16 },
-   { name: 'ESL Pro League S2', city: 'Stockholm', country: 'se', m: 9, d: 15, len: 14, tier: 1, prize: 850000, minRank: 16 },
-   { name: 'IEM Rio', city: 'Rio de Janeiro', country: 'br', m: 10, d: 10, len: 7, tier: 2, prize: 250000, minRank: 16 },
-   { name: 'PGL Major (Fall)', city: 'Shanghai', country: 'mn', m: 11, d: 1, len: 12, tier: 1, prize: 1250000, minRank: 16, major: true, mandatory: true },
-   { name: 'BLAST World Final', city: 'Singapore', country: 'mn', m: 11, d: 28, len: 6, tier: 1, prize: 1000000, minRank: 16 },
-];
-/* Minors tier-3 (suíço de 8) espalhados pelo ano. Alguns dão vaga direta a um evento grande.
-   bigTeamSlots = quantos top-16 entram; o resto do field é composto de times pequenos (rank>16),
-   priorizando quem jogou menos minors no ano (garante >=4 minors/ano por time pequeno). */
-const MINORS_2025 = [
-   { name: 'CCT South Europe', city: 'Lisbon', country: 'pt', m: 0, d: 18, len: 5, prize: 70000, bigTeamSlots: 2 },
-   { name: 'Elisa Invitational', city: 'Helsinki', country: 'fi', m: 1, d: 10, len: 5, prize: 100000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST Spring Final', places: 'champion' } },
-   { name: 'Thunderpick Cup', city: 'Valletta', country: 'es', m: 1, d: 26, len: 5, prize: 75000, bigTeamSlots: 2 },
-   { name: 'Pinnacle Cup', city: 'Bucharest', country: 'ro', m: 2, d: 14, len: 5, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Cologne', places: 'top2' } },
-   { name: 'Fragadelphia', city: 'Philadelphia', country: 'us', m: 3, d: 4, len: 5, prize: 60000, bigTeamSlots: 2 },
-   { name: 'Gamers Club Masters', city: 'São Paulo', country: 'br', m: 4, d: 9, len: 5, prize: 90000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'Esports World Cup', places: 'champion' } },
-   { name: 'Skyesports Championship', city: 'Istanbul', country: 'tr', m: 5, d: 18, len: 5, prize: 85000, bigTeamSlots: 2 },
-   { name: 'Pinnacle Summer', city: 'Belgrade', country: 'sr', m: 6, d: 4, len: 5, prize: 70000, bigTeamSlots: 2 },
-   { name: 'European Pro League', city: 'Warsaw', country: 'pl', m: 7, d: 2, len: 5, prize: 75000, bigTeamSlots: 2 },
-   { name: 'CCT Central Europe', city: 'Prague', country: 'cz', m: 7, d: 24, len: 5, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Rio', places: 'top2' } },
-   { name: 'Elisa Masters', city: 'Espoo', country: 'fi', m: 8, d: 20, len: 5, prize: 110000, bigTeamSlots: 3 },
-   { name: 'CCT North Europe', city: 'Tallinn', country: 'ee', m: 9, d: 14, len: 5, prize: 75000, bigTeamSlots: 2 },
-   { name: 'CCT Global Finals', city: 'Riga', country: 'lv', m: 10, d: 18, len: 5, prize: 95000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'BLAST World Final', places: 'champion' } },
-   { name: 'Lone Star Clash', city: 'Austin', country: 'us', m: 11, d: 14, len: 5, prize: 70000, bigTeamSlots: 2 },
-];
-/* Circuito REAL de 2019 (CS:GO): 2 majors (IEM Katowice + StarLadder Berlin, $1M cada),
-   S/A-tier reais com datas/cidades/premiações históricas. Referências: HLTV / Liquipedia. */
-const BIG_EVENTS_2019 = [
-   { name: 'IEM Katowice', city: 'Katowice', country: 'pl', m: 1, d: 13, len: 18, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
-   { name: 'StarSeries i-League S7', city: 'Xangai', country: 'cn', m: 2, d: 30, len: 8, tier: 2, prize: 500000, minRank: 16 },
-   { name: 'IEM Sydney', city: 'Sydney', country: 'au', m: 3, d: 30, len: 6, tier: 1, prize: 250000, minRank: 16 },
-   { name: 'DreamHack Masters Dallas', city: 'Dallas', country: 'us', m: 4, d: 28, len: 6, tier: 2, prize: 250000, minRank: 16 },
-   { name: 'ESL Pro League S9', city: 'Montpellier', country: 'fr', m: 5, d: 18, len: 6, tier: 1, prize: 600000, minRank: 16 },
-   { name: 'ESL One Cologne', city: 'Colônia', country: 'de', m: 6, d: 2, len: 6, tier: 1, prize: 300000, minRank: 16 },
-   { name: 'StarLadder Major Berlin', city: 'Berlim', country: 'de', m: 7, d: 23, len: 17, tier: 1, prize: 1000000, minRank: 16, major: true, mandatory: true },
-   { name: 'ESL One New York', city: 'Nova York', country: 'us', m: 8, d: 26, len: 4, tier: 1, prize: 500000, minRank: 16 },
-   { name: 'DreamHack Masters Malmö', city: 'Malmö', country: 'se', m: 9, d: 1, len: 6, tier: 2, prize: 250000, minRank: 16 },
-   { name: 'IEM Beijing', city: 'Pequim', country: 'cn', m: 10, d: 7, len: 4, tier: 2, prize: 250000, minRank: 16 },
-   { name: 'EPICENTER', city: 'Moscou', country: 'ru', m: 11, d: 17, len: 6, tier: 1, prize: 500000, minRank: 16 },
-];
-const MINORS_2019 = [
-   { name: 'GG.Bet Ice Challenge', city: 'Viena', country: 'at', m: 1, d: 3, len: 5, prize: 90000, bigTeamSlots: 2 },
-   { name: 'BLAST Pro São Paulo', city: 'São Paulo', country: 'br', m: 2, d: 22, len: 3, prize: 90000, bigTeamSlots: 3 },
-   { name: 'BLAST Pro Miami', city: 'Miami', country: 'us', m: 3, d: 12, len: 3, prize: 85000, bigTeamSlots: 2 },
-   { name: 'DreamHack Open Tours', city: 'Tours', country: 'fr', m: 4, d: 17, len: 4, prize: 100000, bigTeamSlots: 2 },
-   { name: 'cs_summit 4', city: 'Los Angeles', country: 'us', m: 5, d: 20, len: 5, prize: 90000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One Cologne', places: 'champion' } },
-   { name: 'DreamHack Open Valência', city: 'Valência', country: 'es', m: 6, d: 4, len: 4, prize: 80000, bigTeamSlots: 2 },
-   { name: 'BLAST Pro Los Angeles', city: 'Los Angeles', country: 'us', m: 6, d: 24, len: 3, prize: 85000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'ESL One New York', places: 'top2' } },
-   { name: 'ESEA Global Challenge', city: 'Dallas', country: 'us', m: 7, d: 7, len: 5, prize: 80000, bigTeamSlots: 2 },
-   { name: 'BLAST Pro Chicago', city: 'Chicago', country: 'us', m: 8, d: 5, len: 3, prize: 90000, bigTeamSlots: 3, rewardSlot: { targetEventName: 'DreamHack Masters Malmö', places: 'champion' } },
-   { name: 'DreamHack Open Rotterdam', city: 'Rotterdam', country: 'nl', m: 9, d: 18, len: 4, prize: 80000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'IEM Beijing', places: 'top2' } },
-   { name: 'StarSeries i-League S8', city: 'Belek', country: 'tr', m: 9, d: 21, len: 6, prize: 110000, bigTeamSlots: 3 },
-   { name: 'BLAST Pro Copenhagen', city: 'Copenhague', country: 'dk', m: 10, d: 1, len: 3, prize: 90000, bigTeamSlots: 3 },
-   { name: 'CS:GO Asia Championships', city: 'Xangai', country: 'cn', m: 10, d: 20, len: 5, prize: 95000, bigTeamSlots: 2 },
-   { name: 'DreamHack Open Sevilha', city: 'Sevilha', country: 'es', m: 11, d: 5, len: 4, prize: 70000, bigTeamSlots: 2, rewardSlot: { targetEventName: 'EPICENTER', places: 'champion' } },
-];
-const CIRCUITS = {
-  '2025': { big: BIG_EVENTS_2025, minors: MINORS_2025 },
-  '2019': { big: BIG_EVENTS_2019, minors: MINORS_2019 },
-};
-/* o suíço de 16 só fecha com 16 times. Era menor (2019 tem 12) joga os eventos grandes no suíço de 8. */
+/* o suíço de 16 só fecha com 16 times. Mundo menor (saves antigos de 2019 têm 12) joga os eventos grandes no suíço de 8. */
 function bigEventFormat(teams) {
   return teams >= 16 ? { format: 'swiss16', fieldSize: 16, playoffSize: 8 } : { format: 'swiss8', fieldSize: 8, playoffSize: 4 };
 }
-function buildCalendar(year, eraKey) {
-  const c = CIRCUITS[eraKey] || CIRCUITS['2025'];
-  const bigFmt = bigEventFormat((DB[eraKey] || DB['2025']).teams.length);
+function buildCalendar(year, teams) {
+  // circuito real daquele ano; depois do último ano conhecido, repete o último
+  const anos = Object.keys(ERAS).map(Number), c = (ERAS as any)[clamp(year, Math.min(...anos), Math.max(...anos))];
+  const bigFmt = bigEventFormat(teams);
   const big = c.big.map(t => ({ ...t, ...bigFmt, mandatory: !!t.mandatory }));
   const minors = c.minors.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
@@ -632,45 +260,12 @@ const INFRA_SEED = {
   'SAW':           { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
   'Renegades':     { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 },
 };
-function seedInfra(name) { const s = INFRA_SEED[name]; return s ? { ...s } : { ...INFRA_DEFAULT }; }
-
-/* ---------- LINEUPS (tempo-de-casa real p/ semear química) ----------
-   since = ano de formação do core; recent = reforços (anos de casa); stab = estabilidade.
-   Usado só na criação do jogo p/ dar tempo-junto inicial realista a cada dupla. */
-const LINEUPS = {
-  '2025': {
-    'Vitality':      { since: 2021, stab: 'high',   recent: { ropz: 0.4, mezii: 1.7, flameZ: 1.9 } },
-    'Spirit':        { since: 2022, stab: 'high',   recent: { sh1ro: 1.5, donk: 1.5, zont1x: 1.5 } },
-    'Falcons':       { since: 2025, stab: 'medium', recent: { m0NESY: 0.2, kyousuke: 0.05 } },
-    'MOUZ':          { since: 2022, stab: 'high',   recent: { Spinx: 0.4, Brollan: 1.4 } },
-    'Natus Vincere': { since: 2023, stab: 'high',   recent: { w0nderful: 1.5 } },
-    'FaZe':          { since: 2021, stab: 'medium', recent: { EliGE: 0.4, frozen: 1.5 } },
-    'G2':            { since: 2025, stab: 'low',    recent: {} },
-    'FURIA':         { since: 2022, stab: 'medium', recent: { molodoy: 1, YEKINDAR: 1, FalleN: 1 } },
-    'The MongolZ':   { since: 2023, stab: 'high',   recent: { Senzu: 1.5 } },
-    'Astralis':      { since: 2023, stab: 'medium', recent: { device: 0.5 } },
-    'Liquid':        { since: 2024, stab: 'low',    recent: { NertZ: 0.4, siuhy: 0.3, ultimate: 1 } },
-    'Heroic':        { since: 2024, stab: 'medium', recent: { SunPayus: 0.05, tN1R: 0.05 } }, // trio ex-Sangal desde 2024
-    'Aurora':        { since: 2023, stab: 'high',   recent: {} },
-    'BetBoom':       { since: 2023, stab: 'medium', recent: { Boombl4: 0.05, Ax1Le: 0.05, Magnojez: 0.8 } }, // zorte+s1ren core 2023
-    'Virtus.pro':    { since: 2022, stab: 'medium', recent: { electroNic: 1, mir: 0.2, Perfecto: 0.1 } },
-    'Cloud9':        { since: 2024, stab: 'low',    recent: { HeavyGod: 0.5, ICY: 0.4, sdy: 0.2, swiftik: 0.2 } }, // remontagem CIS
-  },
-  '2019': {
-    'Astralis':      { since: 2016, stab: 'high',   recent: { Magisk: 1.5 } },
-    'Natus Vincere': { since: 2017, stab: 'medium', recent: { Boombl4: 0.6 } },
-    'Team Liquid':   { since: 2016, stab: 'high',   recent: { NAF: 1, Stewie2K: 0.5 } },
-    'Vitality':      { since: 2018, stab: 'medium', recent: { ALEX: 0.5 } },
-    'MIBR':          { since: 2015, stab: 'low',    recent: { kng: 0.4 } },
-    'FaZe':          { since: 2017, stab: 'low',    recent: { AdreN: 0.2 } },
-    'mousesports':   { since: 2017, stab: 'low',    recent: { karrigan: 0.3, woxic: 0.3, frozen: 0.3 } },
-    'ENCE':          { since: 2018, stab: 'medium', recent: {} },
-    'EG':            { since: 2017, stab: 'high',   recent: { tarik: 0.6, stanislaw: 0.1 } },
-    'fnatic':        { since: 2017, stab: 'low',    recent: { Golden: 0.3, flusha: 0.3 } },
-    'NRG/100T':      { since: 2018, stab: 'medium', recent: {} },
-    'Renegades':     { since: 2015, stab: 'medium', recent: { jkaem: 1, Liazz: 0.3, Gratisfaction: 0.3 } },
-  },
-};
+function seedInfra(name, rep) {
+  const s = INFRA_SEED[name]; if (s) return { ...s };
+  if (rep >= 88) return { hq: 3, treino: 3, analista: 2, psico: 1, nutri: 1, fisio: 1, midia: 2 };
+  if (rep >= 76) return { hq: 2, treino: 2, analista: 1, psico: 0, nutri: 0, fisio: 0, midia: 1 };
+  return { ...INFRA_DEFAULT };
+}
 
 /* Caixa inicial REALISTA por org (estimativas em milhões, baseadas no porte/backing real ~2024-25;
    finanças de e-sports não são públicas, então são aproximações). Fallback por curva de reputação. */
@@ -681,8 +276,8 @@ const REAL_BUDGETS_2025 = {
   M80: 2.5, Monte: 2, 'Rare Atom': 2, 'Lynn Vision': 1.5, SAW: 1.5, B8: 1.5, Wildcard: 1.2, MIBR: 4,
 };
 function repBudgetM(rep) { return 0.6 + Math.pow(Math.max(0, (rep - 55)) / 42, 2.5) * 30; }   // curva não-linear (M)
-function budgetFor(name, rep) {
-  const m = REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
+function budgetFor(name, rep, year) {
+  const m = year >= 2023 && REAL_BUDGETS_2025[name] != null ? REAL_BUDGETS_2025[name] : repBudgetM(rep);
   return Math.round(m * 1e6);
 }
 export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 3000000, coachName = '') {
@@ -691,8 +286,9 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   const foundedAt = new Date(startY, 0, 2).getTime();
   const world = era.teams.map((t, i) => {
     const players = t.players.map(p => buildPlayer(p));
-    return { id: i, name: t.name, country: t.country, rep: t.rep, budget: budgetFor(t.name, t.rep), roster: players, coach: makeCoach(t.name),
-      infra: seedInfra(t.name), foundedDate: foundedAt,
+    return { id: i, name: t.name, country: t.country, rep: t.rep, budget: budgetFor(t.name, t.rep, startY), roster: players, coach: makeCoach(t.name, t.coach || makeRegenName()),   // time sem técnico na época ganha um fictício
+     
+      infra: seedInfra(t.name, t.rep), foundedDate: foundedAt,
       morale: 65, points: Math.round(t.rep * 10 + rnd(-30, 30)), isUser: false, history: [] };
   });
   let userTeamObj;
@@ -709,7 +305,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   G = {
     era: eraKey, year: startY, date: new Date(startY, 0, 2),
     diff, world, userId: userTeamObj.id,
-    calendar: buildCalendar(startY, eraKey),
+    calendar: buildCalendar(startY, world.length),
     freeAgents: [],
     marketBaseline: world.reduce((s, t) => s + (t.budget || 0), 0),   // total de caixa do mundo na largada (ref. p/ inflação de mercado)
     news: [], chemistry: {}, pendingEvent: null, retiredNames: [],
@@ -717,7 +313,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
     transferLog: [], seenEasterEggs: [], negotiations: []
   };
   G.freeAgents = makeFreeAgents(eraKey, teamIdx < 0 ? 26 : 16);  // scratch tem mercado mais rico p/ montar o time do zero
-  world.forEach(t => initChemistry(t, eraKey, startY)); // semeia tempo-de-casa real p/ todos
+  world.forEach(t => initChemistry(t)); // semeia tempo-de-casa real p/ todos
   normalizeState();
   // normalizeState() acima já semeou a carteira de patrocínios (seedSponsors) para o time novo
   G.nextEventDay = G.date.getTime() + rnd(90, 200) * DAY_MS;             // primeiro evento aleatório em ~3–7 meses
@@ -828,7 +424,7 @@ function makeRegenName() {
   return n;
 }
 function makeFreeAgents(eraKey, n) {
-  const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
+  const nats = eraNats(eraKey);
   const roles = ROLES.slice();
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
@@ -848,7 +444,7 @@ function makeFreeAgents(eraKey, n) {
    - TEMPO_JUNTO: curva de familiaridade com retorno decrescente; cresce no save.
    - HUMOR: deriva semanal por traits/idioma + choques de resultado (vitória/derrota).
    O estado evolutivo por dupla fica em team.chemState[key] = { td: diasJuntos, mood }.    */
-const LANG_FAM = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', bg: 'sl', kz: 'sl', by: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', ee: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', br: 'pt', pt: 'pt', fr: 'fr', es: 'es', ar: 'es' };
+const LANG_FAM = { ru: 'sl', ua: 'sl', pl: 'sl', cz: 'sl', sk: 'sl', sr: 'sl', bg: 'sl', kz: 'sl', by: 'sl', ba: 'sl', hr: 'sl', me: 'sl', si: 'sl', mk: 'sl', uz: 'sl', dk: 'sc', se: 'sc', no: 'sc', fi: 'sc', ee: 'sc', us: 'en', ca: 'en', uk: 'en', au: 'en', nz: 'en', ie: 'en', za: 'en', sg: 'en', br: 'pt', pt: 'pt', fr: 'fr', be: 'fr', es: 'es', ar: 'es', cl: 'es', uy: 'es', gt: 'es', mx: 'es', de: 'de', ch: 'de', at: 'de', cn: 'zh', hk: 'zh', tw: 'zh' };
 
 /* Duplas reais — sinergia documentada (very strong=+16, strong=+9, fraca=-6).
    Chave por apelido, ordem-independente. Vale tanto pra 2025 quanto 2019;
@@ -885,7 +481,9 @@ const DUOS = {
   'daps|Ethan': 9, 'daps|FugLy': -6,
   'AZR|jks': 16, 'jks|Liazz': 9, 'jkaem|jks': 9, 'AZR|Gratisfaction': -6,
 };
-function duoMod(a, b) { return DUOS[a.n + '|' + b.n] ?? DUOS[b.n + '|' + a.n] ?? 0; }
+const duoNick = n => n.toLowerCase().replace('dev1ce', 'device');   // mesma pessoa, grafias de épocas diferentes
+const DUO_MAP = Object.fromEntries(Object.entries(DUOS).map(([k, v]) => [duoNick(k), v]));
+function duoMod(a, b) { const x = duoNick(a.n), y = duoNick(b.n); return DUO_MAP[x + '|' + y] ?? DUO_MAP[y + '|' + x] ?? 0; }
 
 /* tempo junto -> bônus de química (familiaridade, retorno decrescente, teto ~13) */
 function tenureBonus(days) { const yrs = Math.max(0, days) / 365; return Math.round(13 * (1 - Math.exp(-yrs / 1.6))); }
@@ -947,20 +545,13 @@ function computeChemistry(team) {
   return team.chemistry;
 }
 
-/* semeia o tempo-de-casa real no início do jogo a partir de LINEUPS (pesquisa) */
-function initChemistry(team, eraKey, startYear) {
+/* semeia o tempo-de-casa real no início do jogo a partir de `casa` (anos de time) */
+function initChemistry(team) {
   team.chemState = {};
-  const info = (LINEUPS[eraKey] || {})[team.name];
-  const since = info ? info.since : startYear;          // sem dado -> nasce frio
-  const recent = (info && info.recent) || {};
-  const stabBias = info ? ({ high: 2, medium: 0, low: -2 }[info.stab] ?? 0) : 0;
   const r = team.roster.filter(p => !p.benched);
   for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
-    const a = r[i], b = r[j];
-    const ta = recent[a.n] != null ? recent[a.n] : (startYear - since);
-    const tb = recent[b.n] != null ? recent[b.n] : (startYear - since);
-    const yrs = Math.max(0, Math.min(ta, tb));          // juntos só desde o mais recente
-    team.chemState[pairKey(a, b)] = { td: Math.round(yrs * 365), mood: stabBias };
+    const yrs = Math.min(r[i].casa || 0, r[j].casa || 0);   // juntos só desde o mais recente
+    team.chemState[pairKey(r[i], r[j])] = { td: Math.round(yrs * 365), mood: yrs >= 2 ? 2 : 0 };
   }
   computeChemistry(team);
 }
@@ -1118,7 +709,7 @@ function rolloverYears() {
   let rolled = false;
   while (G.date.getFullYear() > G.year) {
     G.year++;
-    G.calendar = G.calendar.concat(buildCalendar(G.year, G.era));
+    G.calendar = G.calendar.concat(buildCalendar(G.year, G.world.length));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
@@ -1170,7 +761,7 @@ function isWindowOpen() { const m = G.date.getMonth(); return m === 0 || m === 5
 export { isWindowOpen };
 /* jovens promessas (16-19a, sk baixo mas potencial pra crescer) — sangue novo anual no mercado */
 function makeYoungProspects(eraKey, n) {
-  const nats = eraKey === '2025' ? ['fr', 'dk', 'se', 'us', 'br', 'ua', 'ru', 'fi', 'pl', 'de', 'il', 'tr'] : ['se', 'dk', 'us', 'br', 'fr', 'ua', 'ru', 'fi', 'no', 'ca'];
+  const nats = eraNats(eraKey);
   const out = []; const used = usedNames();
   for (let i = 0; i < n; i++) {
     let nm = makeRegenName(); let g = 0; while (used.has(nm) && g++ < 50) nm = makeRegenName();
@@ -3170,7 +2761,7 @@ export function seriesNeed() { return Math.floor(M.series.bo / 2) + 1; }
 
 function travelCost(t, team) {
   const home = team.country;
-  const far = ['us', 'ca', 'br', 'mn', 'au', 'sr'];
+  const far = ['us', 'ca', 'br', 'ar', 'cl', 'au', 'mn', 'cn', 'hk', 'sg', 'th', 'in', 'sa', 'ae', 'kz'];
   let c = 2;
   if (t.country !== home) c += 2;
   if (far.includes(t.country) && !far.includes(home)) c += 3;

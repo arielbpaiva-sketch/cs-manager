@@ -5,7 +5,8 @@ import { fieldColor } from '@/theme'
 import { teamPrimaryHSL } from '@/engine'
 import { NEWS_KIND, newsKind, newsAccent, parseDetail, newsByline } from './news-kind'
 import type { NewsBlock } from './news-kind'
-import { PlayerPhoto, playerPhoto } from './PlayerAvatar'
+import { PlayerPhoto } from './PlayerAvatar'
+import { playerPhoto } from './photo-focus'
 import { TeamPlate, teamLogo } from './primitives'
 
 /** De quem a notícia fala: jogador com foto primeiro, depois a organização citada. */
@@ -15,8 +16,8 @@ export function newsSubject(n: any): { player: any | null; team: string | null }
   const has = (name: string) => { const i = txt.indexOf(name); return i > 0 && !/[\wÀ-ú]/.test(txt[i - 1]) && !/[\wÀ-ú]/.test(txt[i + name.length]) }
   const user = E.userTeam()
   let player: any = null
-  for (const t of [user, ...g.world.filter((t: any) => t !== user)]) { player = t?.roster.find((p: any) => playerPhoto(p.n) && has(p.n)); if (player) break }
-  if (!player) player = (g.freeAgents || []).find((p: any) => playerPhoto(p.n) && has(p.n)) || null
+  for (const t of [user, ...g.world.filter((t: any) => t !== user)]) { player = t?.roster.find((p: any) => playerPhoto(p) && has(p.n)); if (player) break }
+  if (!player) player = (g.freeAgents || []).find((p: any) => playerPhoto(p) && has(p.n)) || null
   let at = 1e9, team: string | null = null
   for (const t of g.world) if (teamLogo(t.name) && has(t.name) && txt.indexOf(t.name) < at) { at = txt.indexOf(t.name); team = t.name }
   if (!team && user && has(user.name)) team = user.name

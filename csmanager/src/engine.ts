@@ -2865,7 +2865,7 @@ function negoDims(player, u?, fromTeam?) {
     years,
     { key: 'prize',  ideal: 16 + (ego > 68 ? 6 : 0) + (form > 5 ? 3 : 0), dir: +1, w: 0.5, step: 1 },
     { key: 'multa',  ideal: idealMulta,                              dir: +1, w: 0.9, step: 5000, cap: 1 },   // cap 1: multa acima do ideal não compra desconto no salário
-    { key: 'buyout', ideal: Math.round(val * (elite ? 2.0 : 2.6) / 1000) * 1000, dir: -1, w: 0.2, step: 1000 },
+    { key: 'buyout', ideal: Math.round(val * (elite ? 2.0 : 2.6) / 1000) * 1000, dir: -1, w: 0.2, step: 1000, cap: 1 },   // cap 1: cláusula abaixo do ideal também não
     { key: 'profit', ideal: 6 + (vet ? 2 : 0),                       dir: +1, w: 0.2, step: 1 },
   ];
 }
@@ -2876,7 +2876,7 @@ const GRIPE = { salary: 'quer salário mais alto', years: 'quer contrato mais lo
 export function contractIdeal(player, u?, fromTeam?) { const o: any = {}; negoDims(player, u, fromTeam).forEach(x => o[x.key] = x.ideal); return o; }
 /** paciência inicial (energia da negociação). Some conforme a fadiga progressiva; alto = aguenta mais. */
 export function contractPatience(player) { const ego = player.ego || 50; return clamp(100 + (ego < 55 ? 18 : 0) + (player.age <= 23 ? 12 : 0) - (ego > 72 ? 24 : 0), 60, 140); }
-/** valor do PACOTE vs o ideal (0..1 p/ exibição). Over-pagar um campo compensa outro (teto PACK_CAP; a multa não compensa);
+/** valor do PACOTE vs o ideal (0..1 p/ exibição). Over-pagar um campo compensa outro (teto PACK_CAP; multa e cláusula não compensam);
     violar o piso teimoso (ego alto no salário) derruba tudo. */
 export function offerHappiness(player, offer, u?, fromTeam?) {
   const dims = negoDims(player, u, fromTeam); let wsum = 0, s = 0, stub = false;

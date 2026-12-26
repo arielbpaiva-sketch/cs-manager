@@ -338,6 +338,7 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
     if (res.outcome === 'walk') { E.abandonContract(playerId, negId, res.reason); return }
     setF(res.display); setFeedback(res.feedback); setPatience(res.patience); setLastScore(res.score)
   }
+  const pool = E.prizePool(u) + f.prize   // acima do teto, a fatia é redividida entre os jogadores
   // humor é uma ESTIMATIVA (banda grosseira, com viés por jogador), sem número exato
   const mood = E.contractMoodEstimate(player, f, u, fromTeam)
   const [bg, tx] = mood.band >= 3 ? ['bg-grn', 'text-grn'] : mood.band === 2 ? ['bg-gold', 'text-gold'] : ['bg-red2', 'text-red2']
@@ -363,6 +364,7 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
         </div>
         <Summary rows={[
           ['Custo anual (salário)', fmtFull(f.salary * 12)],
+          ['Premiação somada do elenco', <span className={pool > E.PRIZE_CAP ? 'text-gold' : undefined}>{pool}%{pool > E.PRIZE_CAP ? `, passa do teto de ${E.PRIZE_CAP}%` : ` de ${E.PRIZE_CAP}%`}</span>],
           ['Custo total + luvas', fmtFull(f.salary * 12 * f.years + signing)],
           ['Multa se dispensar antes do fim', fmtFull(f.multa)],
           ['Seu caixa', fmtFull(u.budget)],

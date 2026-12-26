@@ -50,7 +50,7 @@ export default function Setup() {
 
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return
-    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string, 'imported'); r.readAsText(f)
+    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string); r.readAsText(f)
   }
 
   const teams = (DB as any)[era].teams

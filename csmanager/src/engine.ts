@@ -721,7 +721,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   pushNews('serio', 'Imprensa', `${userTeamObj.name} inicia a temporada ${startY}. Expectativa de torcida nas alturas.`);
   pushNews('torcida', 'Torcida', pick([`bora ${userTeamObj.name}!! ano do título eu sinto no ar 🐐`, `se nao ganhar major eu paro de assistir (mentira, nunca paro)`, `confia no processo, confia`]));
   scheduleNext();
-  G.slotName = 'slot_' + (G.date.getTime());
+  G.slotName = newSlotName();
   saveLocal();
   render();
 }
@@ -1778,10 +1778,35 @@ function fireRandomEvent(u) {
   const total = pool.reduce((a, e) => a + (e.w || 1), 0);
   let r = Math.random() * total, chosen = pool[pool.length - 1];
   for (const e of pool) { r -= (e.w || 1); if (r <= 0) { chosen = e; break; } }
-  const obj = chosen.make(ctx);
+  const seed = Math.floor(Math.random() * 1e9);
+  const obj = buildEvent(chosen, ctx, seed);
+  // as escolhas são funções e não cabem no save: guarda a receita para remontar o evento ao carregar
+  obj.src = { i: EVENTS.indexOf(chosen), seed, ids: { p: p.id, p2: p2.id, star: star.id, weak: weak.id, vidro: vidro.id } };
   if (chosen.cat === 'egg' && obj.title && !G.seenEasterEggs.includes(obj.title)) G.seenEasterEggs.push(obj.title);
-  if (!obj.choices) obj.choices = [{ t: 'Entendido', fn: () => {} }];
   G.pendingEvent = obj;
+}
+/* Monta o evento com sorteio reproduzível: mesma seed + mesmos envolvidos = mesmos valores e textos. */
+function buildEvent(def, ctx, seed) {
+  const orig = Math.random; let obj;
+  Math.random = seeded(seed);
+  try { obj = def.make(ctx); } finally { Math.random = orig; }
+  if (!obj.choices) obj.choices = [{ t: 'Entendido', fn: () => {} }];
+  return obj;
+}
+/* Ao carregar: devolve as ações dos botões do evento aberto. Se não der (save antigo, versão diferente,
+   jogador que saiu), descarta o evento em vez de travar a carreira. */
+function restorePendingEvent() {
+  const ev = G.pendingEvent; if (!ev) return;
+  G.pendingEvent = null;
+  const src = ev.src, def = src && EVENTS[src.i], u = userTeam();
+  if (!def || !src.ids) return;
+  const ctx: any = { u, roster: u.roster };
+  for (const k of Object.keys(src.ids)) { ctx[k] = u.roster.find(x => x.id === src.ids[k]); if (!ctx[k]) return; }
+  try {
+    const obj: any = buildEvent(def, ctx, src.seed);
+    if (obj.title !== ev.title) return;
+    obj.src = src; G.pendingEvent = obj;
+  } catch (e) {}
 }
 /* helpers de efeito (encurtam o banco de eventos) */
 const _mo = (u, d) => u.morale = clamp((u.morale || 60) + d);
@@ -1979,8 +2004,10 @@ const EVENTS = [
 ];
 export function resolveEvent(i) {
   const ev = G.pendingEvent; if (!ev) return;
-  ev.choices[i].fn();
-  G.pendingEvent = null; saveLocal(); render();
+  const fn = ev.choices[i] && ev.choices[i].fn;
+  G.pendingEvent = null;
+  if (typeof fn === 'function') fn();
+  saveLocal(); render();
 }
 
 /* ================= CIRCUITO: convites, vagas, pontos ================= */
@@ -2605,7 +2632,7 @@ function forfeitTournament(t) {
   scheduleNext();
 }
 export function exitTournament() { M = null; G.matchToday = null; G.activeTournament = null; saveLocal(); _notify(); }
-export function seriesDone() { const s = M.series; const won = s.usMaps > s.themMaps; chemResultShock(userTeam(), won, Math.abs(s.usMaps - s.themMaps)); onSeriesComplete(won, s.usMaps, s.themMaps); M = null; saveLocal(); _notify(); }
+export function seriesDone() { const s = M.series; if (G.activeTournament) delete G.activeTournament.liveSeries; const won = s.usMaps > s.themMaps; chemResultShock(userTeam(), won, Math.abs(s.usMaps - s.themMaps)); onSeriesComplete(won, s.usMaps, s.themMaps); M = null; saveLocal(); _notify(); }
 /* hook de QA/headless: resolve a partida atual do usuário sem a tela ao vivo (não usado na UI) */
 export function __devResolveUserMatch(won) {
   const at = G.activeTournament; const task = nextUserTask(); if (!task) return;
@@ -2971,8 +2998,25 @@ function endMatch(won) {
     [...M.usP, ...M.themP].forEach(x => { const prev = pm[x.p.id] || 0;
       const next = clamp(Math.round(prev * 0.7 + ((x.tech + x.mental) / 2) * 0.3), -10, 10);
       pm[x.p.id] = next;
-      x.p.momentum = next; x.p.momentumDay = G.date.getTime(); }); }   // persiste p/ carregar entre torneios
-  _notify();
+      x.p.momentum = next; x.p.momentumDay = G.date.getTime(); });   // persiste p/ carregar entre torneios
+    G.activeTournament.liveSeries = snapshotSeries(); }
+  saveLocal(); _notify();
+}
+/* M (a partida) fica fora do save. Ao fim de cada mapa guardamos uma cópia no torneio, para que recarregar
+   volte à tela de fim de mapa com o placar da série, em vez de rejogar a série do zero. */
+function snapshotSeries() {
+  const { opp, t, timer, usP, themP, ...rest } = M;
+  const line = xs => xs.map(({ p, ...x }) => ({ ...x, pid: p.id }));
+  return { ...rest, oppId: opp.id, usP: line(usP), themP: line(themP) };
+}
+function restoreLiveSeries() {
+  const at = G.activeTournament, s = at && at.liveSeries; if (!s) return;
+  const opp = findTeamById(s.oppId);
+  const line = (xs, team) => xs.map(({ pid, ...x }) => ({ ...x, p: team.roster.find(p => p.id === pid) }));
+  const usP = opp ? line(s.usP, userTeam()) : [], themP = opp ? line(s.themP, opp) : [];
+  if (!opp || [...usP, ...themP].some(x => !x.p)) { delete at.liveSeries; return; }
+  const { oppId, ...rest } = s;
+  M = { ...rest, series: { ...s.series, maps: s.series.maps.slice() }, opp, t: at.t, timer: null, usP, themP };
 }
 export function startNextMap() {
   const played = M.series.maps.map(m => m.map);
@@ -3808,11 +3852,14 @@ function idbDel(slot) { return idbOpen().then(db => new Promise((res, rej) => { 
 /* Cache síncrono em memória (mantém listLocalSaves() síncrono p/ a UI) + fila de escrita com debounce. */
 let _savesCache = [];                  // [slot, {name,date,data,savedAt,schemaVersion}][]
 let _saveTimer = null, _pendingEntry = null;
+/* cada carreira tem o próprio slot: nome pelo relógio real, nunca pela data do jogo (igual em toda carreira da era) */
+function newSlotName() { return 'slot_' + Date.now(); }
 function _flushSave() { _saveTimer = null; const e = _pendingEntry; _pendingEntry = null; if (e) idbPut(e).catch(() => {}); }
 function saveLocal() {
   try {
     const slot = G.slotName || 'auto';
     const entry = { slot, name: userTeam().name, date: fmtDate(G.date), data: serialize(), savedAt: Date.now(), schemaVersion: VERSION };
+    if (_pendingEntry && _pendingEntry.slot !== slot) _flushSave();   // trocou de carreira: grava a anterior antes
     _pendingEntry = entry;
     const meta = { name: entry.name, date: entry.date, data: entry.data, savedAt: entry.savedAt, schemaVersion: entry.schemaVersion };
     const i = _savesCache.findIndex(x => x[0] === slot);
@@ -3830,14 +3877,30 @@ export function downloadSave() {
   a.click();
   toast('Save baixado! Use o .json para migrar para outro dispositivo.');
 }
+/* confere o mínimo para o jogo abrir; lança erro se o arquivo não for um save */
+function assertSave(g) {
+  const ok = g && typeof g === 'object' && g.date instanceof Date && !isNaN(g.date.getTime())
+    && Array.isArray(g.calendar) && Array.isArray(g.news)
+    && Array.isArray(g.world) && g.world.every(t => t && Array.isArray(t.roster)) && g.world.some(t => t.id === g.userId);
+  if (!ok) throw new Error('save inválido');
+}
+/* tudo ou nada: se qualquer passo falhar, o jogo aberto continua como estava */
 function _hydrateFromString(txt, slotName) {
-  G = deserialize(txt); G.slotName = slotName || 'imported';
+  const prevG = G, prevM = M;
+  try { _hydrate(txt, slotName); } catch (e) { G = prevG; M = prevM; throw e; }
+}
+function _hydrate(txt, slotName) {
+  const g = deserialize(txt); assertSave(g);
+  G = g; M = null; G.slotName = slotName || newSlotName();
+  // o contador de ids das notícias recomeça a cada abertura: renumera para não repetir id
+  G.news.forEach((n, i) => { n.id = G.news.length - i; }); NEWS_ID = G.news.length + 1;
   if (!(G.nextTournamentDone instanceof Set)) G.nextTournamentDone = new Set(G.nextTournamentDone || []);
   G.world.forEach(t => { t.roster.forEach(p => { if (!p.attrs) p.attrs = deriveAttrs(p); }); });
   normalizeState();
   computeChemistry(userTeam()); scheduleNext();
+  restorePendingEvent(); restoreLiveSeries();
 }
-export function loadFromText(txt, slotName) {
+export function loadFromText(txt, slotName?) {
   try { _hydrateFromString(txt, slotName); saveLocal(); render(); toast('Save carregado!'); }
   catch (e) { toast('Arquivo de save inválido.'); }
 }
@@ -3860,14 +3923,16 @@ export async function bootLoad() {
     await _migrateLegacy();
     const all = await idbAll();
     _savesCache = all.map(e => [e.slot, { name: e.name, date: e.date, data: e.data, savedAt: e.savedAt, schemaVersion: e.schemaVersion }]);
-    const list = listLocalSaves();
-    if (list.length) { _hydrateFromString(list[0][1].data, list[0][0]); loaded = true; }
+    // do mais recente ao mais antigo: um save corrompido não impede de abrir os outros
+    for (const [slot, s] of listLocalSaves()) {
+      try { _hydrateFromString(s.data, slot); loaded = true; break; } catch (e) {}
+    }
   } catch (e) {}
   render();
   return loaded;
 }
 export function newGameReset() { G = null; M = null; render(); }
-export function advance() { advanceDay(true); }
+export function advance() { advanceDay(true); saveLocal(); }
 /** Persist a direct state mutation and re-render (used by UI controls that set tactics/trainMap). */
 export function persist() { saveLocal(); render(); }
 

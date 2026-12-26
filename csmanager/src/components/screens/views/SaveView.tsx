@@ -13,7 +13,7 @@ export default function SaveView() {
   const [ask, setAsk] = useState<null | { title: string; text: string; ok: string; run: () => void }>(null)
   function loadFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return
-    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string, 'imported'); r.readAsText(f)
+    const r = new FileReader(); r.onload = () => E.loadFromText(r.result as string); r.readAsText(f)
   }
   return (
     <>
@@ -41,7 +41,7 @@ export default function SaveView() {
             <label className="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-lg bg-raised px-4 text-base font-bold focus-within:outline focus-within:outline-2 focus-within:outline-foreground hover:bg-foreground hover:text-background"><Upload className="h-4 w-4" />Carregar arquivo<input type="file" accept=".json" className="sr-only" onChange={loadFile} /></label>
           </div>
           <div className="mt-5 flex items-center justify-between border-t pt-3"><span className="text-sm text-muted-foreground">Recomeçar do zero</span>
-            <Button variant="destructive" onClick={() => setAsk({ title: 'Começar um novo jogo?', text: 'Baixe seu save antes para não perder o progresso.', ok: 'Começar novo jogo', run: () => E.newGameReset() })}>Novo jogo</Button></div>
+            <Button variant="destructive" onClick={() => setAsk({ title: 'Começar um novo jogo?', text: 'Sua carreira atual continua guardada na lista de saves do navegador.', ok: 'Começar novo jogo', run: () => E.newGameReset() })}>Novo jogo</Button></div>
         </Panel>
       </div>
       {ask && (

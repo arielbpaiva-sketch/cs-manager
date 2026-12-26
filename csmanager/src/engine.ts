@@ -3430,9 +3430,20 @@ export function renewAsk(p) {
   const egoBump = p.ego > 70 ? 1.12 : 1;
   return Math.round(expected * egoBump / 1000) * 1000;
 }
+/* um contrato por temporada: contratação ou renovação feita neste ano trava a próxima até 1º de janeiro.
+   Devolve a data de liberação, ou null se já pode renovar. */
+export function renewLock(p) {
+  const last = Math.max(p.joinedDay || 0, p.renewedOn || 0);
+  return last && new Date(last).getFullYear() >= G.date.getFullYear() ? new Date(G.date.getFullYear() + 1, 0, 1) : null;
+}
+/* menor salário que ele aceita em qualquer ano da renovação: 80% do atual e 75% do pedido, o que for maior */
+export function renewFloor(p) { return Math.round(Math.max(p.salary * 0.8, renewAsk(p) * 0.75) / 100) * 100; }
 export function submitRenew(playerId, years, y1, step, buyout) {
   const u = userTeam(); const p = u.roster.find(x => x.id == playerId); if (!p) return false;
-  const ask = renewAsk(p);
+  const lock = renewLock(p);
+  if (lock) { toast(`${p.n} já assinou contrato nesta temporada. Volta a negociar em ${fmtDate(lock)}.`); return false; }
+  const ask = renewAsk(p), floor = renewFloor(p);
+  if (Math.min(y1, y1 + step * (years - 1)) < floor) { toast(`${p.n} recusou: não aceita menos de ${fmtFull(floor)}/mês em nenhum ano do contrato.`); return false; }
   const avg = y1 + step * (years - 1) / 2;
   if (avg < ask * 0.88) { toast(`${p.n} recusou: a média salarial (${fmtMoney(Math.round(avg))}) ficou abaixo do esperado (~${fmtMoney(ask)}).`); return false; }
   const sched = []; for (let i = 0; i < years; i++) sched.push(y1 + step * i);

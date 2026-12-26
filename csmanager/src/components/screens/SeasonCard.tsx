@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { E } from '@/store'
-import { teamPrimaryHSL } from '@/engine'
 import { teamLogo } from '@/components/game/primitives'
+import { Modal, ModalFoot, CloseButton } from '@/components/game/Modal'
+import { FOCUS, DEFAULT_FOCUS } from '@/components/game/photo-focus'
 import { Button } from '@/components/ui/button'
-import { Download, Copy, X, Check } from 'lucide-react'
+import { Download, Copy, Check } from 'lucide-react'
+import { plain } from '@/lib/text'
 import photos from '@/player-photos.json'
 
 const PHOTOS = photos as Record<string, string | null>
 const W = 1080, H = 1350
-const GOLD = '#d9a441', BG = '#0b1016', INK = '#eef2f6', MUTE = '#8a96a3'
 
 function loadImg(src: string | null | undefined): Promise<HTMLImageElement | null> {
   return new Promise(res => {
@@ -47,7 +48,7 @@ export default function SeasonCard({ open, onClose, year }: { open: boolean; onC
     let cancelled = false
     ;(async () => {
       const s = seasonStats(year)
-      try { await (document as any).fonts?.ready } catch { /* ignore */ }
+      try { await Promise.all(['900 100px Archivo', '600 30px Archivo'].map(x => document.fonts.load(x))) } catch { /* ignore */ }
       const [crest, mvpPhoto] = await Promise.all([loadImg(teamLogo(s.org)), loadImg(s.mvp ? PHOTOS[s.mvp.name] : null)])
       if (cancelled) return
       const cv = canvasRef.current; if (!cv) return
@@ -76,109 +77,63 @@ export default function SeasonCard({ open, onClose, year }: { open: boolean; onC
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/85 p-4 backdrop-blur-sm animate-in-fade" onClick={onClose}>
-      <div className="flex max-h-[92vh] w-full max-w-sm flex-col items-center gap-3" onClick={e => e.stopPropagation()}>
-        <canvas
-          ref={canvasRef} width={W} height={H}
-          className="w-full max-w-[360px] rounded-2xl border border-border shadow-2xl"
-          style={{ aspectRatio: `${W}/${H}` }}
-        />
-        <div className="flex w-full max-w-[360px] items-center gap-2">
-          <Button className="flex-1 font-bold" onClick={download}><Download className="mr-1.5 h-4 w-4" /> Baixar PNG</Button>
-          <Button variant="secondary" className="flex-1" onClick={copy}>{copied ? <><Check className="mr-1.5 h-4 w-4 text-grn" /> Copiado!</> : <><Copy className="mr-1.5 h-4 w-4" /> Copiar</>}</Button>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Fechar"><X className="h-4 w-4" /></Button>
-        </div>
-        <p className="text-center text-[11px] text-muted-foreground">Mande no grupo e provoque a rapaziada. 🏆</p>
-      </div>
-    </div>
+    <Modal label={`Cartão da temporada ${year}`} width={440} onClose={onClose}>
+      <div className="flex items-center justify-between py-1 pl-5 pr-2"><h2 className="text-base font-bold">Cartão da temporada {year}</h2><CloseButton onClick={onClose} /></div>
+      <div className="flex min-h-0 flex-1 justify-center px-5"><canvas ref={canvasRef} width={W} height={H} role="img" aria-label="Resumo da temporada em imagem" className="max-h-[68vh] w-auto max-w-full" style={{ aspectRatio: `${W}/${H}` }} /></div>
+      <ModalFoot className="mt-4">
+        <Button className="flex-1" onClick={download}><Download />Baixar PNG</Button>
+        <Button variant="secondary" className="flex-1" onClick={copy}>{copied ? <><Check className="text-grn" />Copiado!</> : <><Copy />Copiar</>}</Button>
+        <p className="w-full text-center text-sm text-muted-foreground">Mande no grupo e provoque a rapaziada.</p>
+      </ModalFoot>
+    </Modal>
   )
 }
 
+/** Mesma linguagem da tela: a cor do time ocupa o cartão e o resultado é o maior texto. Cores vêm dos tokens. */
 function drawCard(ctx: CanvasRenderingContext2D, s: any, crest: HTMLImageElement | null, photo: HTMLImageElement | null, isCurrent: boolean, yr: number) {
-  const accent = `hsl(${teamPrimaryHSL(s.org, 62, 52)})`   // verde suave, sem neon
-  const cx = W / 2
-  const crY = 420, crR = 106                                // escudo prominente (como no card colecionável)
+  const css = getComputedStyle(document.documentElement)
+  const tok = (n: string) => `hsl(${css.getPropertyValue(n).trim()})`
+  const TEAM = tok('--team'), INK = tok('--ink'), PLATE = tok('--plate')
+  const M = 72
+  const font = (w: number, size: number, stretch: string) => { ctx.font = `${w} ${size}px Archivo, sans-serif`; (ctx as any).fontStretch = stretch }
+  const text = (str: string, x: number, y: number, size: number, w = 600, stretch = 'normal', color = INK) => { font(w, size, stretch); ctx.fillStyle = color; ctx.fillText(str, x, y) }
+  const fit = (str: string, max: number, start: number, w: number, stretch: string) => { let z = start; while (z > 40) { font(w, z, stretch); if (ctx.measureText(str).width <= max) break; z -= 4 } return z }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
+  ctx.fillStyle = TEAM; ctx.fillRect(0, 0, W, H)
 
-  // fundo escuro + brilho sutil atrás do escudo (sem a "bola" gigante)
-  const g = ctx.createLinearGradient(0, 0, 0, H)
-  g.addColorStop(0, '#0e141b'); g.addColorStop(1, BG)
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
-  const glow = ctx.createRadialGradient(cx, crY, 30, cx, crY, 320)
-  glow.addColorStop(0, `hsl(${teamPrimaryHSL(s.org, 55, 55)} / 0.16)`); glow.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H)
+  // topo: logo sobre a placa, time e ano
+  ctx.fillStyle = PLATE; ctx.beginPath(); ctx.roundRect(M, M, 168, 168, 14); ctx.fill()
+  if (crest) { const k = Math.min(140 / crest.width, 140 / crest.height); ctx.drawImage(crest, M + 84 - crest.width * k / 2, M + 84 - crest.height * k / 2, crest.width * k, crest.height * k) }
+  else { ctx.textAlign = 'center'; text((s.org[0] || '?').toUpperCase(), M + 84, M + 122, 110, 900, 'expanded'); ctx.textAlign = 'left' }
+  text(s.org, M + 200, M + 82, fit(s.org, W - M * 2 - 200, 72, 900, 'expanded'), 900, 'expanded')
+  text(`Temporada ${yr}`, M + 200, M + 140, 40, 600)
 
-  // moldura Art Deco (linha dupla dourada)
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.strokeRect(40, 40, W - 80, H - 80)
-  ctx.lineWidth = 1; ctx.strokeRect(54, 54, W - 108, H - 108)
+  // herói: melhor resultado
+  const label = s.titles > 0 ? `${s.titles} ${s.titles > 1 ? 'títulos' : 'título'} no ano, o maior deles` : (s.best ? 'Melhor campanha' : 'Temporada')
+  const hero = s.best ? (s.best.champion ? 'CAMPEÃO' : plain(s.best.posLabel || s.best.placement || 'Disputou')) : 'EM ANDAMENTO'
+  text(label, M, 372, 40, 600)
+  const hs = fit(hero, W - M * 2, 230, 900, 'expanded')
+  text(hero, M - 6, 372 + hs * 0.92, hs, 900, 'expanded')
+  const under = 372 + hs * 0.92
+  if (s.best?.t) text(s.best.t, M, under + 66, fit(s.best.t, W - M * 2, 48, 700, 'normal'), 700)
 
-  const center = (str: string, y: number, size: number, color = INK, weight = '700', spacing = 0) => {
-    ctx.font = `${weight} ${size}px 'Oswald','Arial Narrow',sans-serif`
-    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-    try { (ctx as any).letterSpacing = spacing ? `${spacing}px` : '0px' } catch { /* ignore */ }
-    ctx.fillText(str, cx, y)
-    try { (ctx as any).letterSpacing = '0px' } catch { /* ignore */ }
+  // faixa de tinta com a foto do destaque
+  const y0 = 760
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(0, y0 + 70); ctx.lineTo(W, y0 - 40); ctx.lineTo(W, H); ctx.lineTo(0, H); ctx.fill()
+  if (s.mvp && photo) {
+    const [fx, fy, fh] = FOCUS[s.mvp.name] || DEFAULT_FOCUS
+    const bw = 470, bh = 560, bx = W - bw, by = H - bh
+    const scale = Math.max((bh * 0.5) / (photo.height * fh / 100), bh / photo.height, bw / photo.width)
+    const pw = photo.width * scale, ph = photo.height * scale
+    const px = Math.min(bx, Math.max(bx + bw - pw, bx + bw / 2 - pw * fx / 100)), py = Math.min(by, Math.max(by + bh - ph, by + bh * 0.42 - ph * fy / 100))
+    ctx.save(); ctx.beginPath(); ctx.rect(bx, by, bw, bh); ctx.clip(); ctx.drawImage(photo, px, py, pw, ph); ctx.restore()
   }
-  const rule = (y: number) => {
-    const w = 300
-    const grad = ctx.createLinearGradient(cx - w, y, cx + w, y)
-    grad.addColorStop(0, 'rgba(217,164,65,0)'); grad.addColorStop(0.5, GOLD); grad.addColorStop(1, 'rgba(217,164,65,0)')
-    ctx.strokeStyle = grad; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx - w, y); ctx.lineTo(cx + w, y); ctx.stroke()
-    ctx.fillStyle = GOLD; ctx.save(); ctx.translate(cx, y); ctx.rotate(Math.PI / 4); ctx.fillRect(-6, -6, 12, 12); ctx.restore()
-  }
-
-  const fitFont = (str: string, maxW: number, start: number, weight: string) => {
-    let size = start
-    while (size > 44) { ctx.font = `${weight} ${size}px 'Oswald','Arial Narrow',sans-serif`; if (ctx.measureText(str).width <= maxW) break; size -= 4 }
-    return size
-  }
-
-  center('CS MANAGER · TEMPORADA', 150, 30, GOLD, '600', 8)
-  center(`${s.org.toUpperCase()} · ${yr}`, 222, 54, accent, '800', 1)
-
-  // escudo prominente com anel dourado (imagem ou fallback com inicial)
-  ctx.save(); ctx.beginPath(); ctx.arc(cx, crY, crR, 0, Math.PI * 2); ctx.closePath()
-  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill()
-  if (crest) { ctx.clip(); const d = crR * 1.72; ctx.drawImage(crest, cx - d / 2, crY - d / 2, d, d) }
-  else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 112px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.org[0] || '?').toUpperCase(), cx, crY + 4) }
-  ctx.restore()
-  ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, crY, crR, 0, Math.PI * 2); ctx.stroke()
-
-  // ---- herói: melhor resultado da temporada, em degradê branco→dourado ----
-  const heroLabel = s.titles > 0 ? `${s.titles} ${s.titles > 1 ? 'TÍTULOS' : 'TÍTULO'} · MELHOR` : (s.best ? 'MELHOR CAMPANHA' : 'TEMPORADA')
-  const heroText = s.best ? (s.best.champion ? 'CAMPEÃO' : (s.best.posLabel || s.best.placement || '—')) : 'EM ANDAMENTO'
-  center(heroLabel, 636, 30, MUTE, '600', 6)
-  const hs = fitFont(heroText, 900, 150, '900')
-  ctx.font = `900 ${hs}px 'Oswald','Arial Narrow',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'
-  try { (ctx as any).letterSpacing = '0px' } catch { /* ignore */ }
-  const hy = 776
-  const hg = ctx.createLinearGradient(0, hy - hs * 0.8, 0, hy + 6)
-  hg.addColorStop(0, '#ffffff'); hg.addColorStop(1, GOLD)
-  ctx.fillStyle = hg; ctx.fillText(heroText, cx, hy)
-  if (s.best && s.best.t) center(s.best.t, 848, 36, '#aab4bf', '500')
-
-  rule(924)
-
-  // ---- stats ----
-  let y = 1006
-  center(`${s.played} ${s.played === 1 ? 'torneio jogado' : 'torneios jogados'}`, y, 40, INK, '600'); y += 52
-  if (isCurrent) { center(`Valve Ranking · #${s.rank} do mundo`, y, 36, accent, '700'); y += 52 }
-
-  // ---- MVP centralizado (rótulo + foto/inicial + nome + rating) ----
   if (s.mvp) {
-    rule(y + 2); y += 66
-    center('MVP DA TEMPORADA', y, 26, MUTE, '600', 6); y += 62
-    const pr = 46
-    ctx.font = `800 46px 'Oswald',sans-serif`; const nameW = ctx.measureText(s.mvp.name).width
-    ctx.font = `600 30px 'Oswald',sans-serif`; const ratStr = `  ·  ${s.mvp.avg.toFixed(2)}`; const ratW = ctx.measureText(ratStr).width
-    const sx = cx - (pr * 2 + 20 + nameW + ratW) / 2, pcy = y - 8
-    ctx.save(); ctx.beginPath(); ctx.arc(sx + pr, pcy, pr, 0, Math.PI * 2); ctx.closePath()
-    if (photo) { ctx.clip(); ctx.drawImage(photo, sx, pcy - pr, pr * 2, pr * 2) }
-    else { ctx.fillStyle = accent; ctx.fill(); ctx.fillStyle = '#0b1016'; ctx.font = `800 40px 'Oswald',sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((s.mvp.name[0] || '?').toUpperCase(), sx + pr, pcy + 2) }
-    ctx.restore()
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx + pr, pcy, pr, 0, Math.PI * 2); ctx.stroke()
-    const tx = sx + pr * 2 + 20
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
-    ctx.font = `800 46px 'Oswald',sans-serif`; ctx.fillStyle = INK; ctx.fillText(s.mvp.name, tx, pcy + 15)
-    ctx.font = `600 30px 'Oswald',sans-serif`; ctx.fillStyle = GOLD; ctx.fillText(ratStr, tx + nameW, pcy + 15)
+    text('MVP da temporada', M, 930, 36, 600, 'normal', PLATE)
+    text(s.mvp.name, M, 1006, fit(s.mvp.name, photo ? W - 470 - M * 1.4 : W - M * 2, 80, 900, 'expanded'), 900, 'expanded', TEAM)
+    text(`rating ${s.mvp.avg.toFixed(2)}`, M, 1056, 40, 600, 'normal', PLATE)
   }
+  text(`${s.played} ${s.played === 1 ? 'torneio jogado' : 'torneios jogados'}`, M, 1186, 40, 700, 'normal', PLATE)
+  if (isCurrent) text(`${s.rank}º no Valve Ranking`, M, 1238, 40, 700, 'normal', PLATE)
+  text('CS Manager', M, H - M + 18, 28, 600, 'normal', PLATE)
 }

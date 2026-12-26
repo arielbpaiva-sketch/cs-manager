@@ -275,6 +275,7 @@ function RenewModal({ playerId }: { playerId: number }) {
         <Summary rows={[
           ['Progressão', sched.map((s, i) => `A${i + 1} ${fmtMoney(s)}`).join(', ')],
           ['Custo total estimado', fmtMoney(total)],
+          ['Multa se dispensar', fmtMoney(E.renewedMulta(p, y1, years))],
           ['Aceite provável', <span className={ok ? 'text-grn' : 'text-red2'}>{ok ? 'sim' : 'média abaixo do pedido'}</span>],
         ]} />
       </ModalBody>
@@ -360,6 +361,7 @@ function ContractModal({ playerId, fromTeamId, negId }: { playerId: number; from
         <Summary rows={[
           ['Custo anual (salário)', fmtFull(f.salary * 12)],
           ['Custo total + luvas', fmtFull(f.salary * 12 * f.years + signing)],
+          ['Multa se dispensar antes do fim', fmtFull(f.multa)],
           ['Seu caixa', fmtFull(u.budget)],
         ]} />
       </ModalBody>

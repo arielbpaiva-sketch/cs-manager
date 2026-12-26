@@ -181,7 +181,7 @@ export default function PlayerCard({ player, initialTab = 'geral' }: { player: a
             <Col title="Contrato">
               <Attr2 label="Salário" value={isUserP ? `${fmtMoney(p.salary)}/mês` : `~${moneyBand(p.salary, 0.5)}/mês`} />
               <Attr2 label="Duração" value={isUserP ? `${p.contract} ano(s) · fim ${G.year + p.contract}` : '?'} />
-              <Attr2 label="Multa rescisória" value={isUserP ? fmtMoney(p.value * 2) : `~${moneyBand(p.value * 2, 0.4)}`} />
+              <Attr2 label="Multa rescisória" value={isUserP ? fmtMoney(E.releaseFee(p)) : `~${moneyBand(p.value * 2, 0.4)}`} />
               <Attr2 label="Cláusula (buyout)" value={fmtMoney(p.buyout || p.value * 3)} />
               <Attr2 label="% Premiação" value={isUserP ? `${p.prizeShare}%` : '?'} />
               <Attr2 label="% Lucro org" value={isUserP ? `${p.profitShare}%` : '?'} />

@@ -991,6 +991,11 @@ function chemResultShock(team, won, mapsDiff) {
 /* ---------------- state helpers ---------------- */
 const userTeam = () => G.world.find(t => t.isUser);
 export { userTeam };
+/* DIFICULDADE: pontos de força que o time do usuário recebe durante os torneios. No Difícil ele joga com as regras da IA, sem ajuda.
+   O caixa inicial também varia (newGameFromTeam). */
+const DIFF_STRENGTH = { facil: 6, normal: 3, dificil: 0 };
+/* escala da chance de vencer um round: calibrada para a partida ao vivo e a simulada (simMapAI) darem a mesma chance por mapa */
+const ROUND_SCALE = 80;
 function teamStrength(team, opts: any = {}) {
   const five = startingFive(team);
   if (!five.length) return 30;
@@ -998,7 +1003,7 @@ function teamStrength(team, opts: any = {}) {
   s += (computeChemistry(team) - 50) * 0.18;
   s += (team.morale - 60) * 0.12;
   s += (team.infra.treino * 0.4 + team.infra.analista * 0.3 + team.infra.psico * 0.25 + team.coach.tactic * 0.06); // infra pesa menos que química (swing ~2-3 pts)
-  if (team.isUser && G && G.activeTournament) s += clamp((G.activeTournament.userMom || 0) * 0.4, -3, 3);
+  if (team.isUser && G && G.activeTournament) s += clamp((G.activeTournament.userMom || 0) * 0.4, -3, 3) + (DIFF_STRENGTH[G.diff] ?? DIFF_STRENGTH.normal);
   if (opts.tacticBonus) s += opts.tacticBonus;
   return s;
 }
@@ -1024,7 +1029,7 @@ function sideMod(team, side, map) { const tilt = (MAP_SIDE[map] || 0) + compLean
 // leitura por lado p/ a UI: % estimada de round ganho em cada lado vs um adversário mediano-forte
 function mapSideOutlook(team, map) {
   const base = teamStrength(team) + teamMapStrength(team, map) * 0.22; const REF = 82;
-  const pct = side => clamp(Math.round(100 / (1 + Math.pow(10, -((base + sideMod(team, side, map)) - REF) / 22))), 15, 85);
+  const pct = side => clamp(Math.round(100 / (1 + Math.pow(10, -((base + sideMod(team, side, map)) - REF) / ROUND_SCALE))), 15, 85);
   const t = pct('T'), ct = pct('CT'); return { t, ct, strong: t >= ct ? 'T' : 'CT', diff: Math.abs(t - ct) };
 }
 export { sideMod, mapSideOutlook };
@@ -1253,10 +1258,20 @@ function developPlayers() {
     p.attrs = deriveAttrs(p); p.ov = overall(p); p.value = valueOf(p);
   });
 }
+/* puxa um valor um pouco para a base, sempre em número inteiro (a fração vira chance de andar 1) */
+function pullTo(v, base, rate) {
+  const step = (base - v) * rate, whole = Math.trunc(step);
+  return v + whole + (Math.random() < Math.abs(step - whole) ? Math.sign(step) : 0);
+}
+/* todo dia, em todos os times: a forma oscila, e forma e moral voltam aos poucos ao normal (sem isso, vencer virava bola de neve) */
 function driftForm() {
-  userTeam().roster.forEach(p => {
-    p.form = clamp((p.form || 0) + rnd(-3, 3), -25, 25);
-    if (p.tr.includes('inconsistente') && Math.random() < .15) p.form = clamp(p.form + rnd(-15, 15), -25, 25);
+  G.world.forEach(t => {
+    t.roster.forEach(p => {
+      p.form = clamp((p.form || 0) + rnd(-3, 3), -25, 25);
+      if (p.tr.includes('inconsistente') && Math.random() < .15) p.form = clamp(p.form + rnd(-15, 15), -25, 25);
+      p.form = pullTo(p.form, 0, 0.03);
+    });
+    t.morale = pullTo(t.morale ?? 65, 65, 0.02);
   });
 }
 function frustrationTick() {
@@ -2253,6 +2268,8 @@ function writeEventCareer(team, placement, at) {
 }
 /* pontos/histórico de um time pela colocação final num evento */
 function awardTeamPlacement(t, at, team, placement) {
+  team.morale = clamp(team.morale + placementMorale(placement));
+  team.roster.forEach(p => p.form = clamp((p.form || 0) - travelCost(t, team), -25, 25));
   addTeamResult(team, placementPoints(t, placement));
   team.lastPlayedDate = G.date.getTime();
   if (placement === 1) team.history.push({ t: at.tName, year: at.year, result: '🏆', placement: 'Campeão' });
@@ -2307,6 +2324,7 @@ function simSeriesAI(a, b, bo) { const need = Math.floor(bo / 2) + 1; let aw = 0
 function simSeriesFull(a, b, bo) {
   const r = simSeriesAI(a, b, bo); const need = Math.floor(bo / 2) + 1;
   const ws = need, ls = bo === 1 ? 0 : rnd(0, need - 1);
+  if (!a.isUser && !b.isUser) { aiSeriesEffects(a, r.aWon, ws - ls); aiSeriesEffects(b, !r.aWon, ws - ls); }
   return { winnerId: r.aWon ? a.id : b.id, ws, ls };
 }
 function setMatchResult(m, winnerId, ws, ls) {
@@ -2466,11 +2484,15 @@ export function playNextTournamentMatch() {
   at._currentTask = task;
   openMatchSetup(findTeamById(task.oppId), at.t, { stage: task.label, bo: task.bo });
 }
-function applySeriesEffects(won) { const u = userTeam(); u.morale = clamp(u.morale + (won ? 4 : -3)); u.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
+/* vitória e derrota mexem na moral, na forma e no entrosamento: mesma regra para o usuário e para a IA */
+function aiSeriesEffects(team, won, mapsDiff) { applySeriesEffects(team, won); chemResultShock(team, won, mapsDiff); }
+function placementMorale(placement) { return placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4; }
+function applySeriesEffects(team, won) { team.morale = clamp(team.morale + (won ? 4 : -3)); team.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
 function onSeriesComplete(won, usMaps, themMaps) {
   const at = G.activeTournament; const task = at._currentTask; const uid = userTeam().id; const opp = findTeamById(task.oppId);
   if (opp) at.userLastMatch = { oppName: opp.name, oppCountry: opp.country, us: usMaps, them: themMaps, won, round: at.stage === 'playoffs' ? task.label : 'Fase Suíça' };
-  applySeriesEffects(won);
+  applySeriesEffects(userTeam(), won);
+  if (opp) aiSeriesEffects(opp, !won, Math.abs(usMaps - themMaps));
   at.userMom = clamp(at.userMom + (won ? 2 : -2), -6, 6);
   const ws = Math.max(usMaps, themMaps), ls = Math.min(usMaps, themMaps);
   if (at.stage === 'swiss') {
@@ -2511,7 +2533,7 @@ function finishTournament(placement, label) {
   if (t.major) { const sticker = stickerRevenue(u); u.budget += sticker; recordFinance('in', 'comercial', sticker, `Adesivos do Major · ${at.tName}`); }   // receita de marca, não é premiação dividida com jogadores
   u.lastPlayedDate = G.date.getTime();
   onSponsorTournament(u, placement, at);   // trackers da temporada + avalia demandas de Major dos patrocinadores
-  u.morale = clamp(u.morale + (placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4));
+  u.morale = clamp(u.morale + placementMorale(placement));
   const kda = at.userKDA || {}; const standouts = [];
   u.roster.forEach(p => { const e = kda[p.id]; if (!e || e.maps === 0) return;
     const kd = e.k / Math.max(1, e.d); const rating = ratingFromKD(kd, placement);
@@ -2559,7 +2581,7 @@ function finishTournament(placement, label) {
   }
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
-  u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
+  u.roster.forEach(p => p.form = clamp(p.form - travelCost(t, u), -25, 25));
   scheduleNext();
 }
 function stageLabelT(at) {
@@ -2881,7 +2903,7 @@ function roundWinProb() {
   us += teamPerf(M.usP) * 0.30; them += teamPerf(M.themP) * 0.30;
   const noise = (Math.random() + Math.random() + Math.random() - 1.5) * 5.2;
   const diff = us - them + noise;
-  let p = 1 / (1 + Math.pow(10, -diff / 22));
+  let p = 1 / (1 + Math.pow(10, -diff / ROUND_SCALE));
   return clamp(p, 0.38, 0.62);   // round é coinflip: limita o domínio por round p/ permitir zebra ao longo do mapa
 }
 function wpick(items, weightFn) { let tot = 0; const ws = items.map(it => { const w = Math.max(0.05, weightFn(it)); tot += w; return w; }); let r = Math.random() * tot; for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; } return items[items.length - 1]; }
@@ -3025,7 +3047,6 @@ function endMatch(won) {
     const src = (s.vetoMaps && s.vetoMaps.length) ? s.vetoMaps.filter(m => !played.includes(m)) : MAPS.filter(m => !played.includes(m));
     M.nextMap = pick(src.length ? src : MAPS.filter(m => !played.includes(m)));
   }
-  userTeam().roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25));
   if (G.activeTournament) { const t = G.activeTournament.userKDA || (G.activeTournament.userKDA = {});
     M.usP.forEach(x => { const e = t[x.p.id] || (t[x.p.id] = { k: 0, d: 0, maps: 0 }); e.k += x.k; e.d += x.d; e.maps++; });
     // carrega o momentum do jogador pro próximo mapa/jogo do torneio (sticky, com reversão)
@@ -3147,13 +3168,13 @@ export function setLiveTactic(t) { M.tactic = t; _notify(); }
 export function setLiveAgg(v) { M.aggression = v; _notify(); }
 export function seriesNeed() { return Math.floor(M.series.bo / 2) + 1; }
 
-function travelCost(t) {
-  const home = userTeam().country;
+function travelCost(t, team) {
+  const home = team.country;
   const far = ['us', 'ca', 'br', 'mn', 'au', 'sr'];
   let c = 2;
   if (t.country !== home) c += 2;
   if (far.includes(t.country) && !far.includes(home)) c += 3;
-  if (userTeam().infra.nutri > 0) c -= 2;
+  if (team.infra.nutri > 0) c -= 2;
   return Math.max(1, c);
 }
 

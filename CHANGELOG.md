@@ -6,9 +6,9 @@ Mudanças do circuito de eventos, simulação e QA de realismo.
 - **15 temporadas jogáveis**, de 2012 a 2026, com 28 a 32 times em cada uma. Escalação, idade, tempo de casa e técnico (quando o time tinha um) seguem o principal campeonato daquele ano.
 - **Habilidade por ano**: o mesmo jogador tem nível e perfil diferentes em cada temporada. Cada atributo sobe ou desce conforme o estilo real dele.
 - **Calendário de verdade**: os torneios de cada ano com data, cidade e prêmio. A carreira que passa de um ano pro outro usa o circuito do ano novo; depois de 2026, repete o de 2026. Ano com poucos torneios foi completado com eventos dos anos vizinhos.
-- **Nenhum torneio some mais**: no calendário antigo, eventos com datas sobrepostas eram pulados. Agora um só começa depois que o outro termina.
+- **Datas sem choque**: no calendário novo, um torneio só começa depois que o outro termina.
 - **Fotos novas em alta**, com mais de uma por jogador quando existe: aparece a mais próxima do ano em que o jogo está.
-- **Logos em alta** para 161 dos 166 times.
+- **Logos novos em alta** para 160 dos 166 times.
 - Saves antigos continuam abrindo, com os atributos que já tinham.
 
 ## v2.1 — Financeiro, patrocínios e caixa de entrada

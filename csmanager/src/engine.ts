@@ -167,10 +167,15 @@ function eraNats(eraKey) {
    - fieldSize / bigTeamSlots: nos minors, quantos times do top-16 entram (2-4); resto = times pequenos
    - mandatory: majors — se classificado, participação obrigatória
    - rewardSlot: { targetEventName, places } — vaga direta num evento grande futuro                    */
-function buildCalendar(year) {
+/* o suíço de 16 só fecha com 16 times. Mundo menor (saves antigos de 2019 têm 12) joga os eventos grandes no suíço de 8. */
+function bigEventFormat(teams) {
+  return teams >= 16 ? { format: 'swiss16', fieldSize: 16, playoffSize: 8 } : { format: 'swiss8', fieldSize: 8, playoffSize: 4 };
+}
+function buildCalendar(year, teams) {
   // circuito real daquele ano; depois do último ano conhecido, repete o último
   const anos = Object.keys(ERAS).map(Number), c = (ERAS as any)[clamp(year, Math.min(...anos), Math.max(...anos))];
-  const big = c.big.map(t => ({ ...t, format: 'swiss16', fieldSize: 16, playoffSize: 8, mandatory: !!t.mandatory }));
+  const bigFmt = bigEventFormat(teams);
+  const big = c.big.map(t => ({ ...t, ...bigFmt, mandatory: !!t.mandatory }));
   const minors = c.minors.map(t => ({ ...t, tier: 3, format: 'swiss8', fieldSize: 8, playoffSize: 4, minRank: 99, mandatory: false }));
   return big.concat(minors).map(t => ({ ...t, date: new Date(year, t.m, t.d), end: new Date(year, t.m, t.d + t.len) }))
     .sort((a, b) => a.date - b.date);
@@ -300,7 +305,7 @@ export function newGameFromTeam(eraKey, teamIdx, clubName, diff, startCash = 300
   G = {
     era: eraKey, year: startY, date: new Date(startY, 0, 2),
     diff, world, userId: userTeamObj.id,
-    calendar: buildCalendar(startY),
+    calendar: buildCalendar(startY, world.length),
     freeAgents: [],
     marketBaseline: world.reduce((s, t) => s + (t.budget || 0), 0),   // total de caixa do mundo na largada (ref. p/ inflação de mercado)
     news: [], chemistry: {}, pendingEvent: null, retiredNames: [],
@@ -577,6 +582,11 @@ function chemResultShock(team, won, mapsDiff) {
 /* ---------------- state helpers ---------------- */
 const userTeam = () => G.world.find(t => t.isUser);
 export { userTeam };
+/* DIFICULDADE: pontos de força que o time do usuário recebe durante os torneios. No Difícil ele joga com as regras da IA, sem ajuda.
+   O caixa inicial também varia (newGameFromTeam). */
+const DIFF_STRENGTH = { facil: 6, normal: 3, dificil: 0 };
+/* escala da chance de vencer um round: calibrada para a partida ao vivo e a simulada (simMapAI) darem a mesma chance por mapa */
+const ROUND_SCALE = 80;
 function teamStrength(team, opts: any = {}) {
   const five = startingFive(team);
   if (!five.length) return 30;
@@ -584,7 +594,7 @@ function teamStrength(team, opts: any = {}) {
   s += (computeChemistry(team) - 50) * 0.18;
   s += (team.morale - 60) * 0.12;
   s += (team.infra.treino * 0.4 + team.infra.analista * 0.3 + team.infra.psico * 0.25 + team.coach.tactic * 0.06); // infra pesa menos que química (swing ~2-3 pts)
-  if (team.isUser && G && G.activeTournament) s += clamp((G.activeTournament.userMom || 0) * 0.4, -3, 3);
+  if (team.isUser && G && G.activeTournament) s += clamp((G.activeTournament.userMom || 0) * 0.4, -3, 3) + (DIFF_STRENGTH[G.diff] ?? DIFF_STRENGTH.normal);
   if (opts.tacticBonus) s += opts.tacticBonus;
   return s;
 }
@@ -610,7 +620,7 @@ function sideMod(team, side, map) { const tilt = (MAP_SIDE[map] || 0) + compLean
 // leitura por lado p/ a UI: % estimada de round ganho em cada lado vs um adversário mediano-forte
 function mapSideOutlook(team, map) {
   const base = teamStrength(team) + teamMapStrength(team, map) * 0.22; const REF = 82;
-  const pct = side => clamp(Math.round(100 / (1 + Math.pow(10, -((base + sideMod(team, side, map)) - REF) / 22))), 15, 85);
+  const pct = side => clamp(Math.round(100 / (1 + Math.pow(10, -((base + sideMod(team, side, map)) - REF) / ROUND_SCALE))), 15, 85);
   const t = pct('T'), ct = pct('CT'); return { t, ct, strong: t >= ct ? 'T' : 'CT', diff: Math.abs(t - ct) };
 }
 export { sideMod, mapSideOutlook };
@@ -693,14 +703,13 @@ function atStop() {
 }
 const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
-/* Rollover de ano ROBUSTO a saltos de data: um torneio pode empurrar G.date por cima do 1º/jan
-   (finishTournament salta p/ o fim do evento), o que antes pulava a virada e o calendário do ano seguinte
-   NUNCA era gerado (efeito: temporadas alternadas ficavam sem eventos). Aqui recuperamos cada ano perdido. */
+/* Virada de ano robusta a saltos de data: se G.date passar por cima do 1º/jan, recupera cada ano perdido
+   (sem isso o calendário do ano seguinte não era gerado). */
 function rolloverYears() {
   let rolled = false;
   while (G.date.getFullYear() > G.year) {
     G.year++;
-    G.calendar = G.calendar.concat(buildCalendar(G.year));
+    G.calendar = G.calendar.concat(buildCalendar(G.year, G.world.length));
     G.season++;
     G.world.forEach(t => t.minorsThisYear = 0); // cota de minors reinicia a cada temporada
     pushNews('serio', 'Imprensa', `Vira o ano! Temporada ${G.year} começa. Janela de transferências de inverno aberta.`);
@@ -709,6 +718,14 @@ function rolloverYears() {
     rolled = true;
   }
   return rolled;
+}
+/* dois eventos do usuário na mesma data: a estreia no segundo fica para o dia seguinte ao fim do primeiro */
+function postponeDebut(t, current) {
+  const len = t.end.getTime() - t.date.getTime();
+  const next = stripTime(current.end); next.setDate(next.getDate() + 1);
+  t.date = next;
+  if (t.end <= next) t.end = new Date(next.getTime() + len);
+  pushNews('serio', 'Circuito', `As datas do ${t.name} e do ${current.name} batem: ${userTeam().name} estreia no ${t.name} em ${fmtDate(next)}.`);
 }
 function stepOneDay() {
   G.date = new Date(G.date.getTime() + 86400000);
@@ -722,8 +739,10 @@ function stepOneDay() {
   frustrationTick();
   maybeRandomEvent();
   processInvites();
-  const t = G.calendar.find(t => sameDay(G.date, t.date) && !G.nextTournamentDone.has(eventKey(t)));
-  if (t) {
+  const busy = G.matchToday && G.matchToday.tournament;   // torneio que o usuário está jogando enquanto os dias passam
+  G.calendar.filter(t => t !== busy && sameDay(G.date, t.date) && !G.nextTournamentDone.has(eventKey(t))).forEach(t => {
+    if (t.invites == null && !t.fieldLocked) openInvites(t);
+    if (G.matchToday && userParticipates(t)) { postponeDebut(t, G.matchToday.tournament); return; }
     if (!t.fieldLocked) lockField(t);
     if ((t.field || []).includes(userTeam().id)) {
       G.matchToday = { tournament: t };
@@ -734,7 +753,7 @@ function stepOneDay() {
       pushNews('serio', 'Imprensa', champ ? `🏆 ${champ.name} conquista o ${t.name}` : `${t.name} chega ao fim`,
         `${champ ? `A ${champ.name} levantou o troféu do ${t.name}, em ${t.city}, num campeonato que a ${u2.name} ficou de fora.` : `O ${t.name} (${t.city}) foi concluído sem a presença da ${u2.name}.`}\n\nO circuito não para: cada evento redistribui os pontos do ranking mundial. A ${u2.name} aparece agora em #${u2.rank} — ficar de fora dos grandes torneios custa posições e esfria o apelo comercial. De olho no calendário para garantir as próximas vagas.\n\nCampeão: ${champ ? champ.name : '—'}\nSede: ${t.city}\nSeu ranking: #${u2.rank}`);
     }
-  }
+  });
   scheduleNext();
 }
 
@@ -830,10 +849,20 @@ function developPlayers() {
     p.attrs = deriveAttrs(p); p.ov = overall(p); p.value = valueOf(p);
   });
 }
+/* puxa um valor um pouco para a base, sempre em número inteiro (a fração vira chance de andar 1) */
+function pullTo(v, base, rate) {
+  const step = (base - v) * rate, whole = Math.trunc(step);
+  return v + whole + (Math.random() < Math.abs(step - whole) ? Math.sign(step) : 0);
+}
+/* todo dia, em todos os times: a forma oscila, e forma e moral voltam aos poucos ao normal (sem isso, vencer virava bola de neve) */
 function driftForm() {
-  userTeam().roster.forEach(p => {
-    p.form = clamp((p.form || 0) + rnd(-3, 3), -25, 25);
-    if (p.tr.includes('inconsistente') && Math.random() < .15) p.form = clamp(p.form + rnd(-15, 15), -25, 25);
+  G.world.forEach(t => {
+    t.roster.forEach(p => {
+      p.form = clamp((p.form || 0) + rnd(-3, 3), -25, 25);
+      if (p.tr.includes('inconsistente') && Math.random() < .15) p.form = clamp(p.form + rnd(-15, 15), -25, 25);
+      p.form = pullTo(p.form, 0, 0.03);
+    });
+    t.morale = pullTo(t.morale ?? 65, 65, 0.02);
   });
 }
 function frustrationTick() {
@@ -1632,8 +1661,9 @@ function stickerRevenue(u) {
 function eligibleOrder(t, taken) {
   const free = G.world.filter(x => !taken.has(x.id));
   if (t.tier === 3) {
-    const small = free.filter(x => x.rank > 16).sort((a, b) => (a.minorsThisYear - b.minorsThisYear) || (a.rank - b.rank));
-    const big = free.filter(x => x.rank <= 16).sort((a, b) => a.rank - b.rank);
+    const cut = Math.min(16, Math.floor(G.world.length / 2));   // em era pequena, "time pequeno" é a metade de baixo do ranking
+    const small = free.filter(x => x.rank > cut).sort((a, b) => (a.minorsThisYear - b.minorsThisYear) || (a.rank - b.rank));
+    const big = free.filter(x => x.rank <= cut).sort((a, b) => a.rank - b.rank);
     return { small, big };
   }
   return { small: [], big: free.sort((a, b) => a.rank - b.rank) };
@@ -1653,10 +1683,19 @@ function openInvites(t) {
     ord.big.slice(0, t.bigTeamSlots || 2).forEach(x => add(x.id));
     for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
   }
+  // evento grande de 8 vagas (era pequena): 6 pelo ranking e 2 em rodízio, para quem jogou menos eventos grandes no ano
+  if (t.tier < 3 && t.fieldSize === 8) {
+    for (const x of ord.big) { if (invited.length >= 6) break; add(x.id); }
+    const played = id => G.calendar.filter(o => o.tier < 3 && o.date.getFullYear() === t.date.getFullYear()
+      && (o.invites || []).some(iv => iv.teamId === id && iv.status === 'confirmed')).length;
+    eligibleOrder(t, taken).big.map(x => ({ id: x.id, n: played(x.id), rank: x.rank })).sort((a, b) => a.n - b.n || a.rank - b.rank)
+      .slice(0, t.fieldSize - invited.length).forEach(x => add(x.id));
+  }
   // completa o que faltar (qualquer time por ranking)
   for (const x of eligibleOrder(t, taken).big) { if (invited.length >= t.fieldSize) break; add(x.id); }
   for (const x of eligibleOrder(t, taken).small) { if (invited.length >= t.fieldSize) break; add(x.id); }
-  const confDeadline = t.date.getTime() - 30 * DAY_MS; // 30 dias p/ confirmar
+  // confirma até 30 dias antes; evento de janeiro abre em cima da hora e dá 5 dias (nunca depois do início)
+  const confDeadline = Math.max(t.date.getTime() - 30 * DAY_MS, Math.min(G.date.getTime() + 5 * DAY_MS, t.date.getTime()));
   t.invites = invited.map(id => ({ teamId: id, status: 'pending', deadline: confDeadline, sub: false }));
   t.fieldLocked = false;
   t.invites.forEach(inv => decideInvite(t, inv));
@@ -1680,13 +1719,20 @@ function decideInvite(t, inv) {
   if (!team) { inv.status = 'declined'; return; }
   if (team.isUser) {
     if (t.mandatory) { inv.status = 'confirmed'; return; } // major classificado = obrigatório
-    G.pendingInvite = { eventKey: eventKey(t), tName: t.name, city: t.city, country: t.country, tier: t.tier, major: !!t.major, deadline: inv.deadline };
-    return;
+    return;   // fica pendente; showNextInvite leva para a tela
   }
   inv.status = aiDeclines(team, t) ? 'declined' : 'confirmed';
   if (inv.status === 'declined') pushNews('serio', 'Circuito', `${team.name} declinou o convite do ${t.name} (agenda cheia).`);
 }
 
+/* mostra ao usuário o convite pendente do evento mais próximo (um por vez; os outros esperam a vez) */
+function showNextInvite() {
+  if (G.pendingInvite) return;
+  const uid = userTeam().id;
+  const mine = t => (t.invites || []).find(iv => iv.teamId === uid && iv.status === 'pending');
+  const t = G.calendar.filter(t => !t.fieldLocked && !G.nextTournamentDone.has(eventKey(t)) && mine(t)).sort((a, b) => a.date - b.date)[0];
+  if (t) G.pendingInvite = { eventKey: eventKey(t), tName: t.name, city: t.city, country: t.country, tier: t.tier, major: !!t.major, deadline: mine(t).deadline };
+}
 const inviteAlive = inv => inv.status === 'confirmed' || inv.status === 'pending';
 /* preenche vagas recusadas/não confirmadas com substitutos (5 dias p/ responder) */
 function cascadeFill(t) {
@@ -1713,8 +1759,9 @@ function processInvites() {
     if (t.invites == null) return;
     t.invites.forEach(inv => {
       if (inv.status === 'pending' && today >= inv.deadline) {
-        inv.status = 'declined';
         const tm = teamById(inv.teamId);
+        if (tm && tm.isUser && G.matchToday) return;   // no meio de um torneio não dá para responder: o prazo espera a volta
+        inv.status = 'declined';
         if (tm && tm.isUser && G.pendingInvite && G.pendingInvite.eventKey === eventKey(t)) {
           G.pendingInvite = null;
           pushNews('ruim', 'Circuito', `Prazo de confirmação do ${t.name} expirou — ${tm.name} ficou de fora.`);
@@ -1723,6 +1770,7 @@ function processInvites() {
     });
     if (!t.fieldLocked) cascadeFill(t);
   });
+  showNextInvite();
 }
 
 /* confirma/recusa do usuário (chamado pela UI) */
@@ -1735,6 +1783,7 @@ export function respondInvite(accept) {
   if (inv) inv.status = accept ? 'confirmed' : 'declined';
   pushNews(accept ? 'bom' : 'serio', 'Circuito', accept ? `${userTeam().name} confirmou presença no ${t.name}.` : `${userTeam().name} recusou o convite do ${t.name}.`);
   if (!accept) cascadeFill(t);
+  showNextInvite();
   saveLocal(); render();
 }
 
@@ -1810,6 +1859,8 @@ function writeEventCareer(team, placement, at) {
 }
 /* pontos/histórico de um time pela colocação final num evento */
 function awardTeamPlacement(t, at, team, placement) {
+  team.morale = clamp(team.morale + placementMorale(placement));
+  team.roster.forEach(p => p.form = clamp((p.form || 0) - travelCost(t, team), -25, 25));
   addTeamResult(team, placementPoints(t, placement));
   team.lastPlayedDate = G.date.getTime();
   if (placement === 1) team.history.push({ t: at.tName, year: at.year, result: '🏆', placement: 'Campeão' });
@@ -1864,6 +1915,7 @@ function simSeriesAI(a, b, bo) { const need = Math.floor(bo / 2) + 1; let aw = 0
 function simSeriesFull(a, b, bo) {
   const r = simSeriesAI(a, b, bo); const need = Math.floor(bo / 2) + 1;
   const ws = need, ls = bo === 1 ? 0 : rnd(0, need - 1);
+  if (!a.isUser && !b.isUser) { aiSeriesEffects(a, r.aWon, ws - ls); aiSeriesEffects(b, !r.aWon, ws - ls); }
   return { winnerId: r.aWon ? a.id : b.id, ws, ls };
 }
 function setMatchResult(m, winnerId, ws, ls) {
@@ -2023,11 +2075,15 @@ export function playNextTournamentMatch() {
   at._currentTask = task;
   openMatchSetup(findTeamById(task.oppId), at.t, { stage: task.label, bo: task.bo });
 }
-function applySeriesEffects(won) { const u = userTeam(); u.morale = clamp(u.morale + (won ? 4 : -3)); u.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
+/* vitória e derrota mexem na moral, na forma e no entrosamento: mesma regra para o usuário e para a IA */
+function aiSeriesEffects(team, won, mapsDiff) { applySeriesEffects(team, won); chemResultShock(team, won, mapsDiff); }
+function placementMorale(placement) { return placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4; }
+function applySeriesEffects(team, won) { team.morale = clamp(team.morale + (won ? 4 : -3)); team.roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25)); }
 function onSeriesComplete(won, usMaps, themMaps) {
   const at = G.activeTournament; const task = at._currentTask; const uid = userTeam().id; const opp = findTeamById(task.oppId);
   if (opp) at.userLastMatch = { oppName: opp.name, oppCountry: opp.country, us: usMaps, them: themMaps, won, round: at.stage === 'playoffs' ? task.label : 'Fase Suíça' };
-  applySeriesEffects(won);
+  applySeriesEffects(userTeam(), won);
+  if (opp) aiSeriesEffects(opp, !won, Math.abs(usMaps - themMaps));
   at.userMom = clamp(at.userMom + (won ? 2 : -2), -6, 6);
   const ws = Math.max(usMaps, themMaps), ls = Math.min(usMaps, themMaps);
   if (at.stage === 'swiss') {
@@ -2068,7 +2124,7 @@ function finishTournament(placement, label) {
   if (t.major) { const sticker = stickerRevenue(u); u.budget += sticker; recordFinance('in', 'comercial', sticker, `Adesivos do Major · ${at.tName}`); }   // receita de marca, não é premiação dividida com jogadores
   u.lastPlayedDate = G.date.getTime();
   onSponsorTournament(u, placement, at);   // trackers da temporada + avalia demandas de Major dos patrocinadores
-  u.morale = clamp(u.morale + (placement === 1 ? 14 : placement === 2 ? 6 : placement <= 4 ? 2 : -4));
+  u.morale = clamp(u.morale + placementMorale(placement));
   const kda = at.userKDA || {}; const standouts = [];
   u.roster.forEach(p => { const e = kda[p.id]; if (!e || e.maps === 0) return;
     const kd = e.k / Math.max(1, e.d); const rating = ratingFromKD(kd, placement);
@@ -2095,6 +2151,8 @@ function finishTournament(placement, label) {
   updateRanksWithDelta();
   G.nextTournamentDone.add(at.tId);
   const champ = findTeamById(finalOrder[0].id);
+  // os dias do evento passam um a um: folha, mercado, evolução, convites e os outros torneios seguem andando
+  for (let i = 0; i < 60 && stripTime(G.date) < stripTime(t.end); i++) stepOneDay();
   {
     const isChamp = placement === 1, isVice = placement === 2;
     const head = isChamp ? `🏆 ${u.name} é CAMPEÃO do ${at.tName}!`
@@ -2114,9 +2172,7 @@ function finishTournament(placement, label) {
   }
   if (placement === 1) pushNews('torcida', 'Torcida', pick(['CAMPEÃO PORRA!!! 🏆', 'É TÍTULO!!', 'chorando aqui, que time']));
   else if (placement >= 5) pushNews('torcida', 'Torcida', pick(['caímos cedo de novo...', 'faltou atitude', 'volta mais forte']));
-  u.roster.forEach(p => p.form = clamp(p.form - travelCost(t), -25, 25));
-  G.date = new Date(Math.max(G.date.getTime(), t.end.getTime()));
-  rolloverYears();   // o salto p/ o fim do evento pode cruzar o 1º/jan — garante o calendário do novo ano
+  u.roster.forEach(p => p.form = clamp(p.form - travelCost(t, u), -25, 25));
   scheduleNext();
 }
 function stageLabelT(at) {
@@ -2409,6 +2465,7 @@ export function beginMatch() {
   playLoop();
 }
 function playLoop() {
+  clearTimeout(M.timer);   // um relógio por partida: sem isso, pausar e retomar rápido somava relógios e acelerava os rounds
   if (M.paused || M.finished) return;
   M.timer = setTimeout(() => {
     if (!M || M.paused || M.finished) return;
@@ -2437,7 +2494,7 @@ function roundWinProb() {
   us += teamPerf(M.usP) * 0.30; them += teamPerf(M.themP) * 0.30;
   const noise = (Math.random() + Math.random() + Math.random() - 1.5) * 5.2;
   const diff = us - them + noise;
-  let p = 1 / (1 + Math.pow(10, -diff / 22));
+  let p = 1 / (1 + Math.pow(10, -diff / ROUND_SCALE));
   return clamp(p, 0.38, 0.62);   // round é coinflip: limita o domínio por round p/ permitir zebra ao longo do mapa
 }
 function wpick(items, weightFn) { let tot = 0; const ws = items.map(it => { const w = Math.max(0.05, weightFn(it)); tot += w; return w; }); let r = Math.random() * tot; for (let i = 0; i < items.length; i++) { r -= ws[i]; if (r <= 0) return items[i]; } return items[items.length - 1]; }
@@ -2581,7 +2638,6 @@ function endMatch(won) {
     const src = (s.vetoMaps && s.vetoMaps.length) ? s.vetoMaps.filter(m => !played.includes(m)) : MAPS.filter(m => !played.includes(m));
     M.nextMap = pick(src.length ? src : MAPS.filter(m => !played.includes(m)));
   }
-  userTeam().roster.forEach(p => p.form = clamp(p.form + (won ? rnd(0, 3) : rnd(-3, 1)), -25, 25));
   if (G.activeTournament) { const t = G.activeTournament.userKDA || (G.activeTournament.userKDA = {});
     M.usP.forEach(x => { const e = t[x.p.id] || (t[x.p.id] = { k: 0, d: 0, maps: 0 }); e.k += x.k; e.d += x.d; e.maps++; });
     // carrega o momentum do jogador pro próximo mapa/jogo do torneio (sticky, com reversão)
@@ -2703,13 +2759,13 @@ export function setLiveTactic(t) { M.tactic = t; _notify(); }
 export function setLiveAgg(v) { M.aggression = v; _notify(); }
 export function seriesNeed() { return Math.floor(M.series.bo / 2) + 1; }
 
-function travelCost(t) {
-  const home = userTeam().country;
-  const far = ['us', 'ca', 'br', 'mn', 'au', 'sr'];
+function travelCost(t, team) {
+  const home = team.country;
+  const far = ['us', 'ca', 'br', 'ar', 'cl', 'au', 'mn', 'cn', 'hk', 'sg', 'th', 'in', 'sa', 'ae', 'kz'];
   let c = 2;
   if (t.country !== home) c += 2;
   if (far.includes(t.country) && !far.includes(home)) c += 3;
-  if (userTeam().infra.nutri > 0) c -= 2;
+  if (team.infra.nutri > 0) c -= 2;
   return Math.max(1, c);
 }
 
@@ -3367,6 +3423,23 @@ export function submitRenew(playerId, years, y1, step, buyout) {
 /* ---------------- STATE NORMALIZATION (migração / defaults) ----------------
    Garante que todos os campos novos existam, tanto em jogo novo quanto ao
    carregar um save antigo. Idempotente. */
+/* saves de era pequena criados com o suíço de 16: converte os eventos que ainda não aconteceram.
+   Um torneio travado na fase suíça volta ao registro de line-up, já no formato certo. */
+function fixSmallEraFormat(now) {
+  if (G.world.length >= 16) return;
+  const uid = G.userId;
+  const fix = t => {
+    if (!t || t.format !== 'swiss16') return;
+    Object.assign(t, bigEventFormat(G.world.length));
+    const userFirst = (a, b) => (b === uid ? 1 : 0) - (a === uid ? 1 : 0);
+    if (t.invites) t.invites.sort((a, b) => userFirst(a.teamId, b.teamId));
+    if (t.field) t.field = t.field.slice().sort(userFirst).slice(0, t.fieldSize);
+  };
+  const at = G.activeTournament;
+  if (at && at.stage === 'swiss' && at.format === 'swiss16') { G.matchToday = { tournament: at.t }; G.activeTournament = null; }
+  if (G.matchToday && !G.activeTournament) fix(G.matchToday.tournament);
+  (G.calendar || []).forEach(t => { if (t.date.getTime() >= now && !G.nextTournamentDone.has(eventKey(t))) fix(t); });
+}
 function normalizeState() {
   if (!G) return;
   const now = (G.date instanceof Date ? G.date : new Date(G.date)).getTime();
@@ -3396,6 +3469,7 @@ function normalizeState() {
     if (t.invites === undefined) t.invites = null;
     if (t.fieldLocked === undefined) t.fieldLocked = false;
   });
+  fixSmallEraFormat(now);
   recalcRanking(); // rank inicial via janela móvel (já popula t.points dos resultados)
   const u = userTeam();
   if (u && !u.sponsors) seedSponsors(u);   // migra saves antigos: carteira de patrocínios

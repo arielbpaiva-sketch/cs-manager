@@ -14,7 +14,7 @@ import { Slider } from '@/components/ui/slider'
 const cashLabel = (v: number) =>
   v < 1500000 ? 'Do zero absoluto' : v < 4000000 ? 'Modesto' : v < 9000000 ? 'Confortável' : v < 16000000 ? 'Bem financiado' : 'Investidor pesado'
 
-const DIFFS: [string, string][] = [['facil', 'Fácil, caixa maior'], ['normal', 'Normal'], ['dificil', 'Difícil, caixa menor']]
+const DIFFS: [string, string][] = [['facil', 'Fácil, mais caixa e força'], ['normal', 'Normal, um pouco de ajuda'], ['dificil', 'Difícil, sem ajuda']]
 const SCRATCH_COUNTRIES = ['br', 'us', 'fr', 'dk', 'se', 'ru', 'ua', 'de', 'fi', 'pl', 'tr', 'mn']
 
 function Opt({ active, onClick, children, className }: any) {
